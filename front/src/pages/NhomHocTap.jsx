@@ -39,28 +39,42 @@ function NhomHocTap() {
     }
   }
 
-  const loadNhom = useCallback(async (isMountedCheck = () => true) => {
+  const loadNhom = useCallback(async () => {
     setDangTai(true);
     setLoadError('');
     try {
       const res = await nhomService.layDanhSachNhom();
-      if (isMountedCheck()) setDanhSachNhom(res.data.nhoms || []);
+      setDanhSachNhom(res.data.nhoms || []);
     } catch (error) {
-      if (isMountedCheck()) {
-        const msg = error.response?.data?.message || 'Không thể tải danh sách nhóm';
-        setLoadError(msg);
-        hienToast('error', msg);
-      }
+      const msg = error.response?.data?.message || 'Không thể tải danh sách nhóm';
+      setLoadError(msg);
+      hienToast('error', msg);
     } finally {
-      if (isMountedCheck()) setDangTai(false);
+      setDangTai(false);
     }
   }, [hienToast]);
 
   useEffect(() => {
     let active = true;
-    loadNhom(() => active);
+    nhomService.layDanhSachNhom()
+      .then((res) => {
+        if (active) {
+          setDanhSachNhom(res.data.nhoms || []);
+          setLoadError('');
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          const msg = error.response?.data?.message || 'Không thể tải danh sách nhóm';
+          setLoadError(msg);
+          hienToast('error', msg);
+        }
+      })
+      .finally(() => {
+        if (active) setDangTai(false);
+      });
     return () => { active = false; };
-  }, [loadNhom]);
+  }, [hienToast]);
 
   async function xuLyTaoNhom(e) {
     e.preventDefault();
