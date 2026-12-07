@@ -180,7 +180,7 @@ async function tinhGPA(req, res) {
       include: { diems: true },
     }), req.query.hocKy);
 
-    res.json(tinhGPAService(monHocs, req.query.scale || '5_level'));
+    res.json(tinhGPAService(monHocs, req.query.scale || '8_level'));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Lỗi server' });
@@ -255,7 +255,7 @@ async function gpaTheoKy(req, res) {
       include: { diems: true },
     }), req.query.hocKy);
 
-    const theoKy = gpaTheoKyService(monHocs, req.query.scale || '5_level');
+    const theoKy = gpaTheoKyService(monHocs, req.query.scale || '8_level');
     res.json({ theoKy });
   } catch (error) {
     console.error(error);

@@ -64,9 +64,9 @@ function tinhDiemMon(diems) {
 }
 
 /**
- * Quy đổi điểm hệ 10 sang hệ 4 (mặc định 5 bậc để tương thích ngược, hỗ trợ truyền scaleId)
+ * Quy đổi điểm hệ 10 sang hệ 4 (mặc định 8 bậc, hỗ trợ truyền scaleId)
  */
-function quyDoiHe4(diem10, scaleId = '5_level') {
+function quyDoiHe4(diem10, scaleId = '8_level') {
   const num = Number(diem10);
   if (!Number.isFinite(num) || num < 0) return 0;
   const tiers = getScaleTiers(scaleId);

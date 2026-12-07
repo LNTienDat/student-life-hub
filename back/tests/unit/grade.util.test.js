@@ -30,30 +30,30 @@ describe('Grade Util Tests', () => {
     });
   });
 
-  describe('quyDoiHe4()', () => {
+  describe('quyDoiHe4() 5_level', () => {
     test('quy đổi điểm xuất sắc/giỏi (>= 8.5 -> 4.0)', () => {
-      expect(quyDoiHe4(10)).toBe(4.0);
-      expect(quyDoiHe4(8.5)).toBe(4.0);
+      expect(quyDoiHe4(10, '5_level')).toBe(4.0);
+      expect(quyDoiHe4(8.5, '5_level')).toBe(4.0);
     });
 
     test('quy đổi điểm khá (7.0 - 8.4 -> 3.0)', () => {
-      expect(quyDoiHe4(8.4)).toBe(3.0);
-      expect(quyDoiHe4(7.0)).toBe(3.0);
+      expect(quyDoiHe4(8.4, '5_level')).toBe(3.0);
+      expect(quyDoiHe4(7.0, '5_level')).toBe(3.0);
     });
 
     test('quy đổi điểm trung bình khá (5.5 - 6.9 -> 2.0)', () => {
-      expect(quyDoiHe4(6.9)).toBe(2.0);
-      expect(quyDoiHe4(5.5)).toBe(2.0);
+      expect(quyDoiHe4(6.9, '5_level')).toBe(2.0);
+      expect(quyDoiHe4(5.5, '5_level')).toBe(2.0);
     });
 
     test('quy đổi điểm trung bình (4.0 - 5.4 -> 1.0)', () => {
-      expect(quyDoiHe4(5.4)).toBe(1.0);
-      expect(quyDoiHe4(4.0)).toBe(1.0);
+      expect(quyDoiHe4(5.4, '5_level')).toBe(1.0);
+      expect(quyDoiHe4(4.0, '5_level')).toBe(1.0);
     });
 
     test('quy đổi điểm liệt / rớt môn (< 4.0 -> 0.0)', () => {
-      expect(quyDoiHe4(3.9)).toBe(0);
-      expect(quyDoiHe4(0)).toBe(0);
+      expect(quyDoiHe4(3.9, '5_level')).toBe(0);
+      expect(quyDoiHe4(0, '5_level')).toBe(0);
     });
   });
 
