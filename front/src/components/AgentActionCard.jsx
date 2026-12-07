@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bot, CheckCircle2, Loader2, X } from 'lucide-react';
 import { useFinanceCategories } from '../context/FinanceCategoryContext';
@@ -40,6 +40,7 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
     return saved === 'executed' || saved === 'cancelled' ? saved : 'pending';
   }); // 'pending' | 'executing' | 'executed' | 'cancelled'
   const [error, setError] = useState('');
+  const executingRef = useRef(false);
   const [fields, setFields] = useState(() => {
     if (initialState?.fields && typeof initialState.fields === 'object') {
       return { ...initialState.fields };
@@ -93,7 +94,8 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
 
   async function handleExecute(event) {
     event.preventDefault();
-    if (status !== 'pending') return;
+    if (executingRef.current || status !== 'pending') return;
+    executingRef.current = true;
     setError('');
 
     try {
@@ -195,6 +197,8 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
     } catch (err) {
       setStatus('pending');
       setError(err?.response?.data?.message || err?.message || 'Chưa thực thi được thao tác. Hãy kiểm tra lại thông tin.');
+    } finally {
+      executingRef.current = false;
     }
   }
 

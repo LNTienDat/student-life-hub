@@ -12,6 +12,7 @@ export function financeSummary(thongKe, budgetResponse, trendResponse) {
 }
 // Finance API groups dates in Vietnam time, independent of the device timezone.
 export function localDateInput(date = new Date()) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
   const value = type => parts.find(p => p.type === type)?.value;
   return value('year') + '-' + value('month') + '-' + value('day');

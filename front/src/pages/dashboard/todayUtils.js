@@ -1,5 +1,6 @@
 export function localDayKey(date) {
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+  const parts = Object.fromEntries(vietnamDay.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}-${Number(parts.month)}-${Number(parts.day)}`;
 }
 
 export function getTodayClasses(classes, now) {
@@ -37,7 +38,9 @@ export function getUrgentDeadlines(deadlines, now) {
 
 export function getDailyBudget(budgets, now) {
   if (!budgets.length) return null;
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  const parts = Object.fromEntries(vietnamDay.formatToParts(now).map((part) => [part.type, part.value]));
+  const daysInMonth = new Date(Date.UTC(Number(parts.year), Number(parts.month), 0)).getUTCDate();
+  const daysLeft = Math.max(1, daysInMonth - Number(parts.day) + 1);
   // An overspent category must not silently reduce another category's allowance.
   const remaining = budgets.reduce((sum, item) => sum + Math.max(0, item.soTienToiDa - item.daChi), 0);
   return { remaining, daysLeft, perDay: Math.floor(remaining / daysLeft),

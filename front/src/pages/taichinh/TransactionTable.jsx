@@ -38,7 +38,12 @@ function TransactionTable({
   const [expanded, setExpanded] = useState(() => new Set());
   const isGroup = viewMode === 'group';
   const toggleGroup = key => setExpanded(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-  const dateLabel = value => new Date(value).toLocaleDateString(getLocale(), { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const dateLabel = (value, opts = { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString(getLocale(), { timeZone: 'Asia/Ho_Chi_Minh', ...opts });
+  };
   const groups = (() => {
     const map = new Map();
     for (const gd of giaoDichs) {
@@ -201,7 +206,7 @@ function TransactionTable({
                       {label(gd.danhMuc,gd.loai)}
                     </p>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
-                      <span>{new Date(gd.ngayGiaoDich).toLocaleDateString(getLocale(), { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+                      <span>{dateLabel(gd.ngayGiaoDich, {})}</span>
                       {gd.moTa && (
                         <>
                           <span className="w-1 h-1 bg-slate-300 rounded-full"></span>

@@ -86,7 +86,12 @@ function safeEqual(a, b) {
 function swaggerAuthMiddleware(req, res, next) {
   const user = process.env.SWAGGER_USER;
   const pass = process.env.SWAGGER_PASSWORD;
-  if (!user || !pass) return next();
+  if (!user || !pass) {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(404).json({ message: 'Not found' });
+    }
+    return next();
+  }
 
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Basic ')) {

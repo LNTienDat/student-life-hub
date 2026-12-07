@@ -1,22 +1,56 @@
 import { dinhDangNgay } from '../../utils/formatters.js';
 
-// A date-only deadline expires at the end of the chosen local day, not at midnight.
+const VN_TZ = 'Asia/Ho_Chi_Minh';
+const vnFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: VN_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+function vnParts(date) {
+  const map = Object.fromEntries(vnFormatter.formatToParts(date).map((p) => [p.type, p.value]));
+  return {
+    year: map.year,
+    month: map.month,
+    day: map.day,
+    hour: map.hour === '24' ? '00' : map.hour,
+    minute: map.minute,
+    second: map.second,
+  };
+}
+
+// A date-only deadline expires at the end of the chosen Vietnam day, not at midnight.
 export function deadlineToISO(value) {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:T([0-2]\d):([0-5]\d))?$/.exec(value);
-  const date = new Date(value.includes('T') ? value : `${value}T23:59:59.999`);
-  if (!match || !Number.isFinite(date.getTime()) || date.getFullYear() !== Number(value.slice(0, 4)) || date.getMonth() + 1 !== Number(value.slice(5, 7)) || date.getDate() !== Number(value.slice(8, 10))) throw new Error('Vui lòng chọn ngày hạn chót hợp lệ.');
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T([0-2]\d):([0-5]\d))?$/.exec(String(value || ''));
+  if (!match) throw new Error('Vui lòng chọn ngày hạn chót hợp lệ.');
+  const isoInput = match[2] ? `${match[1]}T${match[2]}:${match[3]}:00+07:00` : `${match[1]}T23:59:59.999+07:00`;
+  const date = new Date(isoInput);
+  if (!Number.isFinite(date.getTime())) throw new Error('Vui lòng chọn ngày hạn chót hợp lệ.');
+  const p = vnParts(date);
+  if (`${p.year}-${p.month}-${p.day}` !== match[1]) throw new Error('Vui lòng chọn ngày hạn chót hợp lệ.');
   return date.toISOString();
 }
 
 export function deadlineHasTime(value) {
+  if (!value) return false;
   const date = new Date(value);
-  return !(date.getHours() === 23 && date.getMinutes() === 59 && date.getSeconds() === 59 && date.getMilliseconds() === 999);
+  if (!Number.isFinite(date.getTime())) return false;
+  const p = vnParts(date);
+  return !(p.hour === '23' && p.minute === '59' && p.second === '59' && date.getMilliseconds() === 999);
 }
 
 export function deadlineInputValue(value) {
+  if (!value) return '';
   const date = new Date(value);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString();
-  return local.slice(0, deadlineHasTime(value) ? 16 : 10);
+  if (!Number.isFinite(date.getTime())) return '';
+  const p = vnParts(date);
+  const dateStr = `${p.year}-${p.month}-${p.day}`;
+  return deadlineHasTime(value) ? `${dateStr}T${p.hour}:${p.minute}` : dateStr;
 }
 
 export function formatDeadlineDate(value) {

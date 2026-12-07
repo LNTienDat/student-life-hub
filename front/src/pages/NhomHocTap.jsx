@@ -1,17 +1,19 @@
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import ModalDialog from '../components/ModalDialog';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, Plus, UserPlus, ArrowRight, ShieldCheck, Copy, Check } from 'lucide-react';
 import nhomService from '../services/nhomService';
 import { useToast } from '../context/ToastContext';
 import { PageSkeleton } from '../components/Skeleton';
+import DataLoadError from '../components/DataLoadError';
 
 function NhomHocTap() {
   useLanguage();
   const [danhSachNhom, setDanhSachNhom] = useState([]);
   const [dangTai, setDangTai] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const submitLock = useRef(false);
   const [hienModalTao, setHienModalTao] = useState(false);
   const [hienModalThamGia, setHienModalThamGia] = useState(false);
@@ -37,14 +39,28 @@ function NhomHocTap() {
     }
   }
 
+  const loadNhom = useCallback(async (isMountedCheck = () => true) => {
+    setDangTai(true);
+    setLoadError('');
+    try {
+      const res = await nhomService.layDanhSachNhom();
+      if (isMountedCheck()) setDanhSachNhom(res.data.nhoms || []);
+    } catch (error) {
+      if (isMountedCheck()) {
+        const msg = error.response?.data?.message || 'Không thể tải danh sách nhóm';
+        setLoadError(msg);
+        hienToast('error', msg);
+      }
+    } finally {
+      if (isMountedCheck()) setDangTai(false);
+    }
+  }, [hienToast]);
+
   useEffect(() => {
     let active = true;
-    nhomService.layDanhSachNhom().then(res => {
-      if (active) setDanhSachNhom(res.data.nhoms || []);
-    }).catch(error => { if (active) hienToast('error', error.response?.data?.message || 'Không thể tải danh sách nhóm'); })
-      .finally(() => { if (active) setDangTai(false); });
+    loadNhom(() => active);
     return () => { active = false; };
-  }, [hienToast]);
+  }, [loadNhom]);
 
   async function xuLyTaoNhom(e) {
     e.preventDefault();
@@ -138,7 +154,9 @@ function NhomHocTap() {
       </div>
 
       {/* Danh sách các nhóm */}
-      {danhSachNhom.length === 0 ? (
+      {loadError ? (
+        <DataLoadError message={loadError} onRetry={() => loadNhom()} />
+      ) : danhSachNhom.length === 0 ? (
         <div className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 p-12 text-center">
           <div className="w-16 h-16 rounded-full bg-ink-50 dark:bg-ink-950/50 flex items-center justify-center mx-auto mb-4">
             <Users className="w-8 h-8 text-ink-500" />

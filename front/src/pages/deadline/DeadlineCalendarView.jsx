@@ -78,7 +78,7 @@ function DeadlineCalendarView({
               <button
                 key={i}
                 onClick={() => onChonNgay(ngay)}
-                className={`min-h-[100px] p-2 border-b border-r border-slate-100 dark:border-slate-700/30 text-left align-top hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors ${
+                className={`min-h-[100px] min-w-0 overflow-hidden p-2 border-b border-r border-slate-100 dark:border-slate-700/30 text-left align-top hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors ${
                   dangDuocChon
                     ? 'bg-ink-50/50 dark:bg-ink-900/30 border-ink-200 dark:border-ink-700 ring-1 ring-inset ring-ink-400'
                     : ''

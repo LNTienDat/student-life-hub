@@ -5,6 +5,7 @@
  */
 
 const { FINANCE } = require('../../constants');
+const { vietnamParts } = require('../../utils/date.util');
 
 /**
  * Chống Formula/CSV Injection khi xuất Excel
@@ -83,22 +84,25 @@ function kiemTraNganSachService(nganSachs, giaoDichsChi) {
  * @returns {Array} Mảng các { thang, thu, chi, soDu }
  */
 function tinhXuHuongService(giaoDichs, soThang = FINANCE.DEFAULT_TREND_MONTHS, now = new Date()) {
+  const vnNow = vietnamParts(now);
   const cacThang = [];
   for (let i = soThang - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const idx = vnNow.year * 12 + (vnNow.month - 1) - i;
+    const nam = Math.floor(idx / 12);
+    const thang = (idx % 12) + 1;
     cacThang.push({
-      nhan: `T${d.getMonth() + 1}/${d.getFullYear().toString().slice(-2)}`,
-      nam: d.getFullYear(),
-      thang: d.getMonth() + 1,
+      nhan: `T${thang}/${String(nam).slice(-2)}`,
+      nam,
+      thang,
       thu: 0,
       chi: 0,
     });
   }
 
   giaoDichs.forEach((g) => {
-    const d = new Date(g.ngayGiaoDich);
-    const m = d.getMonth() + 1;
-    const y = d.getFullYear();
+    const vnDate = vietnamParts(new Date(g.ngayGiaoDich));
+    const m = vnDate.month;
+    const y = vnDate.year;
     const mucThang = cacThang.find((t) => t.thang === m && t.nam === y);
     if (mucThang) {
       if (g.loai === 'thu') mucThang.thu += g.soTien;

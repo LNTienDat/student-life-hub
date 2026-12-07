@@ -124,7 +124,8 @@ export function solveTargetGpaPath({
   targetGpa4 = 3.2,
   scaleId = '8_level',
 } = {}) {
-  const target = Math.min(4.0, Math.max(0, Number(targetGpa4) || 3.2));
+  const parsedTarget = Number(targetGpa4);
+  const target = Math.min(4.0, Math.max(0, Number.isFinite(parsedTarget) ? parsedTarget : 3.2));
   let fixedPoints4 = 0;
   let fixedCredits = 0;
   let remainingCredits = 0;

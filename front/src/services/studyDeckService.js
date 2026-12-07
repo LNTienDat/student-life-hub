@@ -170,9 +170,13 @@ export function reviewDeckCard(userId, cardId, quality, now = Date.now(), explic
 export function deleteDeckCard(userId, cardId, explicitStorage = null) {
   if (!isValidUserId(userId) || !cardId) return false;
   const deck = loadDeck(userId, explicitStorage);
-  const next = deck.cards.filter((c) => c.id !== cardId);
-  if (next.length === deck.cards.length) return false;
-  deck.cards = next;
+  const removedCard = deck.cards.find((c) => c.id === cardId);
+  if (!removedCard) return false;
+  deck.cards = deck.cards.filter((c) => c.id !== cardId);
+  const delKey = `${String(removedCard.docId ?? 'doc')}::${normalizeFront(removedCard.matTruoc)}`;
+  const deleted = Array.isArray(deck.deleted) ? deck.deleted.filter((d) => d?.key !== delKey) : [];
+  deleted.push({ key: delKey, deletedAt: new Date().toISOString() });
+  deck.deleted = deleted.slice(-500);
   saveDeck(userId, deck, explicitStorage);
   notifyListeners(userId, { source: 'local', immediate: true });
   return true;
@@ -182,9 +186,15 @@ export function clearDocumentDeck(userId, docId, explicitStorage = null) {
   if (!isValidUserId(userId) || docId === null || docId === undefined) return 0;
   const deck = loadDeck(userId, explicitStorage);
   const cleanDocId = String(docId);
+  const removedCards = deck.cards.filter((c) => c.docId === cleanDocId);
   const next = deck.cards.filter((c) => c.docId !== cleanDocId);
-  const removed = deck.cards.length - next.length;
+  const removed = removedCards.length;
   if (removed > 0) {
+    const nowIso = new Date().toISOString();
+    const removedKeys = new Set(removedCards.map((c) => `${String(c.docId ?? 'doc')}::${normalizeFront(c.matTruoc)}`));
+    const deleted = Array.isArray(deck.deleted) ? deck.deleted.filter((d) => d?.key && !removedKeys.has(d.key)) : [];
+    for (const key of removedKeys) deleted.push({ key, deletedAt: nowIso });
+    deck.deleted = deleted.slice(-500);
     deck.cards = next;
     saveDeck(userId, deck, explicitStorage);
     notifyListeners(userId, { source: 'local', immediate: true });
@@ -294,8 +304,20 @@ export function mergeStudyDecks(localDeck, remoteDeck, userId) {
     }
   }
 
+  const deletedMap = new Map();
+  for (const item of [...(Array.isArray(localDeck?.deleted) ? localDeck.deleted : []), ...(Array.isArray(remoteDeck?.deleted) ? remoteDeck.deleted : [])]) {
+    if (!item?.key) continue;
+    const ms = Date.parse(item.deletedAt || '');
+    if (Number.isFinite(ms)) deletedMap.set(item.key, Math.max(deletedMap.get(item.key) || 0, ms));
+  }
+
   for (const [key, remoteCard] of remoteMap.entries()) {
     if (!localMap.has(key)) {
+      const deletedAtMs = deletedMap.get(key) || 0;
+      if (deletedAtMs >= cardRecencyMs(remoteCard)) {
+        needsPush = true;
+        continue;
+      }
       mergedMap.set(key, remoteCard);
       changedLocal = true;
     }
