@@ -1,45 +1,40 @@
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 
 export default function Toast({ toast, onClose }) {
   useLanguage();
+  const shortLabel = toast?.type === 'error' ? tr('Lỗi') : toast?.type === 'info' ? tr('Thông báo') : tr('Hoàn thành');
   return (
     <AnimatePresence>
       {toast && (
-        <div role="status" aria-live="polite" className="fixed top-[72px] right-4 sm:right-6 w-[calc(100vw-2rem)] max-w-sm z-[120] pointer-events-none">
-          <motion.div
-            initial={{ opacity: 0, x: 20, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 20, scale: 0.96 }}
-            transition={{ duration: 0.2 }}
-            className={`pointer-events-auto flex w-full items-center gap-3 px-4 py-2 rounded-2xl shadow-xl border backdrop-blur-md text-sm font-medium ${
+        <div role="status" aria-live="polite" aria-label={tr(toast.message)} className="fixed bottom-20 right-4 lg:bottom-2 sm:right-6 z-[120] pointer-events-none">
+          <motion.button
+            type="button"
+            onClick={onClose}
+            initial={{ opacity: 0, y: 10, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.94 }}
+            transition={{ duration: 0.18 }}
+            title={tr(toast.message)}
+            className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-lg border backdrop-blur-md text-xs font-semibold ${
               toast.type === 'error'
-                ? 'bg-rose-50/95 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200 shadow-rose-500/10'
+                ? 'bg-rose-50/95 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200'
                 : toast.type === 'info'
-                ? 'bg-blue-50/95 dark:bg-blue-950/90 border-blue-200 dark:border-blue-800/80 text-blue-800 dark:text-blue-200 shadow-blue-500/10'
-                : 'bg-emerald-50/95 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-200 shadow-emerald-500/10'
+                ? 'bg-blue-50/95 dark:bg-blue-950/90 border-blue-200 dark:border-blue-800/80 text-blue-800 dark:text-blue-200'
+                : 'bg-emerald-50/95 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-200'
             }`}
           >
             {toast.type === 'error' ? (
-              <AlertCircle className="w-5 h-5 text-rose-500 flex-shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0" />
             ) : toast.type === 'info' ? (
-              <Info className="w-5 h-5 text-blue-500 flex-shrink-0" />
+              <Info className="w-4 h-4 text-blue-500 flex-shrink-0" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
             )}
-
-            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-tight">{tr(toast.message)}</span>
-
-            <button
-              onClick={onClose}
-              aria-label={tr("Đóng thông báo")}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-current opacity-70 hover:opacity-100 transition-opacity"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </motion.div>
+            <span>{shortLabel}</span>
+          </motion.button>
         </div>
       )}
     </AnimatePresence>

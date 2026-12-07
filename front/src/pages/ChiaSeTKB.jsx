@@ -67,7 +67,7 @@ function ChiaSeTKB() {
             <AlertCircle className="w-8 h-8" />
           </div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{tr("Không thể xem thời khóa biểu")}</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">{loi}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">{tr(loi)}</p>
           <button type="button" onClick={() => window.location.reload()} className="mb-4 text-sm font-semibold text-ink-600">{tr("Thử tải lại")}</button>
           <Link
             to="/login"
@@ -94,7 +94,7 @@ function ChiaSeTKB() {
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">{tr("Công khai (Chỉ xem)")}</span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {hocKyChiaSe ? 'Học kỳ: ' + hocKyChiaSe + tr(' · gồm lịch dùng chung') : tr('Lịch dùng chung (chưa gắn học kỳ)')}
+                {hocKyChiaSe ? tr('Học kỳ: ') + hocKyChiaSe + tr(' · gồm lịch dùng chung') : tr('Lịch dùng chung (chưa gắn học kỳ)')}
               </p>
             </div>
           </div>

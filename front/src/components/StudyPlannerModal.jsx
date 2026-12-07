@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { CalendarPlus, CheckCircle2, ExternalLink, ShieldCheck, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, CheckCircle2, ShieldCheck, Sparkles, SlidersHorizontal } from 'lucide-react';
 import ModalDialog from './ModalDialog';
 import useLanguage from '../hooks/useLanguage';
 import { t as tr } from '../i18n/language';
 import plannerService from '../services/plannerService';
-import { studySessionGoogleCalendarUrl } from '../utils/icsExport';
 import { clearCache } from '../services/apiCache';
 import { useToast } from '../context/ToastContext';
 
@@ -123,125 +122,132 @@ export default function StudyPlannerModal({
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} busy={saving || loading} wide title="Xếp lịch ôn tập thông minh">
+    <ModalDialog open={open} onClose={onClose} busy={saving || loading} wide={!plan} extraWide={Boolean(plan)} title={plan ? 'Lịch ôn tập gợi ý' : 'Xếp lịch ôn tập thông minh'}>
       <div className="space-y-4 text-sm">
 
-        <form onSubmit={handleGenerate} className="space-y-3">
-          <div>
-            <label htmlFor="planner-prompt" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              {tr("Bạn muốn tập trung ôn gì trong tuần?")}
-            </label>
-            <textarea
-              id="planner-prompt"
-              rows={2}
-              maxLength={600}
-              disabled={loading || saving}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={tr("VD: Tuần này ưu tiên ôn Python và deadline gấp vào buổi tối trước 22h, nghỉ Chủ nhật...")}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {PROMPT_SUGGESTIONS.map((item) => (
-              <button
-                key={item}
-                type="button"
+        {!plan && (
+          <form onSubmit={handleGenerate} className="space-y-3">
+            <div>
+              <label htmlFor="planner-prompt" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {tr("Bạn muốn tập trung ôn gì trong tuần?")}
+              </label>
+              <textarea
+                id="planner-prompt"
+                rows={2}
+                maxLength={600}
                 disabled={loading || saving}
-                onClick={() => setPrompt(item)}
-                className={`rounded-lg border px-2.5 py-1 text-left text-xs transition-colors ${prompt === item ? 'border-indigo-400 bg-indigo-50 font-medium text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
-              >
-                {tr(item)}
-              </button>
-            ))}
-          </div>
-
-          <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/40">
-            <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              {tr("Tùy chỉnh thêm")}
-            </summary>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 text-xs">
-              <label className="text-slate-600 dark:text-slate-300">
-                {tr("Giờ bắt đầu sớm nhất")}
-                <input type="number" min="5" max="20" value={earliestHour} onChange={(e) => setEarliestHour(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-              </label>
-              <label className="text-slate-600 dark:text-slate-300">
-                {tr("Giờ kết thúc muộn nhất")}
-                <input type="number" min="8" max="24" value={latestHour} onChange={(e) => setLatestHour(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-              </label>
-              <label className="text-slate-600 dark:text-slate-300">
-                {tr("Thời lượng mỗi phiên")}
-                <select value={sessionMinutes} onChange={(e) => setSessionMinutes(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
-                  <option value={60}>60 {tr("phút")}</option>
-                  <option value={90}>90 {tr("phút")}</option>
-                  <option value={120}>120 {tr("phút")}</option>
-                </select>
-              </label>
-              <label className="text-slate-600 dark:text-slate-300">
-                {tr("Số phiên trong tuần")}
-                <input type="number" min="1" max="18" value={totalSessionsTarget} onChange={(e) => setTotalSessionsTarget(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-              </label>
-              <label className="text-slate-600 dark:text-slate-300">
-                {tr("Tối đa mỗi ngày")}
-                <input type="number" min="1" max="4" value={maxSessionsPerDay} onChange={(e) => setMaxSessionsPerDay(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-              </label>
-              <div className="col-span-2 sm:col-span-3">
-                <span className="block text-slate-600 dark:text-slate-300 mb-1.5">{tr("Ngày nghỉ / tránh xếp lịch:")}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {WEEKDAY_OPTIONS.map((d) => {
-                    const active = avoidWeekdays.includes(d.id);
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => toggleAvoidDay(d.id)}
-                        className={`rounded-lg border px-2.5 py-1 font-medium transition-colors ${active ? 'border-rose-400 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
-                      >
-                        {d.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <label className="col-span-2 sm:col-span-3 flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                <input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} className="h-4 w-4 accent-indigo-600 rounded" />
-                <span>{tr("Dùng AI để hiểu yêu cầu của bạn")}</span>
-              </label>
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder={tr("VD: Tuần này ưu tiên ôn Python và deadline gấp vào buổi tối trước 22h, nghỉ Chủ nhật...")}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
+              />
             </div>
-          </details>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={loading || saving}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
-            >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              {loading ? tr('Đang tính lịch tối ưu…') : tr('Tạo lịch ôn tối ưu')}
-            </button>
-          </div>
-        </form>
+            <div className="flex flex-wrap gap-1.5">
+              {PROMPT_SUGGESTIONS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  disabled={loading || saving}
+                  onClick={() => setPrompt(item)}
+                  className={`rounded-lg border px-2.5 py-1 text-left text-xs transition-colors ${prompt === item ? 'border-indigo-400 bg-indigo-50 font-medium text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
+                >
+                  {tr(item)}
+                </button>
+              ))}
+            </div>
+
+            <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/40">
+              <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                {tr("Tùy chỉnh thêm")}
+              </summary>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 text-xs">
+                <label className="text-slate-600 dark:text-slate-300">
+                  {tr("Giờ bắt đầu sớm nhất")}
+                  <input type="number" min="5" max="20" value={earliestHour} onChange={(e) => setEarliestHour(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                </label>
+                <label className="text-slate-600 dark:text-slate-300">
+                  {tr("Giờ kết thúc muộn nhất")}
+                  <input type="number" min="8" max="24" value={latestHour} onChange={(e) => setLatestHour(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                </label>
+                <label className="text-slate-600 dark:text-slate-300">
+                  {tr("Thời lượng mỗi phiên")}
+                  <select value={sessionMinutes} onChange={(e) => setSessionMinutes(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+                    <option value={60}>60 {tr("phút")}</option>
+                    <option value={90}>90 {tr("phút")}</option>
+                    <option value={120}>120 {tr("phút")}</option>
+                  </select>
+                </label>
+                <label className="text-slate-600 dark:text-slate-300">
+                  {tr("Số phiên trong tuần")}
+                  <input type="number" min="1" max="18" value={totalSessionsTarget} onChange={(e) => setTotalSessionsTarget(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                </label>
+                <label className="text-slate-600 dark:text-slate-300">
+                  {tr("Tối đa mỗi ngày")}
+                  <input type="number" min="1" max="4" value={maxSessionsPerDay} onChange={(e) => setMaxSessionsPerDay(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                </label>
+                <div className="col-span-2 sm:col-span-3">
+                  <span className="block text-slate-600 dark:text-slate-300 mb-1.5">{tr("Ngày nghỉ / tránh xếp lịch:")}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_OPTIONS.map((d) => {
+                      const active = avoidWeekdays.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleAvoidDay(d.id)}
+                          className={`rounded-lg border px-2.5 py-1 font-medium transition-colors ${active ? 'border-rose-400 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
+                        >
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <label className="col-span-2 sm:col-span-3 flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} className="h-4 w-4 accent-indigo-600 rounded" />
+                  <span>{tr("Dùng AI để hiểu yêu cầu của bạn")}</span>
+                </label>
+              </div>
+            </details>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={loading || saving}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {loading ? tr('Đang tính lịch tối ưu…') : tr('Tạo lịch ôn tối ưu')}
+              </button>
+            </div>
+          </form>
+        )}
 
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{tr(error)}</p>}
 
         {plan && (
-          <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/70 p-3 text-xs text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  {plan.neural?.source === 'neural_gemini'
-                    ? tr('Đã tạo lịch ôn')
-                    : tr('Đã tạo lịch ôn')}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  {tr('Đã tạo lịch ôn')}
                 </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
                 {plan.verification?.zeroClassOverlap && <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 font-medium dark:bg-slate-800"><CheckCircle2 className="h-3 w-3 text-emerald-600" />{tr("0 trùng lịch học")}</span>}
                 {plan.verification?.zeroSelfOverlap && <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 font-medium dark:bg-slate-800"><CheckCircle2 className="h-3 w-3 text-emerald-600" />{tr("0 tự chồng giờ")}</span>}
                 {plan.verification?.withinStudyWindow && plan.verification?.respectsAvoidedDays && <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 font-medium dark:bg-slate-800"><CheckCircle2 className="h-3 w-3 text-emerald-600" />{tr("Đúng khung giờ & ngày nghỉ")}</span>}
               </div>
+              <button
+                type="button"
+                disabled={saving || loading}
+                onClick={() => { setPlan(null); setError(''); }}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-slate-800 dark:text-emerald-200"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                {tr("Chỉnh lại yêu cầu")}
+              </button>
             </div>
 
             {plan.neural?.summary && (
@@ -251,60 +257,61 @@ export default function StudyPlannerModal({
             )}
 
             {plan.sessions?.length > 0 ? (
-              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
-                {plan.sessions.map((s) => {
-                  const checked = selectedIds.has(s.id);
-                  const calUrl = studySessionGoogleCalendarUrl(s);
-                  return (
-                    <div
-                      key={s.id}
-                      className={`rounded-xl border p-3 transition-colors ${checked ? 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50' : 'border-slate-200/60 bg-slate-50/50 opacity-60 dark:border-slate-800'}`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSession(s.id)}
-                            className="mt-1 h-4 w-4 shrink-0 accent-indigo-600 rounded"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
-                                {s.thu === 8 ? 'CN' : `T${s.thu}`} · {s.ngayHoc.split('-').reverse().slice(0, 2).join('/')}
-                              </span>
-                              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                {s.gioBatDau}–{s.gioKetThuc}
-                              </span>
-                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${s.priorityLevel === 'cao' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                                {tr("Ưu tiên")} {s.priorityScore}
-                              </span>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 font-semibold">{tr("Chọn")}</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 font-semibold">{tr("Thời gian")}</th>
+                      <th className="px-3 py-2.5 font-semibold">{tr("Nội dung ôn tập")}</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 font-semibold text-right">{tr("Mức ưu tiên")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {plan.sessions.map((s) => {
+                      const checked = selectedIds.has(s.id);
+                      return (
+                        <tr
+                          key={s.id}
+                          onClick={() => toggleSession(s.id)}
+                          className={`cursor-pointer transition-colors ${checked ? 'bg-white hover:bg-indigo-50/40 dark:bg-slate-800 dark:hover:bg-slate-700/40' : 'bg-slate-50/60 opacity-55 dark:bg-slate-900/40'}`}
+                        >
+                          <td className="px-3 py-3 align-top">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSession(s.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label={s.tieuDe}
+                              className="mt-0.5 h-4 w-4 accent-indigo-600 rounded"
+                            />
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 align-top">
+                            <span className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
+                              {s.thu === 8 ? 'CN' : `T${s.thu}`} · {s.ngayHoc.split('-').reverse().slice(0, 2).join('/')}
+                            </span>
+                            <div className="mt-1 font-semibold text-slate-700 dark:text-slate-200">
+                              {s.gioBatDau}–{s.gioKetThuc}
                             </div>
-                            <p className="mt-1 font-semibold text-slate-900 dark:text-white break-words">{s.tieuDe}</p>
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            <p className="font-semibold text-sm text-slate-900 dark:text-white break-words">{s.tieuDe}</p>
                             {s.reasons?.length > 0 && (
-                              <ul className="mt-1 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                {s.reasons.slice(0, 3).map((r, i) => (
-                                  <li key={i}>• {r}</li>
-                                ))}
-                              </ul>
+                              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                {s.reasons.slice(0, 3).join(' · ')}
+                              </p>
                             )}
-                          </div>
-                        </label>
-                        {calUrl && (
-                          <a
-                            href={calUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                            title={tr("Thêm phiên này vào Google Calendar Web")}
-                          >
-                            <ExternalLink className="h-3 w-3 shrink-0" />Google Calendar
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 align-top text-right">
+                            <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${s.priorityLevel === 'cao' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>
+                              {tr("Ưu tiên")} {s.priorityScore}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             ) : (
               <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">

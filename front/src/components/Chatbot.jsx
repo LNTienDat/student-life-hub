@@ -278,8 +278,7 @@ function Chatbot({ userId }) {
     const controller = new AbortController();
     requestRef.current = controller;
     const lichSu = chatbotHistory(tinNhans);
-    const truoc = tinNhans;
-    setTinNhans([...truoc, { vaiTro: 'user', noiDung: content, cheDo: 'auto' }]);
+    setTinNhans((prev) => [...prev, { vaiTro: 'user', noiDung: content, cheDo: 'auto' }]);
     setNoiDungNhap(''); setDangGui(true); setLoi(null);
     try {
       const res = await api.post('/chatbot/hoi-dap', {
@@ -291,7 +290,7 @@ function Chatbot({ userId }) {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setTinNhans(truoc);
+        setTinNhans((prev) => prev.slice(0, -1));
         setLoi({ text: content, message: error.response?.data?.message || 'Chưa nhận được câu trả lời. Hãy kiểm tra kết nối và thử lại.' });
         if (!moChatRef.current) setCoTinMoi(true);
       }
@@ -362,7 +361,7 @@ function Chatbot({ userId }) {
               </div>
             ))}
             {tinNhans.length === 1 && <div className="flex flex-wrap gap-2">
-              {GOI_Y.map(text => <button key={text} type="button" onClick={() => guiTinNhan(text)} className="min-h-11 rounded-xl border border-ink-200 dark:border-gray-600 px-3 text-xs text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50">{tr(text)}</button>)}
+              {GOI_Y.map(text => <button key={text} type="button" disabled={dangGui} onClick={() => guiTinNhan(text)} className="min-h-11 rounded-xl border border-ink-200 dark:border-gray-600 px-3 text-xs text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50">{tr(text)}</button>)}
             </div>}
             {dangGui && <div role="status" className="text-sm text-gray-500 dark:text-gray-300">{tr("Đang tìm câu trả lời…")}<button type="button" className="underline block min-h-11" onClick={() => { requestRef.current?.abort(); requestRef.current = null; setDangGui(false); setTinNhans(t => t.slice(0, -1)); }}>{tr("Dừng chờ")}</button>
             </div>}

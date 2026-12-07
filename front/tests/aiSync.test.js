@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearDocumentDeck,
+  deleteDeckCard,
   loadDeck,
   mergeStudyDecks,
   replaceDeckFromSync,
@@ -201,6 +203,30 @@ test('mergeEdgeModels picks richer per-task model, handles null/corrupt remote, 
     const replaced = replaceEdgeModelFromSync(5, combined.model, storeA);
     assert.equal(replaced, true);
     assert.deepEqual(events[0], { uid: 5, meta: { source: 'sync' } });
+  } finally {
+    unsub();
+  }
+});
+
+test('deleteDeckCard and clearDocumentDeck emit immediate=true so deletions sync right away', () => {
+  const store = createMemoryStorage();
+  const events = [];
+  saveFlashcardsToDeck(9, {
+    docId: 'doc-9',
+    flashcards: [
+      { id: 'k1', matTruoc: 'Q1', matSau: 'A1' },
+      { id: 'k2', matTruoc: 'Q2', matSau: 'A2' },
+    ],
+  }, Date.now(), store);
+
+  const unsub = subscribeStudyDeck((uid, meta) => events.push({ uid, meta }));
+  try {
+    assert.equal(deleteDeckCard(9, 'k1', store), true);
+    assert.equal(clearDocumentDeck(9, 'doc-9', store), 1);
+    assert.deepEqual(events, [
+      { uid: 9, meta: { source: 'local', immediate: true } },
+      { uid: 9, meta: { source: 'local', immediate: true } },
+    ]);
   } finally {
     unsub();
   }

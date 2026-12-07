@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Dices, RotateCcw, Sparkles, UsersRound, X } from 'lucide-react';
 import { t as tr } from '../i18n/language';
@@ -19,18 +19,27 @@ export default function RandomPicker() {
   const [winner, setWinner] = useState(null);
   const [phase, setPhase] = useState('idle');
   const [showEditor, setShowEditor] = useState(false);
+  const timersRef = useRef([]);
   const activeWinner = winner && students.includes(winner) ? winner : null;
+
+  function clearTimers() {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }
+
+  useEffect(() => clearTimers, []);
 
   function pickStudent() {
     if (!students.length || phase !== 'idle') return;
+    clearTimers();
     const selected = students[Math.floor(Math.random() * students.length)];
     setWinner(selected);
     setPhase('drop');
-    window.setTimeout(() => {
-      setPhase('race');
-    }, 650);
-    window.setTimeout(() => setPhase('result'), 2500);
-    window.setTimeout(() => setPhase('idle'), 3900);
+    timersRef.current.push(
+      window.setTimeout(() => setPhase('race'), 650),
+      window.setTimeout(() => setPhase('result'), 2500),
+      window.setTimeout(() => setPhase('idle'), 3900),
+    );
   }
 
   return (
@@ -70,7 +79,7 @@ export default function RandomPicker() {
           <button className="pick-button" type="button" onClick={pickStudent} disabled={!students.length || phase !== 'idle'}>
             <Dices size={20} />{phase !== 'idle' ? tr('Đang chọn...') : tr('Thả phô mai')}
           </button>
-          <button className="reset-button" type="button" onClick={() => { setWinner(null); setPhase('idle'); setStudentInput(defaultStudents.join(', ')); }}>
+          <button className="reset-button" type="button" onClick={() => { clearTimers(); setWinner(null); setPhase('idle'); setStudentInput(defaultStudents.join(', ')); }}>
             <RotateCcw size={18} /> {tr("Đặt lại")}
           </button>
         </div>

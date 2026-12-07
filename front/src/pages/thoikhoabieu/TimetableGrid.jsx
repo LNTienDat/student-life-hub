@@ -1,6 +1,6 @@
 import { t as tr } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
-import { Clock, MapPin, User, Edit2, Trash2, CalendarClock } from 'lucide-react';
+import { Clock, MapPin, User, Edit2, Trash2 } from 'lucide-react';
 import { CAC_THU, mauChoMon } from './timetableUtils';
 
 const SESSIONS = [
@@ -9,7 +9,7 @@ const SESSIONS = [
   { key: 'toi', label: 'Tối', hint: '18:00 – 23:59', match: time => time >= '18:00' },
 ];
 
-function TimetableCard({ bh, onSua, onXoa, onDieuChinh, readOnly, disabled }) {
+function TimetableCard({ bh, onSua, onXoa, readOnly, disabled }) {
   useLanguage();
   return (
     <div
@@ -41,23 +41,11 @@ function TimetableCard({ bh, onSua, onXoa, onDieuChinh, readOnly, disabled }) {
 
       {!readOnly && (
         <div className="mt-2.5 flex justify-end gap-1 border-t border-current/10 pt-2">
-          {onDieuChinh && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onDieuChinh(bh)}
-              title={tr("Nghỉ hoặc đổi riêng ngày này")}
-              aria-label={tr('Điều chỉnh ngày ') + bh.tenMon}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/60 hover:bg-white dark:bg-black/20 dark:hover:bg-black/40 transition-colors"
-            >
-              <CalendarClock className="h-3.5 w-3.5" />
-            </button>
-          )}
           <button
             type="button"
             disabled={disabled}
             onClick={() => onSua?.(bh)}
-            title={tr("Sửa")}
+            title={tr("Chỉnh sửa buổi học")}
             aria-label={tr("Sửa buổi học {0}", bh.tenMon)}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/60 hover:bg-white dark:bg-black/20 dark:hover:bg-black/40 shadow-sm text-slate-700 dark:text-slate-200 transition-colors"
           >
@@ -79,7 +67,7 @@ function TimetableCard({ bh, onSua, onXoa, onDieuChinh, readOnly, disabled }) {
   );
 }
 
-function TimetableGrid({ buoiTheoThu = {}, onSua, onXoa, onDieuChinh, readOnly = false, disabled = false }) {
+function TimetableGrid({ buoiTheoThu = {}, onSua, onXoa, readOnly = false, disabled = false }) {
   useLanguage();
   const activeSessions = SESSIONS.filter(session =>
     CAC_THU.some(day => (buoiTheoThu[day.gia] || []).some(item => session.match(item.gioBatDau || '07:00')))
@@ -150,7 +138,6 @@ function TimetableGrid({ buoiTheoThu = {}, onSua, onXoa, onDieuChinh, readOnly =
                             bh={bh}
                             onSua={onSua}
                             onXoa={onXoa}
-                            onDieuChinh={onDieuChinh}
                             readOnly={readOnly}
                             disabled={disabled}
                           />

@@ -288,7 +288,7 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
             <input type="date" required disabled={busy} value={fields.dueDate || ''} onChange={(e) => updateField('dueDate', e.target.value)} className={inputCls + ' mt-1'} />
           </label>
           <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            {tr('Giờ (tùy chọn)')}
+            {tr('Giờ')}
             <input type="time" disabled={busy} value={fields.dueTime || ''} onChange={(e) => updateField('dueTime', e.target.value)} className={inputCls + ' mt-1'} />
           </label>
           <label className="col-span-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">

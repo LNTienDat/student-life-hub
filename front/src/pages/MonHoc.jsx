@@ -499,7 +499,7 @@ function MonHoc() {
             </div>
             <h3 className="text-lg font-display font-semibold text-slate-800 dark:text-slate-200">{tr("Chưa có môn học nào")}</h3>
             <p className="text-slate-500 dark:text-slate-400 mt-1 max-w-md">
-              {tr("Bạn có thể chụp ảnh bảng điểm bằng AI Vision, kéo môn từ Lịch học sang, hoặc tự thêm môn học đầu tiên.")}
+              {tr("Bạn có thể chụp ảnh bảng điểm bằng AI, kéo môn từ Lịch học sang, hoặc tự thêm môn học đầu tiên.")}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button

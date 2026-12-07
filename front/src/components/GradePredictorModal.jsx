@@ -73,8 +73,9 @@ export default function GradePredictorModal({ mon, open, onClose, scaleId = '8_l
                 <button
                   key={p.score10}
                   type="button"
+                  disabled={busy || remainingWeight <= 0}
                   onClick={() => { setTarget(p.score10); setError(''); calculate(p.score10); }}
-                  className={`min-h-10 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition-colors ${target === p.score10 ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300'}`}
+                  className={`min-h-10 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition-colors disabled:opacity-50 ${target === p.score10 ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300'}`}
                 >
                   {tr(p.label)}
                 </button>
@@ -94,7 +95,7 @@ export default function GradePredictorModal({ mon, open, onClose, scaleId = '8_l
                 max="10"
                 step="0.1"
                 value={target}
-                onChange={(e) => { setTarget(e.target.value); setError(''); }}
+                onChange={(e) => { setTarget(e.target.value); setError(''); setResult(null); }}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
               />
             </label>

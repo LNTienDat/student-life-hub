@@ -1,9 +1,9 @@
 import { t as tr } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
-import { Clock, MapPin, User, Edit2, Trash2, CalendarClock } from 'lucide-react';
+import { Clock, MapPin, User, Edit2, Trash2 } from 'lucide-react';
 import { CAC_THU, mauChoMon } from './timetableUtils';
 
-function TimetableMobile({ buoiTheoThu = {}, onSua, onXoa, onDieuChinh, readOnly = false, disabled = false }) {
+function TimetableMobile({ buoiTheoThu = {}, onSua, onXoa, readOnly = false, disabled = false }) {
   useLanguage();
   return (
     <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -45,7 +45,6 @@ function TimetableMobile({ buoiTheoThu = {}, onSua, onXoa, onDieuChinh, readOnly
                     )}
                   </div>
                     {!readOnly && <div className="flex shrink-0 items-center justify-end gap-1 border-t border-current/10 pt-2 mt-3">
-                      {onDieuChinh&&<button type="button" disabled={disabled} onClick={()=>onDieuChinh(bh)} aria-label={tr('Điều chỉnh ngày ')+bh.tenMon} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/50 dark:hover:bg-black/20"><CalendarClock className="h-4 w-4"/></button>}
                       <button type="button" disabled={disabled}
                         onClick={() => onSua?.(bh)}
                         aria-label={tr("Sửa buổi học {0}", bh.tenMon)}

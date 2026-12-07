@@ -105,7 +105,8 @@ async function luuKeHoachThanhDeadline(req, res) {
       const tieuDe = typeof s?.tieuDe === 'string' ? s.tieuDe.trim() : '';
       const ngayHoc = typeof s?.ngayHoc === 'string' ? s.ngayHoc.trim() : '';
       const gioBatDau = typeof s?.gioBatDau === 'string' ? s.gioBatDau.trim() : '';
-      const gioKetThuc = typeof s?.gioKetThuc === 'string' ? s.gioKetThuc.trim() : '';
+      const rawEnd = typeof s?.gioKetThuc === 'string' ? s.gioKetThuc.trim() : '';
+      const gioKetThuc = rawEnd === '24:00' ? '23:59' : rawEnd;
 
       if (
         !tieuDe ||

@@ -90,7 +90,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
       <ModalDialog open={pickerOpen} onClose={onPickerClose} title={tr("Nhập lịch từ ảnh")}>
         <p className="text-sm text-slate-500 dark:text-slate-300">
           {aiAvailable
-            ? tr("Dùng AI Vision để tách Thứ, giờ học, phòng và giảng viên chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
+            ? tr("Dùng AI để tách Thứ, giờ học, phòng và giảng viên chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
             : tr("Chọn ảnh rõ chữ. Kiểm tra trước khi lưu.")}
         </p>
 
@@ -142,7 +142,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
                     className="inline-flex min-h-10 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-slate-700 whitespace-nowrap"
                   >
                     <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {tr("Quét lại bằng AI Vision")}
+                    {tr("Quét lại bằng AI")}
                   </button>
                 )}
               </div>

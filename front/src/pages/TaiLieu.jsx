@@ -122,7 +122,7 @@ export default function TaiLieu() {
                 {tr("Bộ thẻ ôn tập · {0} thẻ cần ôn hôm nay", globalDeckStats.dueNow)}
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                {tr("Đã thuộc {0}/{1} thẻ · Ease Factor TB: {2}", globalDeckStats.mastered, globalDeckStats.total, globalDeckStats.avgEaseFactor)}
+                {tr("Đã thuộc {0}/{1} thẻ · Đã ôn {2} lượt", globalDeckStats.mastered, globalDeckStats.total, globalDeckStats.totalReviews || 0)}
               </p>
             </div>
           </div>
@@ -185,7 +185,7 @@ export default function TaiLieu() {
       <p className="text-sm text-slate-500 dark:text-slate-400">{tr("Mở trợ lý ở góc màn hình và đặt câu hỏi trực tiếp về nội dung tài liệu. Ví dụ: “LifeHub tính GPA như thế nào?”")}</p>
       <ModalDialog open={Boolean(docID)} onClose={close} title={selected && String(selected.id) === docID ? selected.tieuDe : tr('Nội dung tài liệu')}>
         {(loadingDoc || (!selected && !viewError)) && <p role="status">{tr("Đang mở tài liệu…")}</p>}
-        {viewError && <p role="alert" className="text-rose-600">{viewError}</p>}
+        {viewError && <p role="alert" className="text-rose-600">{tr(viewError)}</p>}
         <div className="space-y-4">{selected && String(selected.id) === docID && selected.cacDoan.map(part => <section key={part.thuTu} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
           <p className="mb-2 text-xs text-slate-500">{selected.macDinh ? tr('Mục') : tr('Trang/phần')} {part.trang}{tr(" · Đoạn ")}{part.thuTu}</p>
           <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">{part.noiDung}</p>

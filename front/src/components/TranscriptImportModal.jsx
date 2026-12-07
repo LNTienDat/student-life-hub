@@ -33,7 +33,8 @@ export default function TranscriptImportModal({
   const [error, setError] = useState('');
   const [imagePreview, setImagePreview] = useState('');
   const [rows, setRows] = useState([]);
-  const [fallbackSemester, setFallbackSemester] = useState(defaultSemester);
+  const [customSemester, setCustomSemester] = useState(null);
+  const fallbackSemester = customSemester ?? defaultSemester;
 
   useEffect(() => {
     if (!open) return;
@@ -57,6 +58,7 @@ export default function TranscriptImportModal({
     setError('');
     setImagePreview('');
     setRows([]);
+    setCustomSemester(null);
     onClose?.();
   }
 
@@ -82,7 +84,7 @@ export default function TranscriptImportModal({
       }));
       setRows(prepared);
       if (!prepared.length) {
-        setError('AI Vision chưa thấy dòng môn học/điểm nào rõ ràng trong ảnh này. Bạn hãy thử ảnh sắc nét hơn.');
+        setError('AI chưa thấy dòng môn học/điểm nào rõ ràng trong ảnh này. Bạn hãy thử ảnh sắc nét hơn.');
       }
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -105,7 +107,8 @@ export default function TranscriptImportModal({
     setRows((prev) => prev.map((r) => {
       if (r.id !== rowId) return r;
       const usedWeight = (r.diems || []).reduce((sum, g) => sum + Number(g.trongSo || 0), 0);
-      const remain = Math.max(10, Math.round((100 - usedWeight) * 100) / 100);
+      const left = Math.round((100 - usedWeight) * 100) / 100;
+      const remain = left > 0 ? left : 10;
       return {
         ...r,
         diems: [
@@ -116,7 +119,7 @@ export default function TranscriptImportModal({
             rawValue: '',
             inputScale: '10',
             diem: NaN,
-            trongSo: remain > 0 ? remain : 50,
+            trongSo: remain,
           },
         ],
       };
@@ -183,6 +186,7 @@ export default function TranscriptImportModal({
       if (imageUrlRef.current) { URL.revokeObjectURL(imageUrlRef.current); imageUrlRef.current = ''; }
       setImagePreview('');
       setRows([]);
+      setCustomSemester(null);
       onClose?.();
     } catch (err) {
       setError(err?.response?.data?.message || 'Chưa lưu được bảng điểm. Hãy kiểm tra lại dữ liệu.');
@@ -192,7 +196,7 @@ export default function TranscriptImportModal({
   }
 
   return (
-    <ModalDialog open={open} onClose={resetAndClose} busy={saving} wide title="Quét bảng điểm từ ảnh (AI Vision)">
+    <ModalDialog open={open} onClose={resetAndClose} busy={saving} wide title="Quét bảng điểm từ ảnh">
       <div className="space-y-4 text-sm">
         <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs leading-relaxed text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -207,7 +211,7 @@ export default function TranscriptImportModal({
             <input
               type="text"
               value={fallbackSemester}
-              onChange={(e) => setFallbackSemester(e.target.value)}
+              onChange={(e) => setCustomSemester(e.target.value)}
               placeholder="VD: HK1 2025-2026"
               disabled={busy || saving}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
@@ -233,7 +237,7 @@ export default function TranscriptImportModal({
 
         {!aiAvailable && (
           <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            {tr("AI Vision chưa được bật trên máy chủ. Bạn vẫn có thể thêm môn từ Lịch học hoặc nhập từ Excel/CSV.")}
+            {tr("Quét ảnh bằng AI chưa được bật trên máy chủ. Bạn vẫn có thể thêm môn từ Lịch học hoặc nhập từ Excel/CSV.")}
           </p>
         )}
 
@@ -242,7 +246,7 @@ export default function TranscriptImportModal({
 
         {busy && (
           <div role="status" className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 text-center text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/20 dark:text-indigo-200">
-            {tr("Đang phân tích bảng điểm bằng AI Vision… Vui lòng đợi vài giây.")}
+            {tr("Đang phân tích bảng điểm bằng AI… Vui lòng đợi vài giây.")}
           </div>
         )}
 
@@ -288,7 +292,7 @@ export default function TranscriptImportModal({
                         min="1"
                         max="20"
                         value={row.tinChi}
-                        onChange={(e) => updateRow(row.id, { tinChi: parseInt(e.target.value, 10) || '' })}
+                        onChange={(e) => updateRow(row.id, { tinChi: e.target.value })}
                         title={row.tinChiMacDinh ? tr('Ảnh không ghi tín chỉ — tạm đặt 3, hãy chỉnh lại nếu khác') : tr('Số tín chỉ')}
                         className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-center text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                       />
@@ -352,9 +356,9 @@ export default function TranscriptImportModal({
                                 type="number"
                                 min="1"
                                 max="100"
-                                step="1"
+                                step="any"
                                 value={g.trongSo}
-                                onChange={(e) => updateGrade(row.id, g.id, { trongSo: parseFloat(e.target.value) || '' })}
+                                onChange={(e) => updateGrade(row.id, g.id, { trongSo: e.target.value })}
                                 className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                               />
                               <span className="text-slate-400">%</span>

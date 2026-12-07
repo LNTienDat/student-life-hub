@@ -3,17 +3,15 @@ import useLanguage from '../hooks/useLanguage';
 import PasswordToggle from '../components/PasswordToggle';
 import ModalDialog from '../components/ModalDialog';
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { User, Lock, Save, KeyRound, CheckCircle2, AlertCircle, Mail, LogOut, MessageSquarePlus, ShieldCheck, Send } from 'lucide-react';
+import { User, Lock, Save, KeyRound, CheckCircle2, AlertCircle, Mail, MessageSquarePlus, ShieldCheck, Send } from 'lucide-react';
 import ProfileIdentity from './profile/ProfileIdentity';
-import EdgeAiStatusCard from '../components/EdgeAiStatusCard';
 
 function Profile() {
   useLanguage();
-  const { dangNhap, dangXuat, user, capNhatUser } = useAuth();
-  const navigate = useNavigate();
+  const { dangNhap, user, capNhatUser } = useAuth();
   const saveLock = useRef(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState('');
@@ -180,7 +178,6 @@ function Profile() {
           </span>
           <span>{tr("Hồ sơ")}</span>
         </h1>
-        <button type="button" onClick={() => { dangXuat(); navigate('/login', { replace: true }); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-400/30 dark:text-rose-300 dark:hover:bg-rose-500/10"><LogOut aria-hidden="true" className="h-4 w-4" />{tr('Đăng xuất')}</button>
       </div>
 
       <ProfileIdentity />
@@ -323,9 +320,6 @@ function Profile() {
         </form>
 
       </div>
-
-      {/* EdgeAI trên thiết bị */}
-      <EdgeAiStatusCard />
 
       {/* Góp ý & Chính sách sản phẩm */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

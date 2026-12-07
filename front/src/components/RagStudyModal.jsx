@@ -239,7 +239,7 @@ export default function RagStudyModal({ open, onClose, doc = null, initialTab = 
             <form onSubmit={handleGenerate} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/50 space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <label className="sm:col-span-3 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  {tr('Chủ đề trọng tâm (tùy chọn)')}
+                  {tr('Chủ đề trọng tâm')}
                   <input
                     type="text"
                     maxLength={160}
@@ -504,8 +504,8 @@ export default function RagStudyModal({ open, onClose, doc = null, initialTab = 
                 <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{deckStats.total}</p>
               </div>
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/40">
-                <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Ease Factor TB')}</p>
-                <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{deckStats.avgEaseFactor}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Lượt đã ôn')}</p>
+                <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{deckStats.totalReviews || 0}</p>
               </div>
             </div>
 
@@ -518,7 +518,7 @@ export default function RagStudyModal({ open, onClose, doc = null, initialTab = 
                       {' · '}
                       <span>{tr('Trang {0}', currentSm2Card.trang)}</span>
                       {' · '}
-                      <span>{tr('Lặp #{0} · EF {1}', currentSm2Card.repetitions || 0, currentSm2Card.easeFactor || 2.5)}</span>
+                      <span>{tr('Đã ôn {0} lần', currentSm2Card.repetitions || 0)}</span>
                     </div>
                     <button
                       type="button"

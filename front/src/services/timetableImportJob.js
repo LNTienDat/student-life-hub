@@ -1,4 +1,12 @@
 // One account-scoped draft. Route changes only unsubscribe the view, never cancel OCR.
+function sortTimetableRows(rows = []) {
+  return [...rows].sort((a, b) => {
+    const thuDiff = (Number(a?.thu) || 99) - (Number(b?.thu) || 99);
+    if (thuDiff !== 0) return thuDiff;
+    return String(a?.gioBatDau || '').localeCompare(String(b?.gioBatDau || ''));
+  });
+}
+
 export function createTimetableImportJob(recognize, urls = URL) {
   let state = { open: false, semester: null, rows: [], text: '', image: '', file: null, busy: false, progress: 0, message: '' };
   let version = 0, controller;
@@ -18,7 +26,8 @@ export function createTimetableImportJob(recognize, urls = URL) {
         const result = await recognize(file, { knownSubjects, signal: controller.signal,
           onProgress: progress => { if (current === version) update({ progress }); } });
         if (current !== version) return;
-        update({ rows: result.rows, text: result.text, message: result.rows.length ? `Đã nhận ${result.rows.length} buổi. Kiểm tra từng buổi trước khi lưu.` : 'Chưa nhận ra buổi học. Thử ảnh rõ hơn, dùng AI Vision hoặc thêm dòng.' });
+        const sortedRows = sortTimetableRows(result.rows);
+        update({ rows: sortedRows, text: result.text, message: sortedRows.length ? `Đã nhận ${sortedRows.length} buổi. Kiểm tra từng buổi trước khi lưu.` : 'Chưa nhận ra buổi học. Thử ảnh rõ hơn, dùng AI Vision hoặc thêm dòng.' });
       } catch (error) {
         if (current === version) update({ message: error.message || 'Không đọc được ảnh. Hãy thử lại.' });
       } finally { if (current === version) update({ busy: false }); }
@@ -30,11 +39,12 @@ export function createTimetableImportJob(recognize, urls = URL) {
       try {
         const result = await recognizeAI(file, { signal: controller.signal });
         if (current !== version) return;
+        const sortedRows = sortTimetableRows(result.rows);
         update({
-          rows: result.rows,
+          rows: sortedRows,
           text: result.text || '',
           progress: 100,
-          message: result.rows.length ? `AI Vision đã nhận ${result.rows.length} buổi. Kiểm tra lại trước khi lưu.` : 'AI Vision chưa tìm thấy buổi học rõ ràng trong ảnh này.',
+          message: sortedRows.length ? `AI Vision đã nhận ${sortedRows.length} buổi. Kiểm tra lại trước khi lưu.` : 'AI Vision chưa tìm thấy buổi học rõ ràng trong ảnh này.',
         });
       } catch (error) {
         if (current !== version) return;
@@ -50,11 +60,12 @@ export function createTimetableImportJob(recognize, urls = URL) {
               onProgress: progress => { if (current === version) update({ progress }); },
             });
             if (current !== version) return;
+            const sortedLocal = sortTimetableRows(localResult.rows);
             update({
-              rows: localResult.rows,
+              rows: sortedLocal,
               text: localResult.text,
-              message: localResult.rows.length
-                ? `AI Vision tạm gián đoạn (${fallbackMsg}) — đã nhận ${localResult.rows.length} buổi trên thiết bị.`
+              message: sortedLocal.length
+                ? `AI Vision tạm gián đoạn (${fallbackMsg}) — đã nhận ${sortedLocal.length} buổi trên thiết bị.`
                 : `AI Vision tạm gián đoạn (${fallbackMsg}) và chưa nhận rõ buổi học trên thiết bị.`,
             });
             return;
@@ -74,11 +85,12 @@ export function createTimetableImportJob(recognize, urls = URL) {
       try {
         const result = await recognizeAI(state.file, { signal: controller.signal });
         if (current !== version) return;
+        const sortedRows = sortTimetableRows(result.rows);
         update({
-          rows: result.rows,
+          rows: sortedRows,
           text: result.text || '',
           progress: 100,
-          message: result.rows.length ? `AI Vision đã nhận ${result.rows.length} buổi. Kiểm tra lại trước khi lưu.` : 'AI Vision chưa tìm thấy buổi học rõ ràng trong ảnh này.',
+          message: sortedRows.length ? `AI Vision đã nhận ${sortedRows.length} buổi. Kiểm tra lại trước khi lưu.` : 'AI Vision chưa tìm thấy buổi học rõ ràng trong ảnh này.',
         });
       } catch (error) {
         if (current === version) {

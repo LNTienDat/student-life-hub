@@ -364,7 +364,7 @@ function computeFreeIntervalsForDay({
 function verifyScheduleConstraints({ sessions = [], classes = [], constraints = {} }) {
   const norm = normalizeConstraints(constraints);
   const earliestMin = norm.earliestHour * 60;
-  const latestMin = norm.latestHour * 60;
+  const latestMin = Math.min(norm.latestHour * 60, 23 * 60 + 55);
   const avoidSet = new Set(norm.avoidWeekdays);
 
   let zeroClassOverlap = true;
@@ -427,7 +427,7 @@ function solveStudySchedule({
   const nowDateKey = dateKey(now);
   const nowMinutes = vnClockMinutes(now);
   const earliestMin = norm.earliestHour * 60;
-  const latestMin = norm.latestHour * 60;
+  const latestMin = Math.min(norm.latestHour * 60, 23 * 60 + 55);
   const avoidSet = new Set(norm.avoidWeekdays);
 
   // Build day schedule map & candidate slots

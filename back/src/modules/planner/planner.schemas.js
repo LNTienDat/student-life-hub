@@ -41,7 +41,8 @@ const sessionItemSchema = z.object({
   gioKetThuc: z
     .string({ error: 'Dữ liệu phiên ôn tập không hợp lệ.' })
     .trim()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Dữ liệu phiên ôn tập không hợp lệ.'),
+    .regex(/^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Dữ liệu phiên ôn tập không hợp lệ.')
+    .transform((v) => (v === '24:00' ? '23:59' : v)),
   idMonHoc: z.union([z.number(), z.string()]).nullable().optional(),
   reasons: z.array(z.string()).max(20).optional(),
   priorityLevel: z.string().max(32).optional(),

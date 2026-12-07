@@ -13,12 +13,21 @@ import { dinhDangNgay } from '../utils/formatters';
 import Chatbot from './Chatbot';
 import { useTimetableImport } from '../context/TimetableImportContext';
 import GlowingNav from './GlowingNav';
-import { Bell, Sun, Moon, X, Clock, BookOpen, Wallet, Home, CalendarDays, UserRound } from 'lucide-react';
+import { Bell, Sun, Moon, X, Clock, BookOpen, Wallet, Home, CalendarDays, UserRound, LogOut } from 'lucide-react';
+
+function readSeenNotificationIds(key) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string').slice(-500) : [];
+  } catch {
+    return [];
+  }
+}
 
 function Layout({ children }) {
   useLanguage();
   const [semester] = useSemester();
-  const { user } = useAuth();
+  const { user, dangXuat } = useAuth();
   const { theme, doiTheme } = useTheme();
   const revision = useDataRevision();
   const navigate = useNavigate();
@@ -28,12 +37,11 @@ function Layout({ children }) {
   const [notificationError, setNotificationError] = useState(false);
   const [chuongMo, setChuongMo] = useState(false);
   const notificationKey = `slh:notifications:${user?.id}`;
-  const [daXemId, setDaXemId] = useState(() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(notificationKey) || '[]');
-      return Array.isArray(parsed) ? parsed.filter(value => typeof value === 'string').slice(-500) : [];
-    } catch { return []; }
-  });
+  const [seenState, setSeenState] = useState(() => ({
+    key: notificationKey,
+    ids: readSeenNotificationIds(notificationKey),
+  }));
+  const daXemId = seenState.key === notificationKey ? seenState.ids : readSeenNotificationIds(notificationKey);
   const chuongRef = useRef(null);
   const bellRef = useRef(null);
 
@@ -78,7 +86,7 @@ function Layout({ children }) {
 
   function remember(ids) {
     const next = [...new Set([...daXemId, ...ids])].slice(-500);
-    setDaXemId(next);
+    setSeenState({ key: notificationKey, ids: next });
     try { localStorage.setItem(notificationKey, JSON.stringify(next)); } catch { /* Reading notifications still works without storage. */ }
   }
   const soChuaXem = thongBaos.filter((item) => !daXemId.includes(item.id)).length;
@@ -107,7 +115,11 @@ function Layout({ children }) {
           <div ref={chuongRef} className="relative">
             <button ref={bellRef} type="button" onClick={() => setChuongMo(open => !open)} className="shell-icon relative" aria-label={tr("Thông báo{0}", soChuaXem ? ` (${soChuaXem} chưa đọc)` : '')} aria-expanded={chuongMo} aria-controls="notification-panel">
               <Bell aria-hidden="true" className="h-5 w-5" />
-              {soChuaXem > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500" />}
+              {soChuaXem > 0 && (
+                <span className="absolute right-0.5 top-0.5 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
+                  {soChuaXem > 9 ? '9+' : soChuaXem}
+                </span>
+              )}
             </button>
             {chuongMo && <section id="notification-panel" aria-label={tr("Thông báo")} className="absolute right-0 top-full z-10 mt-3 w-80 max-w-[calc(100vw-6rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700"><h2 className="text-sm font-semibold text-slate-900 dark:text-white">{tr("Thông báo (")}{soChuaXem})</h2><button type="button" className="shell-icon" onClick={() => setChuongMo(false)} aria-label={tr("Đóng thông báo")}><X className="h-4 w-4" /></button></div>
@@ -116,7 +128,7 @@ function Layout({ children }) {
                 {notificationError ? <p role="alert" className="p-5 text-sm text-rose-600 dark:text-rose-400">{tr("Chưa tải được thông báo. Kiểm tra kết nối rồi mở lại trang.")}</p>
                   : thongBaos.length === 0 ? <p className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">{tr("Bạn chưa có thông báo mới.")}</p>
                     : thongBaos.map(item => <button type="button" key={item.id} onClick={() => { remember([item.id]); setChuongMo(false); navigate(item.loai === 'deadline' ? '/deadline' : item.loai === 'hoc_tap' ? '/mon-hoc' : '/tai-chinh'); }} className={`flex w-full items-start gap-3 border-t border-slate-100 px-4 py-3 text-left dark:border-slate-700 ${!daXemId.includes(item.id) ? 'bg-ink-50 dark:bg-slate-700/50' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'}`}>
-                      <span className="mt-0.5 shrink-0">{iconFor(item.loai)}</span><span className="min-w-0"><span className="block break-words text-sm font-semibold text-slate-800 dark:text-slate-100">{item.loai === 'deadline' ? item.tieuDe.replace(/^Deadline sắp hết hạn:\s*/u, 'Deadline: ') : item.tieuDe}</span><span className="mt-1 block break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">{item.loai === 'deadline' ? dinhDangNgay(item.thoiGian) || tr('Chưa xác định ngày') : item.moTa}</span></span>
+                      <span className="mt-0.5 shrink-0">{iconFor(item.loai)}</span><span className="min-w-0"><span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{(() => { const title = item.loai === 'deadline' ? item.tieuDe.replace(/^Deadline sắp hết hạn:\s*/u, 'Deadline: ') : item.tieuDe; return title.length > 44 ? title.slice(0, 44).trimEnd() + '…' : title; })()}</span><span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">{item.loai === 'deadline' ? dinhDangNgay(item.thoiGian) || tr('Chưa xác định ngày') : item.moTa}</span></span>
                     </button>)}
               </div>
             </section>}
@@ -126,6 +138,15 @@ function Layout({ children }) {
             <Avatar value={user?.avatar} name={user?.ten} size="h-8 w-8" />
             <span className="hidden max-w-24 truncate text-sm font-medium text-slate-700 dark:text-slate-200 xl:block">{user?.ten}</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => { dangXuat(); navigate('/login', { replace: true }); }}
+            className="shell-icon text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+            aria-label={tr('Đăng xuất')}
+            title={tr('Đăng xuất')}
+          >
+            <LogOut aria-hidden="true" className="h-5 w-5" />
+          </button>
         </div>
       </div>
     </header>
@@ -154,7 +175,7 @@ function Layout({ children }) {
         return <Link key={item.path} to={item.path} aria-label={item.label} aria-current={active ? 'page' : undefined} onClick={() => { setChuongMo(false); }} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-all ${active ? `${activeClass} font-semibold scale-105` : 'text-slate-600 dark:text-slate-300'}`}><Icon aria-hidden="true" className="h-5 w-5"/><span>{item.label}</span></Link>;
       })}
     </nav>
-    <Chatbot userId={user?.id} />
+    <Chatbot key={user?.id ?? 'guest'} userId={user?.id} />
   </div>;
 }
 export default Layout;

@@ -11,9 +11,7 @@ import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { predictDeadlinePriority, trainDeadlineSample, syncDeadlineHistory } from '../services/edgeAiService';
 import { formatDeadlineDate, deadlineToISO, deadlineInputValue, defaultDeadlineDate } from './deadline/deadlineDate';
-import { Calendar as CalendarIcon, CalendarPlus, List, Plus, Clock } from 'lucide-react';
-import { deadlinesToIcs, deadlineGoogleCalendarUrl, downloadIcs } from '../utils/icsExport';
-import CalendarSyncModal from '../components/CalendarSyncModal';
+import { Calendar as CalendarIcon, List, Plus, Clock } from 'lucide-react';
 
 import DeadlineForm from './deadline/DeadlineForm';
 import { DEADLINE_PRIORITIES, selectDeadlines } from './deadline/deadlineUtils';
@@ -25,7 +23,6 @@ import { PageSkeleton } from '../components/Skeleton';
 function Deadline() {
   useLanguage();
   const [danhSach, setDanhSach] = useState([]);
-  const [daXoa, setDaXoa] = useState([]);
   const [tuDongXoa, setTuDongXoa] = useState(false);
   const [mucQuanTrongLoc, setMucQuanTrongLoc] = useState('all');
   const [dangTai, setDangTai] = useState(true);
@@ -36,7 +33,6 @@ function Deadline() {
   const [hienFormThem, setHienFormThem] = useSessionDraft('Deadline.jsx:hienFormThem', false);
   const [dangSuaId, setDangSuaId] = useSessionDraft('Deadline.jsx:dangSuaId', null);
   const [cheDoXem, setCheDoXem] = useState('list'); // 'list' | 'calendar'
-  const [calendarSyncOpen, setCalendarSyncOpen] = useState(false);
 
   // Calendar state
   const [thangXemLich, setThangXemLich] = useState(() => {
@@ -75,7 +71,6 @@ function Deadline() {
       if (version !== loadVersion.current) return;
       setLoadError('');
       setDanhSach(resDeadline.data.deadlines || []);
-      setDaXoa(resDeadline.data.daXoa || []);
       setTuDongXoa(Boolean(resDeadline.data.tuDongXoaDeadline));
     }).catch((error) => {
       if (version === loadVersion.current) setLoadError(error.response?.data?.message || 'Chưa tải được dữ liệu. Kiểm tra kết nối và thử lại.');
@@ -118,16 +113,6 @@ function Deadline() {
     setTuDongXoa(!previous);
     try { await deadlineService.luuCaiDat(!previous); await taiDuLieu(); }
     catch (error) { setTuDongXoa(previous); hienToast('error', error.response?.data?.message || 'Chưa lưu được tùy chọn.'); }
-    finally { saveLock.current = false; setSaving(false); }
-  }
-
-  async function khoiPhuc(item) {
-    if (saveLock.current) return;
-    saveLock.current = true; setSaving(true);
-    try {
-      await deadlineService.khoiPhuc(item.id); clearCache('dashboard_cache'); await taiDuLieu();
-      hienToast('success', 'Đã khôi phục về chưa hoàn thành.');
-    } catch (error) { hienToast('error', error.response?.data?.message || 'Chưa khôi phục được.'); }
     finally { saveLock.current = false; setSaving(false); }
   }
 
@@ -304,13 +289,6 @@ function Deadline() {
             >
               <CalendarIcon className="w-4 h-4 shrink-0" />{tr("Lịch")}</button>
           </div>
-          <button
-            type="button"
-            disabled={dangTai || !tongChuaHoanThanh}
-            onClick={() => setCalendarSyncOpen(true)}
-            className="flex min-h-11 justify-center items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 whitespace-nowrap transition-colors"
-          >
-            <CalendarPlus className="w-4 h-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />{tr("Đồng bộ lịch")}</button>
           <button type="button" aria-expanded={hienFormThem}
             onClick={moFormThem}
             className="flex min-h-11 justify-center items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-violet-500/30 active:scale-[0.98]"
@@ -387,42 +365,7 @@ function Deadline() {
             onXoa={yeuCauXoa}
           />
         )}
-        {!dangTai && !loadError && <details className="rounded-xl border border-slate-200 bg-white px-3 py-1 dark:border-slate-700 dark:bg-slate-800">
-          <summary className="min-h-11 cursor-pointer py-2 text-base font-semibold text-slate-600 dark:text-slate-300">{tr("Đã xóa (")}{daXoa.length})</summary>
-          <p className="mb-3 text-xs text-slate-500">{tr("Có thể khôi phục việc đã xóa về chưa hoàn thành.")}</p>
-          <div className="grid gap-2">{daXoa.map(item => <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-            <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-medium dark:text-slate-100">{item.tieuDe}</h3><p className="text-xs text-slate-500">{formatDeadlineDate(item.hanChot)}</p></div>
-            <button type="button" disabled={saving} onClick={() => khoiPhuc(item)} className="min-h-11 rounded-lg border px-3 text-sm text-ink-600 dark:border-slate-600 dark:text-ink-200">{tr("Khôi phục")}</button>
-            <button type="button" disabled={saving} onClick={() => yeuCauXoa(item)} className="min-h-11 rounded-lg px-3 text-sm text-rose-600 dark:text-rose-300">{tr("Xóa vĩnh viễn")}</button>
-          </article>)}{!daXoa.length && <p className="text-sm text-slate-500">{tr("Chưa có việc đã xóa.")}</p>}</div>
-        </details>}
       </div>
-
-      {/* Modal đồng bộ Google Calendar / .ics */}
-      {calendarSyncOpen && (
-        <CalendarSyncModal
-          open={calendarSyncOpen}
-          onClose={() => setCalendarSyncOpen(false)}
-          title="Đồng bộ deadline lên lịch"
-          subtitle="Thêm từng hạn chót chưa hoàn thành lên Google Calendar Web hoặc nhập hàng loạt bằng file .ics."
-          items={danhSach
-            .map((item) => {
-              const url = deadlineGoogleCalendarUrl(item);
-              if (!url) return null;
-              return {
-                id: item.id,
-                label: item.tieuDe,
-                meta: [formatDeadlineDate(item.hanChot), item.monHoc?.ten].filter(Boolean).join(' · '),
-                url,
-              };
-            })
-            .filter(Boolean)}
-          onDownloadIcs={() => {
-            downloadIcs('deadline-lifehub.ics', deadlinesToIcs(danhSach));
-            hienToast('success', 'Đã tải file .ics! Mở trang Nhập Google Calendar để đưa vào lịch.');
-          }}
-        />
-      )}
 
       {/* Modal xác nhận xóa hiện đại */}
       <ConfirmModal

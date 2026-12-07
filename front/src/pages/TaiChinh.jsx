@@ -21,7 +21,7 @@ import FinanceForecastCard from './taichinh/FinanceForecastCard';
 import TransactionForm from './taichinh/TransactionForm';
 import TransactionTable from './taichinh/TransactionTable';
 import { PageSkeleton } from '../components/Skeleton';
-import { transactionQuery, financeSummary, localDateInput, readFinancePeriod, transactionDraft, transactionPayload, updateTransactionFilters } from './taichinh/financeUtils';
+import { transactionQuery, financeSummary, localDateInput, readFinancePeriod, transactionDraft, transactionPayload, updateTransactionFilters, shiftDateString, weekBounds } from './taichinh/financeUtils';
 
 export default function TaiChinh() {
   useLanguage();
@@ -45,20 +45,28 @@ function FinancePeriod({ period, onPeriodChange }) {
   const [edgeRev, setEdgeRev] = useState(0);
   const [filters, setFilters] = useState({ timKiem: '', locLoai: '', locDanhMuc: '' });
   const [searchScope, setSearchScope] = useState('month');
+  const [anchorDate, setAnchorDate] = useState(() => localDateInput());
   const [customPeriod, setCustomPeriod] = useState(period);
   const allTime = searchScope === 'all';
+  const isDay = searchScope === 'day';
+  const isWeek = searchScope === 'week';
+  const weekRange = isWeek ? weekBounds(anchorDate) : null;
   const searchPeriod = allTime ? null : readFinancePeriod(customPeriod);
   const searchMonth = searchPeriod?.thang, searchYear = searchPeriod?.nam;
   const searchLabel = searchPeriod ? searchMonth + '/' + searchYear : '';
+  const fmtVN = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+  const fmtShort = (iso) => { const [, m, d] = iso.split('-'); return `${d}/${m}`; };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [viewMode, setViewMode] = useState('group');
   const [list, setList] = useState({ rows: [], pages: 1, total: 0, loading: true, error: '', key: '' });
   const [draft, setDraft] = useSessionDraft('finance-draft:'+period, null);
   const [original, setOriginal] = useSessionDraft('finance-original:'+period, null);
   const [receiptOpen,setReceiptOpen] = useState(false);
   const [receiptInfo,setReceiptInfo] = useState(null);
   const [aiScanning, setAiScanning] = useState(false);
-  useEffect(()=>()=>{if(receiptInfo?.imageURL)URL.revokeObjectURL(receiptInfo.imageURL);},[receiptInfo]);
+  const receiptImageUrl = receiptInfo?.imageURL || '';
+  useEffect(() => () => { if (receiptImageUrl) URL.revokeObjectURL(receiptImageUrl); }, [receiptImageUrl]);
   async function rescanReceiptWithAI() {
     if (!receiptInfo?.file || aiScanning || busy) return;
     setAiScanning(true);
@@ -81,9 +89,9 @@ function FinancePeriod({ period, onPeriodChange }) {
         aiUsed: true,
         aiError: '',
       }) : previous);
-      hienToast('success', 'AI Vision đã đọc lại thông tin hóa đơn!');
+      hienToast('success', 'AI đã đọc lại thông tin hóa đơn!');
     } catch (error) {
-      const msg = error?.response?.data?.message || error?.message || 'Chưa quét được bằng AI Vision.';
+      const msg = error?.response?.data?.message || error?.message || 'Chưa quét được bằng AI.';
       setReceiptInfo((previous) => previous ? ({ ...previous, aiError: msg }) : previous);
     } finally {
       setAiScanning(false);
@@ -99,7 +107,7 @@ function FinancePeriod({ period, onPeriodChange }) {
   const saveLock = useRef(false), deleteLock = useRef(false), exportLock = useRef(false);
   const { hienToast } = useToast();
   const busy = saving || budgetSaving || confirm.isLoading;
-  const listKey = JSON.stringify([period, searchScope, customPeriod, searchMonth, searchYear, filters, page, pageSize, revision, retry]);
+  const listKey = JSON.stringify([period, searchScope, anchorDate, customPeriod, searchMonth, searchYear, filters, page, pageSize, viewMode, revision, retry]);
   const listReady = list.key === listKey;
   const dirty = draft && JSON.stringify(draft) !== JSON.stringify(transactionDraft(original, period));
 
@@ -130,7 +138,55 @@ function FinancePeriod({ period, onPeriodChange }) {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const response = await financeService.layDanhSachGiaoDich(transactionQuery({ ...filters, chiThangNay: !allTime, thang: searchMonth, nam: searchYear }, page, pageSize));
+        const grouped = viewMode === 'group';
+        if (isDay || isWeek) {
+          const rangeStart = isDay ? anchorDate : weekRange.start;
+          const rangeEnd = isDay ? anchorDate : weekRange.end;
+          const months = [];
+          const m1 = readFinancePeriod(rangeStart.slice(0, 7));
+          const m2 = readFinancePeriod(rangeEnd.slice(0, 7));
+          if (m1) months.push(m1);
+          if (m2 && (m2.thang !== m1?.thang || m2.nam !== m1?.nam)) months.push(m2);
+          const allRows = [];
+          for (const m of months) {
+            const base = { ...filters, chiThangNay: true, thang: m.thang, nam: m.nam };
+            const first = await financeService.layDanhSachGiaoDich(transactionQuery(base, 1, 100));
+            allRows.push(...(first.data.giaoDichs || []));
+            const totalPages = Math.min(first.data.soTrang || 1, 10);
+            for (let p = 2; p <= totalPages; p += 1) {
+              const next = await financeService.layDanhSachGiaoDich(transactionQuery(base, p, 100));
+              allRows.push(...(next.data.giaoDichs || []));
+            }
+          }
+          const filtered = allRows.filter((gd) => {
+            const d = localDateInput(new Date(gd.ngayGiaoDich));
+            return d >= rangeStart && d <= rangeEnd;
+          });
+          if (!active) return;
+          if (grouped) {
+            setList({ rows: filtered, pages: 1, total: filtered.length, loading: false, error: '', key: listKey });
+          } else {
+            const pages = Math.max(Math.ceil(filtered.length / pageSize), 1);
+            if (page > pages) { setPage(pages); return; }
+            const sliced = filtered.slice((page - 1) * pageSize, page * pageSize);
+            setList({ rows: sliced, pages, total: filtered.length, loading: false, error: '', key: listKey });
+          }
+          return;
+        }
+        const base = { ...filters, chiThangNay: !allTime, thang: searchMonth, nam: searchYear };
+        let response = await financeService.layDanhSachGiaoDich(transactionQuery(base, grouped ? 1 : page, grouped ? 100 : pageSize));
+        if (grouped) {
+          // Group by category needs the whole period: load up to 10 pages x 100 transactions.
+          const rows = [...(response.data.giaoDichs || [])];
+          const totalPages = Math.min(response.data.soTrang || 1, 10);
+          for (let p = 2; p <= totalPages; p += 1) {
+            const next = await financeService.layDanhSachGiaoDich(transactionQuery(base, p, 100));
+            rows.push(...(next.data.giaoDichs || []));
+          }
+          if (!active) return;
+          setList({ rows, pages: 1, total: response.data.tongSo || rows.length, loading: false, error: '', key: listKey });
+          return;
+        }
         if (!active) return;
         const pages = response.data.soTrang || 1;
         if (page > pages) { setPage(pages); return; }
@@ -140,7 +196,7 @@ function FinancePeriod({ period, onPeriodChange }) {
       }
     }, 200);
     return () => { active = false; clearTimeout(timer); };
-  }, [filters, page, pageSize, searchMonth, searchYear, allTime, listKey]);
+  }, [filters, page, pageSize, viewMode, searchScope, anchorDate, isDay, isWeek, weekRange?.start, weekRange?.end, searchMonth, searchYear, allTime, listKey]);
   const editingId = original?.id;
   useEffect(() => {
     if (!draft) return;
@@ -291,7 +347,7 @@ function FinancePeriod({ period, onPeriodChange }) {
         {draft&&receiptInfo&&<section aria-label={tr("Hóa đơn đang kiểm tra")} className="mb-3 space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <p className="font-medium text-slate-700 dark:text-slate-200">
-              {receiptInfo.aiUsed ? tr("Từ hóa đơn (đã quét bằng AI Vision) · chưa lưu.") : tr("Từ hóa đơn · chưa lưu. Kiểm tra nội dung bên dưới trước khi lưu giao dịch.")}
+              {receiptInfo.aiUsed ? tr("Từ hóa đơn (đã quét bằng AI) · chưa lưu.") : tr("Từ hóa đơn · chưa lưu. Kiểm tra nội dung bên dưới trước khi lưu giao dịch.")}
             </p>
             {receiptInfo.file && (!receiptInfo.aiUsed || receiptInfo.aiError) && (
               <button
@@ -302,7 +358,7 @@ function FinancePeriod({ period, onPeriodChange }) {
                 className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {aiScanning ? tr("Đang đọc bằng AI Vision…") : tr("Quét lại bằng AI Vision")}
+                {aiScanning ? tr("Đang đọc bằng AI…") : tr("Quét lại bằng AI")}
               </button>
             )}
           </div>
@@ -332,22 +388,61 @@ function FinancePeriod({ period, onPeriodChange }) {
         </div>
         {forecast && (
           <div className="mt-6">
-            <FinanceForecastCard duBao={forecast} periodLabel={label} />
+            <FinanceForecastCard duBao={forecast} thongKe={summary.thongKe} periodLabel={label} />
           </div>
         )}
       </div>}
       <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 overflow-hidden">
-        <div className="space-y-2 px-4 pt-4 md:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold text-slate-900 dark:text-white">{allTime?tr('Tất cả giao dịch'):tr('Giao dịch tháng ')+searchLabel}</h2>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
-              <FinancePeriodPicker value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriod(value);setSearchScope('custom');setPage(1);}}}/>
-              <button type="button" aria-pressed={allTime} disabled={busy} onClick={()=>{setSearchScope(allTime?'custom':'all');setPage(1);}} className={'min-h-11 rounded-xl border px-4 text-sm font-medium '+(allTime?'border-ink-600 bg-ink-600 text-white':'border-slate-200 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200')}>{tr("Mọi thời gian")}</button>
+        <div className="space-y-3 px-4 pt-4 md:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold text-slate-900 dark:text-white">
+              {allTime ? tr('Tất cả giao dịch')
+                : isDay ? tr('Giao dịch ngày {0}', fmtVN(anchorDate))
+                : isWeek ? tr('Giao dịch tuần {0} – {1}', fmtShort(weekRange.start), fmtShort(weekRange.end))
+                : tr('Giao dịch tháng ') + searchLabel}
+            </h2>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <div role="group" aria-label={tr('Phạm vi thời gian')} className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-1 text-sm dark:border-slate-700 dark:bg-slate-900/50">
+                {[
+                  ['day', tr('Ngày')],
+                  ['week', tr('Tuần')],
+                  ['month', tr('Tháng')],
+                  ['all', tr('Mọi thời gian')],
+                ].map(([scope, text]) => {
+                  const activeTab = scope === 'month' ? (searchScope === 'month' || searchScope === 'custom') : searchScope === scope;
+                  return (
+                    <button key={scope} type="button" aria-pressed={activeTab} disabled={busy}
+                      onClick={() => { setSearchScope(scope); setPage(1); }}
+                      className={'min-h-9 whitespace-nowrap rounded-lg px-3 font-medium transition-colors ' + (activeTab ? 'bg-white text-ink-600 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400')}>
+                      {text}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex min-h-11 items-center">
+                {(isDay || isWeek) && (
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                    <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
+                      onClick={() => { setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7)); setPage(1); }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">‹</button>
+                    <span className="min-w-[8.5rem] text-center text-xs font-medium text-slate-700 dark:text-slate-200">
+                      {isDay ? fmtVN(anchorDate) : `${fmtShort(weekRange.start)} – ${fmtShort(weekRange.end)}`}
+                    </span>
+                    <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày sau') : tr('Tuần sau')}
+                      onClick={() => { setAnchorDate(d => shiftDateString(d, isDay ? 1 : 7)); setPage(1); }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">›</button>
+                  </div>
+                )}
+                {(searchScope === 'month' || searchScope === 'custom') && (
+                  <FinancePeriodPicker value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriod(value);setSearchScope('custom');setPage(1);}}}/>
+                )}
+              </div>
             </div>
           </div>
           <p className="text-xs text-slate-500">{searchScope==='month'?tr('Lọc theo tháng đang xem hoặc chọn mốc thời gian khác.'):tr('Bộ lọc chỉ áp dụng cho giao dịch. Tổng quan phía trên vẫn theo tháng ')+label+'.'}</p>
         </div>
         <TransactionTable giaoDichs={listReady ? list.rows : []} dangTaiGD={!listReady || list.loading} {...filters}
-          trangHienTai={page} soTrang={listReady ? list.pages : 1} tongSo={listReady ? list.total : 0} soLuongMoiTrang={pageSize} onPageSizeChange={size => { setPageSize(size); setPage(1); }} error={listReady ? list.error : ''} onRetry={reload}
+          viewMode={viewMode} onViewModeChange={mode => { setViewMode(mode); setPage(1); }} trangHienTai={page} soTrang={listReady ? list.pages : 1} tongSo={listReady ? list.total : 0} soLuongMoiTrang={pageSize} onPageSizeChange={size => { setPageSize(size); setPage(1); }} error={listReady ? list.error : ''} onRetry={reload}
           onTimKiemChange={value => changeFilter('timKiem', value)} onLocLoaiChange={value => changeFilter('locLoai', value)}
           onLocDanhMucChange={value => changeFilter('locDanhMuc', value)} onChonTrang={setPage}
           onResetFilters={()=>{setFilters({timKiem:'',locLoai:'',locDanhMuc:''});setPage(1);}} allTime={allTime} onSearchAllTime={()=>{setSearchScope('all');setPage(1);}} onYeuCauXoa={requestDelete} onEdit={openForm} disabled={busy} />

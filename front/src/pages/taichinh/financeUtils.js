@@ -52,3 +52,23 @@ export function updateTransactionFilters(filters, key, value, categories) {
   if (key === 'locLoai' && next.locDanhMuc && !categories.some(item => item.ma === next.locDanhMuc && (!value || item.loai === value))) next.locDanhMuc = '';
   return next;
 }
+
+export function shiftDateString(dateStr, deltaDays) {
+  const base = new Date(dateStr + 'T12:00:00+07:00');
+  if (Number.isNaN(base.getTime())) return localDateInput();
+  base.setUTCDate(base.getUTCDate() + deltaDays);
+  return localDateInput(base);
+}
+
+export function weekBounds(dateStr) {
+  const base = new Date(dateStr + 'T12:00:00+07:00');
+  if (Number.isNaN(base.getTime())) {
+    const today = localDateInput();
+    return { start: today, end: today };
+  }
+  const day = base.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = shiftDateString(dateStr, diffToMonday);
+  const end = shiftDateString(start, 6);
+  return { start, end };
+}

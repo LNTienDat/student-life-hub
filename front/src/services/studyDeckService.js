@@ -174,7 +174,7 @@ export function deleteDeckCard(userId, cardId, explicitStorage = null) {
   if (next.length === deck.cards.length) return false;
   deck.cards = next;
   saveDeck(userId, deck, explicitStorage);
-  notifyListeners(userId);
+  notifyListeners(userId, { source: 'local', immediate: true });
   return true;
 }
 
@@ -187,7 +187,7 @@ export function clearDocumentDeck(userId, docId, explicitStorage = null) {
   if (removed > 0) {
     deck.cards = next;
     saveDeck(userId, deck, explicitStorage);
-    notifyListeners(userId);
+    notifyListeners(userId, { source: 'local', immediate: true });
   }
   return removed;
 }

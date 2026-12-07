@@ -1,5 +1,14 @@
 const { vietnamParts } = require('../../utils/date.util');
 
+const CATEGORY_LABELS = {
+  an_uong: 'Ăn uống',
+  di_lai: 'Đi lại',
+  hoc_phi: 'Học phí',
+  tro: 'Nhà trọ',
+  giai_tri: 'Giải trí',
+  khac: 'Khác',
+};
+
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -288,8 +297,9 @@ function analyzeFinancePredictions({ monthExpenses = [], historyExpenses = [], b
 
   if (anomalies.categorySpikes.length > 0) {
     const spike = anomalies.categorySpikes[0];
+    const spikeLabel = CATEGORY_LABELS[spike.danhMuc] || spike.danhMuc;
     insights.push(
-      `Nhóm chi "${spike.danhMuc}" tăng đột biến +${spike.spikePct}% so với trung bình các tháng trước.`,
+      `Nhóm chi "${spikeLabel}" tăng đột biến +${spike.spikePct}% so với trung bình các tháng trước.`,
     );
   }
 

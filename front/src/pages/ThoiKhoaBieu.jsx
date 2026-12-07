@@ -13,10 +13,8 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import timetableService from '../services/timetableService';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../context/ToastContext';
-import { Plus, CalendarDays, CalendarRange, CalendarCheck, ChevronLeft, ChevronRight, Share2, Trash2, ImagePlus, CalendarPlus, Sparkles } from 'lucide-react';
+import { Plus, CalendarDays, CalendarRange, CalendarCheck, ChevronLeft, ChevronRight, Share2, Trash2, ImagePlus, Sparkles } from 'lucide-react';
 import { CAC_THU, gioSangPhut } from './thoikhoabieu/timetableUtils';
-import { timetableToIcs, timetableGoogleCalendarUrl, downloadIcs } from '../utils/icsExport';
-import CalendarSyncModal from '../components/CalendarSyncModal';
 import StudyPlannerModal from '../components/StudyPlannerModal';
 
 import TimetableForm from './thoikhoabieu/TimetableForm';
@@ -29,7 +27,6 @@ function ThoiKhoaBieu() {
   useLanguage();
   const [semester] = useSemester();
   const [imagePickerOpen,setImagePickerOpen] = useState(false);
-  const [calendarSyncOpen, setCalendarSyncOpen] = useState(false);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [week,setWeek]=useState(()=>monday());
   const [adjusting,setAdjusting]=useState(null);
@@ -118,16 +115,8 @@ function ThoiKhoaBieu() {
 
   function moFormSua(bh) {
     if (saveLock.current) return;
-    bh=baseList.find(item=>item.id===bh.id)||bh;
-    setHienForm(true);
-    setClassSemester(bh.hocKy || '');
-    setDangSuaId(bh.id);
-    setTenMon(bh.tenMon);
-    setThu(bh.thu);
-    setGioBatDau(bh.gioBatDau);
-    setGioKetThuc(bh.gioKetThuc);
-    setPhongHoc(bh.phongHoc || '');
-    setGiangVien(bh.giangVien || '');
+    const baseItem = baseList.find((item) => item.id === bh.id) || bh;
+    setAdjusting({ ...bh, baseItem });
   }
 
   async function xuLySubmit(e) {
@@ -279,14 +268,6 @@ function ThoiKhoaBieu() {
             </button>
             <button
               type="button"
-              disabled={dangTai || !baseList.length}
-              onClick={() => setCalendarSyncOpen(true)}
-              className="md:order-3 inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 font-medium text-sm whitespace-nowrap transition-colors shadow-sm"
-            >
-              <CalendarPlus className="w-4 h-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />{tr("Đồng bộ lịch")}
-            </button>
-            <button
-              type="button"
               onClick={() => setHienModalShare(true)}
               className="md:order-2 inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium text-sm whitespace-nowrap transition-colors shadow-sm"
             >
@@ -368,8 +349,8 @@ function ThoiKhoaBieu() {
           </div>
         ) : (
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 overflow-hidden">
-            <TimetableGrid buoiTheoThu={buoiTheoThu} onSua={moFormSua} onXoa={yeuCauXoa} onDieuChinh={setAdjusting} disabled={saving} />
-            <TimetableMobile buoiTheoThu={buoiTheoThu} onSua={moFormSua} onXoa={yeuCauXoa} onDieuChinh={setAdjusting} disabled={saving} />
+            <TimetableGrid buoiTheoThu={buoiTheoThu} onSua={moFormSua} onXoa={yeuCauXoa} disabled={saving} />
+            <TimetableMobile buoiTheoThu={buoiTheoThu} onSua={moFormSua} onXoa={yeuCauXoa} disabled={saving} />
           </div>
         )}
       </div>
@@ -381,32 +362,6 @@ function ThoiKhoaBieu() {
         isOpen={hienModalShare}
         onClose={() => setHienModalShare(false)}
       />}
-
-      {calendarSyncOpen && (
-        <CalendarSyncModal
-          open={calendarSyncOpen}
-          onClose={() => setCalendarSyncOpen(false)}
-          title="Đồng bộ thời khóa biểu"
-          subtitle="Thêm từng môn lặp hằng tuần vào Google Calendar Web hoặc nhập toàn bộ file .ics."
-          items={baseList
-            .map((item) => {
-              const url = timetableGoogleCalendarUrl(item, { weekStartDate: week, semester: semester || currentSemester });
-              if (!url) return null;
-              const thuLabel = CAC_THU.find((t) => t.gia === Number(item.thu))?.ten || '';
-              return {
-                id: item.id,
-                label: item.tenMon,
-                meta: [tr(thuLabel), `${item.gioBatDau}–${item.gioKetThuc}`, item.phongHoc].filter(Boolean).join(' · '),
-                url,
-              };
-            })
-            .filter(Boolean)}
-          onDownloadIcs={() => {
-            downloadIcs('lich-hoc-lifehub.ics', timetableToIcs(baseList, { weekStartDate: week, semester: semester || currentSemester }));
-            hienToast('success', 'Đã tải file .ics! Mở trang Nhập Google Calendar để đưa vào lịch.');
-          }}
-        />
-      )}
 
       {plannerOpen && (
         <StudyPlannerModal

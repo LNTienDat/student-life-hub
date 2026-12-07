@@ -37,11 +37,11 @@ function TimetableForm({
     >
       <form onSubmit={onSubmit}>
         <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-          {tr("Lưu ở đây cập nhật lịch lặp cho các tuần trong học kỳ. Icon lịch trên từng môn chỉ dùng khi nghỉ hoặc đổi riêng một ngày.")}
+          {tr("Lưu ở đây cập nhật lịch lặp cho các tuần trong học kỳ.")}
         </p>
 
         <label className="mb-4 block text-sm font-medium text-slate-600 dark:text-slate-400">
-          {tr("Học kỳ (để trống nếu dùng chung)")}
+          {tr("Học kỳ")}
           <input
             value={hocKy}
             onChange={(e) => onHocKyChange(e.target.value)}
@@ -105,7 +105,7 @@ function TimetableForm({
           </div>
 
           <div>
-            <label htmlFor="tkb-phong-hoc" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Phòng học (Tùy chọn)")}</label>
+            <label htmlFor="tkb-phong-hoc" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Phòng học")}</label>
             <input
               id="tkb-phong-hoc"
               maxLength={50}
@@ -117,7 +117,7 @@ function TimetableForm({
           </div>
 
           <div>
-            <label htmlFor="tkb-giang-vien" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giảng viên (Tùy chọn)")}</label>
+            <label htmlFor="tkb-giang-vien" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giảng viên")}</label>
             <input
               id="tkb-giang-vien"
               maxLength={100}

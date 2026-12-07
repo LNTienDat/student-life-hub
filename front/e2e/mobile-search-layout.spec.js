@@ -6,7 +6,7 @@ test('transaction time presets find previous-month and custom-year records indep
  const previous=shiftFinancePeriod(localDateInput().slice(0,7),-1);
  await account.api('POST','/finance/giao-dich',{loai:'chi',danhMuc:'an_uong',soTien:42000,moTa:'Giao dịch tháng trước',ngayGiaoDich:previous+'-05'});
  await account.api('POST','/finance/giao-dich',{loai:'thu',danhMuc:'khac',soTien:50000,moTa:'Lịch sử năm 2024',ngayGiaoDich:'2024-04-05'});
- await page.goto('/tai-chinh');
+ await page.goto('/tai-chinh');await page.getByRole('button',{name:'Từng giao dịch',exact:true}).click();
  const picker=page.getByRole('group',{name:'Chọn tháng giao dịch',exact:true}),rows=page.getByRole('list',{name:'Danh sách giao dịch'});
  await picker.getByRole('button',{name:'Tháng trước',exact:true}).click();await expect(rows).toContainText('Giao dịch tháng trước');await expect(rows).not.toContainText('Lịch sử năm 2024');
  await page.getByLabel('Tháng/năm tìm giao dịch',{exact:true}).fill('2024-04');
@@ -33,7 +33,7 @@ test('compact priority filters clearly select one importance level',async({sessi
 test('finds a transaction recorded in the wrong year, corrects its date, clears filters and deletes it',async({session:page,account})=>{
  await page.setViewportSize({width:390,height:844});
  await account.api('POST','/finance/giao-dich',{loai:'chi',danhMuc:'an_uong',soTien:40000,moTa:'Bill ghi nhầm năm',ngayGiaoDich:'2024-04-05'});
- await page.goto('/tai-chinh');await page.getByLabel('Tháng/năm tài chính',{exact:true}).fill('2026-11');
+ await page.goto('/tai-chinh');await page.getByLabel('Tháng/năm tài chính',{exact:true}).fill('2026-11');await page.getByRole('button',{name:'Từng giao dịch',exact:true}).click();
  const rows=page.getByRole('list',{name:'Danh sách giao dịch'});
  await expect(page.getByText('Chưa có giao dịch trong tháng đã chọn',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Tìm trong mọi thời gian',exact:true}).click();

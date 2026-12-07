@@ -60,7 +60,7 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
           const status = aiErr?.response?.status;
           if (status && status < 500 && status !== 429) throw aiErr;
           const aiMsg = aiErr?.response?.data?.message || aiErr?.message;
-          fallbackWarning = aiMsg ? `AI Vision (${aiMsg}) — đã chuyển sang đọc trên thiết bị` : 'AI Vision tạm gián đoạn — đã chuyển sang đọc trên thiết bị';
+          fallbackWarning = aiMsg ? `AI (${aiMsg}) — đã chuyển sang đọc trên thiết bị` : 'AI tạm gián đoạn — đã chuyển sang đọc trên thiết bị';
           setPhase('');
         }
       }
@@ -93,7 +93,7 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
     <ModalDialog open={open} onClose={close} title={tr("Quét hóa đơn")} closeLabel={busy ? tr('Dừng quét và đóng') : tr('Đóng')}>
       <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         {aiAvailable
-          ? tr("Dùng AI Vision để đọc nhanh và chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
+          ? tr("Dùng AI để đọc nhanh và chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
           : tr("Đọc ảnh trên thiết bị. Kiểm tra trước khi lưu.")}
       </p>
 
@@ -127,7 +127,7 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
       <input ref={camera} type="file" aria-label={tr("Chụp hóa đơn")} accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" onChange={read} disabled={busy} />
       {busy && (
         <p role="status" className="mt-4 text-sm text-slate-500">
-          {phase === 'ai' ? tr("Đang đọc bằng AI Vision…") : <>{tr("Đang đọc hóa đơn… ")}{progress}%</>}
+          {phase === 'ai' ? tr("Đang đọc bằng AI…") : <>{tr("Đang đọc hóa đơn… ")}{progress}%</>}
         </p>
       )}
       {message && <p role="alert" className="mt-4 text-sm text-rose-600">{tr(message)}</p>}

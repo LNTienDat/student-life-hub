@@ -136,7 +136,7 @@ export default function SyncSubjectsFromTimetableModal({
                     max="20"
                     disabled={item.alreadyExists || saving}
                     value={item.tinChi}
-                    onChange={(e) => setItems((prev) => prev.map((it) => (it.key === item.key ? { ...it, tinChi: parseInt(e.target.value, 10) || '' } : it)))}
+                    onChange={(e) => setItems((prev) => prev.map((it) => (it.key === item.key ? { ...it, tinChi: e.target.value } : it)))}
                     className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                 </label>

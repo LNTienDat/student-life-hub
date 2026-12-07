@@ -159,4 +159,24 @@ describe('Neuro-Symbolic Study Planner (Symbolic Solver & Neural Parser)', () =>
     expect(fallbackRes.constraints.latestHour).toBe(21);
     expect(fallbackRes.constraints.avoidWeekdays).toEqual([8]);
   });
+
+  test('clamps latestHour 24 to <= 23:55 so sessions never emit invalid 24:00 end clocks', () => {
+    const plan = solveStudySchedule({
+      weekStartDate: '2026-11-23',
+      classes: [],
+      deadlines: [],
+      subjects: [{ id: 1, ten: 'Mạng máy tính', diems: [] }],
+      constraints: {
+        earliestHour: 20,
+        latestHour: 24,
+        sessionMinutes: 60,
+        totalSessionsTarget: 4,
+      },
+      now: fixedNow,
+    });
+
+    expect(plan.verification.valid).toBe(true);
+    expect(plan.sessions.length).toBeGreaterThan(0);
+    expect(plan.sessions.every((s) => s.gioKetThuc <= '23:55' && s.gioKetThuc !== '24:00')).toBe(true);
+  });
 });

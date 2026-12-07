@@ -38,6 +38,7 @@ try {
         if (-not (Test-Frontend)) { throw 'Cong 5173 dang duoc su dung boi trang khac. Khong dung tien trinh khac.' }
     } else {
         $env:VITE_API_URL='/api'
+        $env:CI='true'
         $process = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort') -WorkingDirectory (Join-Path $taskRoot 'front') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtimeDir 'frontend.out.log') -RedirectStandardError (Join-Path $runtimeDir 'frontend.err.log')
         $frontendPid=$process.Id
     }

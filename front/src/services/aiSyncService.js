@@ -113,7 +113,14 @@ export function startAiSyncBridge(userId) {
 
   const unsubDeck = subscribeStudyDeck((changedUserId, meta) => {
     if (disposed || changedUserId !== userId || meta?.source === 'sync') return;
-    if (sm2Timer) clearTimeout(sm2Timer);
+    if (sm2Timer) {
+      clearTimeout(sm2Timer);
+      sm2Timer = null;
+    }
+    if (meta?.immediate) {
+      pushStudyDeck(userId);
+      return;
+    }
     sm2Timer = setTimeout(() => {
       if (!disposed) pushStudyDeck(userId);
     }, PUSH_DEBOUNCE_MS);

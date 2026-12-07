@@ -103,25 +103,19 @@ export default function EdgeAiStatusCard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/60 dark:bg-slate-900/40">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Mẫu tài chính')}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Giao dịch đã học')}</p>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{stats.financeSamples}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/60 dark:bg-slate-900/40">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Mẫu deadline')}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Deadline đã học')}</p>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{stats.deadlineSamples}</p>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/60 dark:bg-slate-900/40">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Độ khớp gợi ý')}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Độ chính xác')}</p>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
             {stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/60 dark:bg-slate-900/40">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Bộ nhớ cục bộ')}</p>
-          <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-            {(stats.storageBytes / 1024).toFixed(1)} KB
           </p>
         </div>
       </div>
@@ -129,7 +123,7 @@ export default function EdgeAiStatusCard() {
       <div className="rounded-xl border border-slate-200 dark:border-slate-700/70 bg-slate-50/50 dark:bg-slate-900/30 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            {tr('Thử nghiệm suy luận ngoại tuyến')}
+            {tr('Thử gợi ý tự động')}
           </span>
           <div role="group" aria-label={tr('Chế độ thử gợi ý')} className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
             {[
@@ -168,25 +162,17 @@ export default function EdgeAiStatusCard() {
 
         {livePrediction && (
           <div className="space-y-2.5 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200">
-                <span>{tr('Kết quả:')}</span>
-                <strong className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">
-                  {resolveLabel(livePrediction.label)}
-                </strong>
-                <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
-                  {Math.round(livePrediction.confidence * 100)}%
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  · {livePrediction.latencyMs}ms ·{' '}
-                  {livePrediction.source === 'personalized' ? tr('Đã cá nhân hóa') : tr('Nền tảng có sẵn')}
-                </span>
-              </div>
-              {livePrediction.topFeatures?.length > 0 && (
-                <span className="text-slate-500 dark:text-slate-400">
-                  {tr('Đặc trưng:')} {livePrediction.topFeatures.join(', ')}
-                </span>
-              )}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200">
+              <span>{tr('Kết quả:')}</span>
+              <strong className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+                {resolveLabel(livePrediction.label)}
+              </strong>
+              <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                {Math.round(livePrediction.confidence * 100)}%
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                · {livePrediction.source === 'personalized' ? tr('Theo thói quen của bạn') : tr('Gợi ý mặc định')}
+              </span>
             </div>
 
             <div className="space-y-1.5">
@@ -216,7 +202,7 @@ export default function EdgeAiStatusCard() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {notice ? tr(notice) : tr('Từ vựng trên máy: {0} đặc trưng', stats.vocabSize)}
+          {notice ? tr(notice) : tr('Dữ liệu gợi ý được lưu riêng trên máy và tự động đồng bộ theo tài khoản của bạn.')}
         </p>
         <button
           type="button"
@@ -225,7 +211,7 @@ export default function EdgeAiStatusCard() {
           className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          {tr('Đặt lại mô hình đã học')}
+          {tr('Xóa thói quen đã học')}
         </button>
       </div>
     </section>

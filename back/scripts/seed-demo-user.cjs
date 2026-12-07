@@ -337,34 +337,56 @@ async function seedDemoUser() {
     });
   }
 
-  // 5. Tạo Ngân sách & Giao dịch Tài chính (Có giao dịch thường ngày + 1 giao dịch đột biến để test Phát hiện bất thường)
+  // 5. Tạo Ngân sách & Giao dịch Tài chính (Tạo theo tháng hiện tại và 2 tháng trước để test Dự báo & Bất thường)
+  const vnNow = new Date(now.getTime() + 7 * 3600 * 1000);
+  const curYear = vnNow.getUTCFullYear();
+  const curMonth = vnNow.getUTCMonth() + 1;
+  const curDay = vnNow.getUTCDate();
+
+  const shiftMonth = (year, month, delta) => {
+    const idx = year * 12 + (month - 1) + delta;
+    return { year: Math.floor(idx / 12), month: (idx % 12) + 1 };
+  };
+  // Quy đổi giờ Việt Nam (UTC+7) về UTC; dùng giờ >= 8 để ngày dương lịch UTC và VN luôn trùng nhau
+  const vnDate = (year, month, day, hour = 9, minute = 0) =>
+    new Date(Date.UTC(year, month - 1, day, hour - 7, minute, 0));
+
+  const m2 = shiftMonth(curYear, curMonth, -2);
+  const m1 = shiftMonth(curYear, curMonth, -1);
+  const m0 = { year: curYear, month: curMonth };
+  const day1 = 1;
+  const day2 = Math.min(2, curDay);
+  const day3 = curDay;
+  const windowStart = new Date(Date.UTC(m2.year, m2.month - 1, 1, 0, 0, 0));
+  const windowEnd = new Date(Date.UTC(m0.year, m0.month, 0, 23, 59, 59, 999));
+
   await prisma.nganSach.deleteMany({
-    where: { idNguoiDung: userId, thang: 11, nam: 2026 },
+    where: { idNguoiDung: userId, thang: m0.month, nam: m0.year },
   });
 
-  const budgetsNov2026 = [
-    { danhMuc: 'an_uong', soTienToiDa: 1800000, thang: 11, nam: 2026 },
-    { danhMuc: 'di_lai', soTienToiDa: 500000, thang: 11, nam: 2026 },
-    { danhMuc: 'hoc_phi', soTienToiDa: 2200000, thang: 11, nam: 2026 },
-    { danhMuc: 'giai_tri', soTienToiDa: 600000, thang: 11, nam: 2026 },
-    { danhMuc: 'tro', soTienToiDa: 1200000, thang: 11, nam: 2026 },
+  const currentBudgets = [
+    { danhMuc: 'an_uong', soTienToiDa: 1800000, thang: m0.month, nam: m0.year },
+    { danhMuc: 'di_lai', soTienToiDa: 500000, thang: m0.month, nam: m0.year },
+    { danhMuc: 'hoc_phi', soTienToiDa: 2200000, thang: m0.month, nam: m0.year },
+    { danhMuc: 'giai_tri', soTienToiDa: 600000, thang: m0.month, nam: m0.year },
+    { danhMuc: 'tro', soTienToiDa: 1200000, thang: m0.month, nam: m0.year },
   ];
 
-  for (const b of budgetsNov2026) {
+  for (const b of currentBudgets) {
     await prisma.nganSach.create({
       data: { ...b, idNguoiDung: userId },
     });
   }
 
-  // Xóa các giao dịch mẫu cũ của tháng 10 & 11/2026 (hoặc mã danh mục cũ không chuẩn) để nạp bộ giao dịch chuẩn
+  // Xóa các giao dịch mẫu cũ trong 3 tháng gần nhất (hoặc mã danh mục cũ không chuẩn) để nạp bộ giao dịch chuẩn
   await prisma.giaoDich.deleteMany({
     where: {
       idNguoiDung: userId,
       OR: [
         {
           ngayGiaoDich: {
-            gte: new Date('2026-10-01T00:00:00.000Z'),
-            lte: new Date('2026-11-30T23:59:59.000Z'),
+            gte: windowStart,
+            lte: windowEnd,
           },
         },
         {
@@ -375,32 +397,47 @@ async function seedDemoUser() {
   });
 
   const transactionsData = [
-    // Tháng 10/2026 (Để test tra cứu lịch sử nhiều tháng & biểu đồ xu hướng)
-    { loai: 'thu', danhMuc: 'hoc_bong', soTien: 2000000, moTa: 'Học bổng khuyến khích học tập', ngayGiaoDich: new Date('2026-10-05T08:00:00.000Z') },
-    { loai: 'thu', danhMuc: 'tro_cap', soTien: 4000000, moTa: 'Gia đình gửi tiền sinh hoạt tháng 10', ngayGiaoDich: new Date('2026-10-02T09:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'tro', soTien: 1200000, moTa: 'Tiền phòng KTX & điện nước tháng 10', ngayGiaoDich: new Date('2026-10-06T10:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 450000, moTa: 'Đi siêu thị Co.opmart mua đồ ăn tuần', ngayGiaoDich: new Date('2026-10-12T11:30:00.000Z') },
-    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 280000, moTa: 'Mua sách giáo trình Xử lý ảnh & Python', ngayGiaoDich: new Date('2026-10-18T14:20:00.000Z') },
-    { loai: 'chi', danhMuc: 'di_lai', soTien: 150000, moTa: 'Đổ xăng & vé xe buýt tháng 10', ngayGiaoDich: new Date('2026-10-25T16:00:00.000Z') },
+    // 2 tháng trước (m2) - tạo nền lịch sử để biểu đồ xu hướng & so sánh tăng vọt theo danh mục hoạt động
+    { loai: 'thu', danhMuc: 'tro_cap', soTien: 4000000, moTa: `Gia đình gửi tiền sinh hoạt tháng ${m2.month}`, ngayGiaoDich: vnDate(m2.year, m2.month, 2, 9, 0) },
+    { loai: 'thu', danhMuc: 'hoc_bong', soTien: 2000000, moTa: 'Học bổng khuyến khích học tập', ngayGiaoDich: vnDate(m2.year, m2.month, 5, 8, 30) },
+    { loai: 'chi', danhMuc: 'tro', soTien: 1200000, moTa: `Tiền phòng KTX & điện nước tháng ${m2.month}`, ngayGiaoDich: vnDate(m2.year, m2.month, 6, 10, 0) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 120000, moTa: 'Đi siêu thị Co.opmart mua đồ ăn tuần', ngayGiaoDich: vnDate(m2.year, m2.month, 10, 11, 30) },
+    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 220000, moTa: 'Mua sách giáo trình Xử lý ảnh & Python', ngayGiaoDich: vnDate(m2.year, m2.month, 15, 14, 20) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 110000, moTa: 'Ăn lẩu sinh viên cùng nhóm học', ngayGiaoDich: vnDate(m2.year, m2.month, 18, 18, 0) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 150000, moTa: `Đổ xăng & vé xe buýt tháng ${m2.month}`, ngayGiaoDich: vnDate(m2.year, m2.month, 22, 16, 0) },
+    { loai: 'chi', danhMuc: 'giai_tri', soTien: 90000, moTa: 'Vé xem phim cuối tuần', ngayGiaoDich: vnDate(m2.year, m2.month, 25, 19, 30) },
 
-    // Tháng 11/2026 (Chuỗi chi tiêu đều đặn ~40k-95k/lần + 1 khoản chi đột biến để kích hoạt cảnh báo bất thường)
-    { loai: 'thu', danhMuc: 'tro_cap', soTien: 4500000, moTa: 'Trợ cấp sinh hoạt gia đình tháng 11', ngayGiaoDich: new Date('2026-11-01T08:30:00.000Z') },
-    { loai: 'thu', danhMuc: 'luong', soTien: 1800000, moTa: 'Thù lao trợ giảng phòng Lab Python', ngayGiaoDich: new Date('2026-11-10T09:15:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 45000, moTa: 'Cơm tấm sườn bì chả buổi trưa', ngayGiaoDich: new Date('2026-11-02T05:15:00.000Z') },
-    { loai: 'chi', danhMuc: 'di_lai', soTien: 70000, moTa: 'Đổ xăng RON 95 Petrolimex', ngayGiaoDich: new Date('2026-11-03T10:20:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 55000, moTa: 'Bún bò Huế & trà đá căn tin', ngayGiaoDich: new Date('2026-11-05T05:30:00.000Z') },
-    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 65000, moTa: 'In ấn đề cương ôn tập & đóng bìa báo cáo', ngayGiaoDich: new Date('2026-11-07T08:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'giai_tri', soTien: 95000, moTa: 'Vé xem phim CGV cuối tuần', ngayGiaoDich: new Date('2026-11-08T13:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 48000, moTa: 'Trà sữa Phúc Long học nhóm', ngayGiaoDich: new Date('2026-11-10T07:45:00.000Z') },
-    { loai: 'chi', danhMuc: 'tro', soTien: 85000, moTa: 'Mua nước giặt & đồ dùng cá nhân', ngayGiaoDich: new Date('2026-11-12T11:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 60000, moTa: 'Cơm gà xối mỡ & nước cam', ngayGiaoDich: new Date('2026-11-14T05:20:00.000Z') },
-    { loai: 'chi', danhMuc: 'di_lai', soTien: 80000, moTa: 'Đổ xăng đi học tuần mới', ngayGiaoDich: new Date('2026-11-16T01:30:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 50000, moTa: 'Phở bò tái nạm buổi sáng', ngayGiaoDich: new Date('2026-11-18T01:15:00.000Z') },
-    { loai: 'chi', danhMuc: 'giai_tri', soTien: 59000, moTa: 'Gia hạn gói Spotify Student', ngayGiaoDich: new Date('2026-11-19T09:00:00.000Z') },
-    { loai: 'chi', danhMuc: 'an_uong', soTien: 45000, moTa: 'Mua bánh mì & cà phê sữa sáng nay', ngayGiaoDich: new Date('2026-11-21T01:30:00.000Z') },
-    { loai: 'chi', danhMuc: 'di_lai', soTien: 30000, moTa: 'Vé gửi xe tháng tại trường', ngayGiaoDich: new Date('2026-11-21T04:00:00.000Z') },
-    // Khoản chi đột biến (Outlier) để test phát hiện bất thường
-    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 1850000, moTa: 'Nâng cấp RAM 16GB & ổ cứng SSD NVMe phục vụ chạy mô hình AI', ngayGiaoDich: new Date('2026-11-20T09:30:00.000Z') },
+    // Tháng trước (m1) - chuỗi chi tiêu đều đặn làm baseline cho phân tích bất thường
+    { loai: 'thu', danhMuc: 'tro_cap', soTien: 4500000, moTa: `Trợ cấp sinh hoạt gia đình tháng ${m1.month}`, ngayGiaoDich: vnDate(m1.year, m1.month, 1, 8, 30) },
+    { loai: 'thu', danhMuc: 'luong', soTien: 1800000, moTa: 'Thù lao trợ giảng phòng Lab Python', ngayGiaoDich: vnDate(m1.year, m1.month, 10, 9, 15) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 45000, moTa: 'Cơm tấm sườn bì chả buổi trưa', ngayGiaoDich: vnDate(m1.year, m1.month, 2, 12, 15) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 70000, moTa: 'Đổ xăng RON 95 Petrolimex', ngayGiaoDich: vnDate(m1.year, m1.month, 3, 17, 20) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 55000, moTa: 'Bún bò Huế & trà đá căn tin', ngayGiaoDich: vnDate(m1.year, m1.month, 5, 12, 30) },
+    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 65000, moTa: 'In ấn đề cương ôn tập & đóng bìa báo cáo', ngayGiaoDich: vnDate(m1.year, m1.month, 7, 15, 0) },
+    { loai: 'chi', danhMuc: 'giai_tri', soTien: 95000, moTa: 'Vé xem phim CGV cuối tuần', ngayGiaoDich: vnDate(m1.year, m1.month, 8, 20, 0) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 48000, moTa: 'Trà sữa Phúc Long học nhóm', ngayGiaoDich: vnDate(m1.year, m1.month, 10, 14, 45) },
+    { loai: 'chi', danhMuc: 'tro', soTien: 1200000, moTa: `Tiền phòng KTX & điện nước tháng ${m1.month}`, ngayGiaoDich: vnDate(m1.year, m1.month, 11, 10, 0) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 60000, moTa: 'Cơm gà xối mỡ & nước cam', ngayGiaoDich: vnDate(m1.year, m1.month, 14, 12, 20) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 80000, moTa: 'Đổ xăng đi học tuần mới', ngayGiaoDich: vnDate(m1.year, m1.month, 16, 8, 30) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 50000, moTa: 'Phở bò tái nạm buổi sáng', ngayGiaoDich: vnDate(m1.year, m1.month, 18, 8, 15) },
+    { loai: 'chi', danhMuc: 'giai_tri', soTien: 59000, moTa: 'Gia hạn gói Spotify Student', ngayGiaoDich: vnDate(m1.year, m1.month, 19, 16, 0) },
+    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 195000, moTa: 'Mua tài liệu tham khảo & linh kiện thực hành', ngayGiaoDich: vnDate(m1.year, m1.month, 21, 14, 0) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 45000, moTa: 'Mua bánh mì & cà phê sữa buổi sáng', ngayGiaoDich: vnDate(m1.year, m1.month, 24, 8, 30) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 30000, moTa: 'Vé gửi xe tháng tại trường', ngayGiaoDich: vnDate(m1.year, m1.month, 26, 11, 0) },
+
+    // Tháng hiện tại (m0) - ngày bám theo 1..curDay kèm 1 khoản chi đột biến để kích hoạt cảnh báo bất thường
+    { loai: 'thu', danhMuc: 'tro_cap', soTien: 4500000, moTa: `Trợ cấp sinh hoạt gia đình tháng ${m0.month}`, ngayGiaoDich: vnDate(m0.year, m0.month, day1, 8, 30) },
+    { loai: 'thu', danhMuc: 'luong', soTien: 1800000, moTa: 'Thù lao trợ giảng phòng Lab Python', ngayGiaoDich: vnDate(m0.year, m0.month, day2, 9, 15) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 45000, moTa: 'Cơm tấm sườn bì chả buổi trưa', ngayGiaoDich: vnDate(m0.year, m0.month, day1, 12, 15) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 70000, moTa: 'Đổ xăng RON 95 Petrolimex', ngayGiaoDich: vnDate(m0.year, m0.month, day1, 17, 20) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 55000, moTa: 'Bún bò Huế & trà đá căn tin', ngayGiaoDich: vnDate(m0.year, m0.month, day2, 12, 30) },
+    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 65000, moTa: 'In ấn đề cương ôn tập & đóng bìa báo cáo', ngayGiaoDich: vnDate(m0.year, m0.month, day2, 15, 0) },
+    { loai: 'chi', danhMuc: 'giai_tri', soTien: 95000, moTa: 'Vé xem phim CGV cuối tuần', ngayGiaoDich: vnDate(m0.year, m0.month, day2, 19, 30) },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 30000, moTa: 'Vé gửi xe tháng tại trường', ngayGiaoDich: vnDate(m0.year, m0.month, day3, 8, 0) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 48000, moTa: 'Trà sữa Phúc Long học nhóm', ngayGiaoDich: vnDate(m0.year, m0.month, day3, 9, 45) },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 52000, moTa: 'Cơm gà xối mỡ & nước cam', ngayGiaoDich: vnDate(m0.year, m0.month, day3, 11, 30) },
+    // Khoản chi đột biến (Outlier) để test phát hiện bất thường & tăng vọt chi tiêu theo danh mục
+    { loai: 'chi', danhMuc: 'hoc_phi', soTien: 1850000, moTa: 'Nâng cấp RAM 16GB & ổ cứng SSD NVMe phục vụ chạy mô hình AI', ngayGiaoDich: vnDate(m0.year, m0.month, day3, 10, 30) },
   ];
 
   for (const tx of transactionsData) {
@@ -448,7 +485,7 @@ async function seedDemoUser() {
   }
 
   // 7. Tạo Nhóm học tập & Deadline nhóm mẫu
-  const groupCode = 'SLH-AI2026';
+  const groupCode = TARGET_EMAIL === 'suaconcho2595@gmail.com' ? 'SLH-AI2026' : `SLH-AI-${userId}`;
   let group = await prisma.nhomHocTap.findUnique({ where: { maCode: groupCode } });
   if (!group) {
     group = await prisma.nhomHocTap.create({
