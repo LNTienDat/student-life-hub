@@ -309,7 +309,7 @@ function ChiTietNhom() {
               <Plus className="w-3.5 h-3.5" />{tr(" Thêm deadline")}</button>
           </div>
 
-          {nhom.deadlineNhoms?.length === 0 ? (
+          {!(nhom.deadlineNhoms?.length) ? (
             <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700/60 p-10 text-center">
               <Clock className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{tr("Nhóm chưa có deadline nào")}</p>
@@ -322,12 +322,14 @@ function ChiTietNhom() {
             </div>
           ) : (
             <div className="space-y-4">
-              {nhom.deadlineNhoms.map((dl) => {
-                const tienDoCuaToi = dl.tienDos.find((td) => td.idNguoiDung === user?.id);
+              {(nhom.deadlineNhoms || []).map((dl) => {
+                const tienDos = dl.tienDos || [];
+                const thanhViens = nhom.thanhViens || [];
+                const tienDoCuaToi = tienDos.find((td) => td.idNguoiDung === user?.id);
                 const trangThaiCuaToi = tienDoCuaToi?.trangThai || 'chua_lam';
-                const activeMembers = new Set(nhom.thanhViens.map(tv => tv.idNguoiDung));
-                const soHoanThanh = dl.tienDos.filter(td => activeMembers.has(td.idNguoiDung) && td.trangThai === 'hoan_thanh').length;
-                const tongThanhVien = nhom.thanhViens.length || 1;
+                const activeMembers = new Set(thanhViens.map(tv => tv.idNguoiDung));
+                const soHoanThanh = tienDos.filter(td => activeMembers.has(td.idNguoiDung) && td.trangThai === 'hoan_thanh').length;
+                const tongThanhVien = thanhViens.length || 1;
                 const phanTramHoanThanh = Math.round((soHoanThanh / tongThanhVien) * 100);
 
                 const coQuyenXoa = laChuNhom || dl.idNguoiTao === user?.id;

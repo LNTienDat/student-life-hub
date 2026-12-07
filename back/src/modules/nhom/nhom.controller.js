@@ -1,5 +1,6 @@
 const { validText } = require('../../utils/validation.util');
 const { parseVietnamDate } = require('../../utils/date.util');
+const { serializable, httpError } = require('../../utils/transaction.util');
 const crypto = require('crypto');
 const prisma = require('../../prismaClient');
 const { NHOM } = require('../../constants');
@@ -86,36 +87,51 @@ async function thamGiaNhom(req, res) {
       return res.status(400).json({ message: 'Vui lòng nhập mã mời của nhóm' });
     }
 
-    const nhom = await prisma.nhomHocTap.findUnique({
-      where: { maCode: maCode.trim().toUpperCase() },
-      include: {
-        thanhViens: true,
-      },
-    });
+    const code = maCode.trim().toUpperCase();
+    const nhom = await serializable(prisma, async (tx) => {
+      const found = await tx.nhomHocTap.findUnique({
+        where: { maCode: code },
+        select: { id: true, ten: true },
+      });
+      if (!found) {
+        throw httpError(404, 'Không tìm thấy nhóm với mã mời này');
+      }
 
-    if (!nhom) {
-      return res.status(404).json({ message: 'Không tìm thấy nhóm với mã mời này' });
-    }
+      await tx.$queryRaw`SELECT id FROM "NhomHocTap" WHERE id = ${found.id} FOR UPDATE`;
 
-    const daThamGia = nhom.thanhViens.some((tv) => tv.idNguoiDung === idNguoiDung);
-    if (daThamGia) {
-      return res.status(400).json({ message: 'Bạn đã là thành viên của nhóm này rồi' });
-    }
+      const existing = await tx.thanhVienNhom.findFirst({
+        where: { idNhom: found.id, idNguoiDung },
+        select: { id: true },
+      });
+      if (existing) {
+        throw httpError(400, 'Bạn đã là thành viên của nhóm này rồi');
+      }
 
-    if (nhom.thanhViens.length >= NHOM.MAX_MEMBERS_PER_GROUP) {
-      return res.status(400).json({ message: `Nhóm đã đạt số lượng tối đa (${NHOM.MAX_MEMBERS_PER_GROUP} thành viên)` });
-    }
+      const memberCount = await tx.thanhVienNhom.count({
+        where: { idNhom: found.id },
+      });
+      if (memberCount >= NHOM.MAX_MEMBERS_PER_GROUP) {
+        throw httpError(400, `Nhóm đã đạt số lượng tối đa (${NHOM.MAX_MEMBERS_PER_GROUP} thành viên)`);
+      }
 
-    await prisma.thanhVienNhom.create({
-      data: {
-        idNhom: nhom.id,
-        idNguoiDung,
-        vaiTro: NHOM.VAI_TRO.THANH_VIEN,
-      },
+      await tx.thanhVienNhom.create({
+        data: {
+          idNhom: found.id,
+          idNguoiDung,
+          vaiTro: NHOM.VAI_TRO.THANH_VIEN,
+        },
+      });
+      return found;
     });
 
     res.status(200).json({ message: `Đã tham gia nhóm "${nhom.ten}" thành công!`, nhomId: nhom.id });
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    if (error.code === 'P2002') {
+      return res.status(400).json({ message: 'Bạn đã là thành viên của nhóm này rồi' });
+    }
     console.error('Lỗi tham gia nhóm:', error);
     res.status(500).json({ message: 'Lỗi server khi tham gia nhóm' });
   }

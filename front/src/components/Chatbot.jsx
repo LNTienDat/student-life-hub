@@ -46,6 +46,7 @@ const LOI_CHAO = { vaiTro: 'bot', noiDung: 'Chào bạn! Mình có thể tra c�
 
 // Text is escaped by React. Never render model output as HTML or execute links.
 function renderMarkdown(text) {
+  if (typeof text !== 'string' || !text) return null;
   return text.split('\n').map((line, i) => (
     <p key={i} className="my-1 whitespace-pre-wrap">
       {line.split(/(\*\*.*?\*\*)/g).map((part, j) => part.startsWith('**') && part.endsWith('**')

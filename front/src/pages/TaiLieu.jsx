@@ -98,7 +98,7 @@ export default function TaiLieu() {
     } catch (e) { if (!abort.signal.aborted) { setDeleting(null); setError(e.response?.data?.message || 'Chưa xóa được tài liệu. Hãy thử lại.'); } }
     finally { if (mutation.current === abort) { mutation.current = null; lock.current = false; setBusy(false); } }
   }
-  const documents = data ? [data.huongDan, ...data.taiLieus] : [];
+  const documents = data ? [data.huongDan, ...(data.taiLieus || [])].filter(Boolean) : [];
   return (
     <div className="w-full min-w-0 space-y-6">
       <Link to="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm text-slate-600 dark:text-slate-300 dark:hover:text-white"><ArrowLeft size={16} />{tr("Về Hôm nay")}</Link>
@@ -149,7 +149,7 @@ export default function TaiLieu() {
       </form>}
       {error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"><p>{tr(error)}</p><button className="mt-2 min-h-11 underline" onClick={() => setRevision(n => n + 1)}>{tr("Tải lại danh sách")}</button></div>}
       {!data && !error && <p role="status">{tr("Đang tải tài liệu…")}</p>}
-      {data && <p className="text-xs text-slate-500 dark:text-slate-400">{data.taiLieus.length}/{data.gioiHan.soTaiLieu}{tr(" tài liệu riêng · ")}{data.gioiHan.kyTuDaDung.toLocaleString(getLocale())}/{data.gioiHan.tongKyTu.toLocaleString(getLocale())}{tr(" ký tự")}</p>}
+      {data && <p className="text-xs text-slate-500 dark:text-slate-400">{data.taiLieus?.length ?? 0}/{data.gioiHan?.soTaiLieu ?? 0}{tr(" tài liệu riêng · ")}{(data.gioiHan?.kyTuDaDung ?? 0).toLocaleString(getLocale())}/{(data.gioiHan?.tongKyTu ?? 0).toLocaleString(getLocale())}{tr(" ký tự")}</p>}
       <div className="space-y-3">
         {documents.map(doc => {
           const docStats = deckRev >= 0 ? getDeckStats(user?.id, doc.id) : { dueNow: 0 };

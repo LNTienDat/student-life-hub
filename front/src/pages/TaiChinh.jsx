@@ -31,7 +31,7 @@ export default function TaiChinh() {
 }
 function FinancePeriod({ period, onPeriodChange }) {
   useLanguage();
-  const { thang, nam } = readFinancePeriod(period);
+  const { thang, nam } = readFinancePeriod(period) || readFinancePeriod(localDateInput().slice(0, 7));
   const label = thang + '/' + nam;
   const cacheKey = 'finance_cache:' + period;
   const [summary, setSummary] = useState(() => getCache(cacheKey));

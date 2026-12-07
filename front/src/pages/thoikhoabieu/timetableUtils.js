@@ -19,9 +19,10 @@ export const MAU_MON = [
 ];
 
 export function mauChoMon(tenMon = '') {
+  const str = String(tenMon || '');
   let hash = 0;
-  for (let i = 0; i < tenMon.length; i++) {
-    hash = tenMon.charCodeAt(i) + ((hash << 5) - hash);
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
   return MAU_MON[Math.abs(hash) % MAU_MON.length];
 }

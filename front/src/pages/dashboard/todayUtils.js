@@ -6,11 +6,12 @@ export function getTodayClasses(classes, now) {
   const weekday = now.getDay() === 0 ? 8 : now.getDay() + 1;
   const minutes = now.getHours() * 60 + now.getMinutes();
   const toMinutes = (time) => {
+    if (!time || typeof time !== 'string' || !time.includes(':')) return 0;
     const [hour, minute] = time.split(':').map(Number);
-    return hour * 60 + minute;
+    return (Number.isFinite(hour) ? hour : 0) * 60 + (Number.isFinite(minute) ? minute : 0);
   };
-  return classes.filter((item) => Number(item.thu) === weekday)
-    .sort((a, b) => a.gioBatDau.localeCompare(b.gioBatDau))
+  return (classes || []).filter((item) => Number(item.thu) === weekday)
+    .sort((a, b) => String(a.gioBatDau || '').localeCompare(String(b.gioBatDau || '')))
     .map((item) => ({
       ...item,
       status: minutes >= toMinutes(item.gioKetThuc) ? 'done'
