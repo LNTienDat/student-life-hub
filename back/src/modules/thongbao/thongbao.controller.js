@@ -90,7 +90,7 @@ async function testCronDeadline(req, res) {
     if (error.code === 'EMAIL_SMTP_BLOCKED') {
       return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy đặt EMAIL_PROVIDER=resend hoặc EMAIL_PROVIDER=mock.' });
     }
-    res.status(500).json({ message: 'Lỗi khi chạy gửi email: ' + (error.message || 'Lỗi server') });
+    res.status(500).json({ message: 'Lỗi khi chạy gửi email.' });
   }
 }
 
@@ -107,7 +107,7 @@ async function testCronNganSach(req, res) {
     if (error.code === 'EMAIL_SMTP_BLOCKED') {
       return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy đặt EMAIL_PROVIDER=resend hoặc EMAIL_PROVIDER=mock.' });
     }
-    res.status(500).json({ message: 'Lỗi khi chạy gửi email: ' + (error.message || 'Lỗi server') });
+    res.status(500).json({ message: 'Lỗi khi chạy gửi email.' });
   }
 }
 

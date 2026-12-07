@@ -266,8 +266,9 @@ function ChiTietNhom() {
               </span>
               <button
                 onClick={copyMaNhom}
-                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                 title={tr("Sao chép mã")}
+                aria-label={tr("Sao chép mã")}
               >
                 {maDaCopy ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
               </button>
@@ -366,8 +367,9 @@ function ChiTietNhom() {
                       {coQuyenXoa && (
                         <button
                           onClick={() => xacNhanXoaDeadline(dl.id, dl.tieuDe)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                           title={tr("Xóa deadline này")}
+                          aria-label={tr("Xóa deadline này")}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

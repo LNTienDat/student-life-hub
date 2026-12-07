@@ -213,7 +213,7 @@ async function doiEmail(req, res) {
 
     const capNhat = await prisma.nguoiDung.update({
       where: { id: req.user.id },
-      data: { email: emailMoi.toLowerCase(), resetPasswordToken: null, resetPasswordExpiry: null },
+      data: { email: emailMoi.toLowerCase(), matKhauDoiLuc: new Date(), resetPasswordToken: null, resetPasswordExpiry: null },
     });
 
     const { matKhau: _, resetPasswordToken: __, resetPasswordExpiry: ___, ...thongTin } = capNhat;

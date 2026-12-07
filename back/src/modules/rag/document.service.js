@@ -95,12 +95,16 @@ async function addDocument(idNguoiDung, body) {
 }
 async function readDocument(idNguoiDung, id) {
   if (id === guide.id) return guide;
-  const doc = await prisma.taiLieuRag.findFirst({ where: { idNguoiDung, id: Number(id) }, select: { ...metadata, cacDoan: true } });
+  const numId = Number(id);
+  if (!Number.isSafeInteger(numId) || numId <= 0) throw httpError(400, 'ID tài liệu không hợp lệ.');
+  const doc = await prisma.taiLieuRag.findFirst({ where: { idNguoiDung, id: numId }, select: { ...metadata, cacDoan: true } });
   if (!doc) throw httpError(404, 'Không tìm thấy tài liệu.');
   return doc;
 }
 async function deleteDocument(idNguoiDung, id) {
-  const result = await prisma.taiLieuRag.deleteMany({ where: { idNguoiDung, id: Number(id) } });
+  const numId = Number(id);
+  if (!Number.isSafeInteger(numId) || numId <= 0) throw httpError(400, 'ID tài liệu không hợp lệ.');
+  const result = await prisma.taiLieuRag.deleteMany({ where: { idNguoiDung, id: numId } });
   if (!result.count) throw httpError(404, 'Không tìm thấy tài liệu.');
 }
 async function searchableDocuments(idNguoiDung) {

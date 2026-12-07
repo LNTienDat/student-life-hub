@@ -326,14 +326,16 @@ function SubjectCard({
         ) : (
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                disabled={saving}
-                onClick={() => { setGradeScale(defaultInputScale); onOpenAddGrade(mon.id); }}
-                aria-label={tr("Thêm điểm cho môn {0}", mon.ten)}
-                className="text-ink-600 dark:text-ink-300 text-xs font-medium hover:text-ink-800 dark:hover:text-ink-200 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />{tr("Thêm điểm")}
-              </button>
+              {maxWeight > 0 && (
+                <button
+                  disabled={saving}
+                  onClick={() => { setGradeScale(defaultInputScale); onOpenAddGrade(mon.id); }}
+                  aria-label={tr("Thêm điểm cho môn {0}", mon.ten)}
+                  className="text-ink-600 dark:text-ink-300 text-xs font-medium hover:text-ink-800 dark:hover:text-ink-200 flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />{tr("Thêm điểm")}
+                </button>
+              )}
               {totalWeight > 0 && totalWeight < 100 - 1e-8 && (
                 <button
                   type="button"
