@@ -363,7 +363,7 @@ function FinancePeriod({ period, onPeriodChange }) {
             )}
           </div>
           {receiptInfo.aiError && <p role="alert" className="text-rose-600 dark:text-rose-300">{tr(receiptInfo.aiError)}</p>}
-          {receiptInfo.warnings.filter(message=>message.includes('ngày')?!draft.ngayGiaoDich:!draft.soTien).map(message=><p key={tr(message)} className="text-amber-700 dark:text-amber-300">{tr(message)}</p>)}
+          {receiptInfo.warnings.filter(message => message.includes('đối chiếu') ? (!draft.ngayGiaoDich || !draft.soTien) : (message.includes('ngày') ? !draft.ngayGiaoDich : !draft.soTien)).map(message=><p key={tr(message)} className="text-amber-700 dark:text-amber-300">{tr(message)}</p>)}
           <details><summary className="min-h-11 cursor-pointer py-2 text-ink-600 dark:text-ink-300">{tr("Xem ảnh hóa đơn")}</summary><img src={receiptInfo.imageURL} alt={tr("Hóa đơn đã chọn")} className="max-h-80 max-w-full rounded-xl object-contain"/></details>
 
         </section>}
@@ -402,7 +402,7 @@ function FinancePeriod({ period, onPeriodChange }) {
                 : tr('Giao dịch tháng ') + searchLabel}
             </h2>
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label={tr('Phạm vi thời gian')} className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-1 text-sm dark:border-slate-700 dark:bg-slate-900/50">
+              <div role="group" aria-label={tr('Phạm vi thời gian')} className="inline-flex max-w-full flex-wrap sm:flex-nowrap rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs sm:text-sm dark:border-slate-700 dark:bg-slate-900/50">
                 {[
                   ['day', tr('Ngày')],
                   ['week', tr('Tuần')],
@@ -413,7 +413,7 @@ function FinancePeriod({ period, onPeriodChange }) {
                   return (
                     <button key={scope} type="button" aria-pressed={activeTab} disabled={busy}
                       onClick={() => { setSearchScope(scope); setPage(1); }}
-                      className={'min-h-9 whitespace-nowrap rounded-lg px-3 font-medium transition-colors ' + (activeTab ? 'bg-white text-ink-600 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400')}>
+                      className={'min-h-9 whitespace-nowrap rounded-lg px-2.5 sm:px-3 font-medium transition-colors ' + (activeTab ? 'bg-white text-ink-600 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400')}>
                       {text}
                     </button>
                   );
@@ -433,8 +433,10 @@ function FinancePeriod({ period, onPeriodChange }) {
                       className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">›</button>
                   </div>
                 )}
-                {(searchScope === 'month' || searchScope === 'custom') && (
-                  <FinancePeriodPicker value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriod(value);setSearchScope('custom');setPage(1);}}}/>
+                {!isDay && !isWeek && (
+                  <div className={searchScope === 'all' ? 'opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100' : ''}>
+                    <FinancePeriodPicker value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriod(value);setSearchScope('custom');setPage(1);}}}/>
+                  </div>
                 )}
               </div>
             </div>

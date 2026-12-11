@@ -121,6 +121,7 @@ test('finance creates, edits and deletes exact dong amounts',async({session:page
  await add('thu','100000','Thu E2E');await add('chi','20000','Chi E2E');
  let stats=await account.api('GET','/finance/thong-ke');
  expect(Number(stats.tongThu)).toBe(100000);expect(Number(stats.tongChi)).toBe(20000);
+ await page.getByRole('button',{name:'Từng giao dịch',exact:true}).click();
  await page.getByRole('button',{name:/Sửa giao dịch.*20.000/}).click();
  await page.getByLabel('Số tiền (đồng)',{exact:true}).fill('30000');
  await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();

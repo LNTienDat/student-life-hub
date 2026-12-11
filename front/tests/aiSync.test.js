@@ -231,3 +231,48 @@ test('deleteDeckCard and clearDocumentDeck emit immediate=true so deletions sync
     unsub();
   }
 });
+
+test('offline card deletion tombstones persist across loadDeck and prevent resurrection during mergeStudyDecks', () => {
+  const store = createMemoryStorage();
+  const baseTime = Date.now() - 60000;
+  saveFlashcardsToDeck(15, {
+    docId: 'doc-15',
+    flashcards: [
+      { id: 'c1', matTruoc: 'Keep me', matSau: 'Yes' },
+      { id: 'c2', matTruoc: 'Delete me', matSau: 'Gone' },
+    ],
+  }, baseTime, store);
+
+  assert.equal(deleteDeckCard(15, 'c2', store), true);
+  const reloaded = loadDeck(15, store);
+  assert.equal(reloaded.cards.length, 1);
+  assert.equal(reloaded.deleted.length, 1);
+  assert.equal(reloaded.deleted[0].key, 'doc-15::delete me');
+
+  const remoteStale = {
+    version: 1,
+    userId: 15,
+    totalReviews: 0,
+    cards: [
+      { id: 'c1', docId: 'doc-15', matTruoc: 'Keep me', matSau: 'Yes', lastReviewedAt: new Date(baseTime).toISOString() },
+      { id: 'c2', docId: 'doc-15', matTruoc: 'Delete me', matSau: 'Gone', lastReviewedAt: new Date(baseTime).toISOString() },
+    ],
+  };
+
+  const merged = mergeStudyDecks(reloaded, remoteStale, 15);
+  assert.equal(merged.needsPush, true);
+  assert.equal(merged.deck.cards.map((c) => c.id).join(','), 'c1');
+  assert.equal(merged.deck.deleted.length, 1);
+
+  assert.equal(replaceDeckFromSync(15, merged.deck, store), true);
+  const afterSync = loadDeck(15, store);
+  assert.equal(afterSync.cards.map((c) => c.id).join(','), 'c1');
+  assert.equal(afterSync.deleted.length, 1);
+
+  const resaved = saveFlashcardsToDeck(15, {
+    docId: 'doc-15',
+    flashcards: [{ id: 'c2-new', matTruoc: 'Delete me', matSau: 'Returned' }],
+  }, Date.now(), store);
+  assert.equal(resaved.added, 1);
+  assert.equal(loadDeck(15, store).deleted.length, 0);
+});

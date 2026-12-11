@@ -7,7 +7,7 @@ export default function MoneyInput({ value, onValueChange, name, ...props }) {
   useLanguage();
   const [internal, setInternal] = useState('');
   const inputRef = useRef(null);
-  const raw = String(value ?? internal);
+  const raw = value !== undefined ? String(value ?? '') : internal;
   const formatted = formatMoneyInput(raw);
   function change(event) {
     const input = event.target;

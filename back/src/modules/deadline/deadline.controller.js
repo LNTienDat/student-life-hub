@@ -152,7 +152,8 @@ async function xoaDeadline(req, res) {
 async function deadlineSapToi(req, res) {
   try {
     const idNguoiDung = req.user.id;
-    const soNgay = Math.max(parseInt(req.query.soNgay) || 7, 1);
+    const parsedDays = parseInt(req.query.soNgay, 10);
+    const soNgay = Math.min(Math.max(Number.isFinite(parsedDays) ? parsedDays : 7, 1), 3650);
 
     const now = new Date();
     const gioiHan = new Date();

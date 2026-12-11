@@ -127,7 +127,6 @@ describe('Swagger documentation protection (Basic Auth)', () => {
       '/api/sync/sm2',
       '/api/sync/edge-ai',
       '/api/feedback',
-      '/api/nhom/tao',
     ]) {
       expect(paths[expectedPath]).toBeDefined();
     }

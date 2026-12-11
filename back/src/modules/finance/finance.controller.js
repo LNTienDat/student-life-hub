@@ -456,7 +456,7 @@ async function duBaoTaiChinh(req, res) {
     const histMonth = ((totalPrevMonths % 12) + 12) % 12 + 1;
     const { from: histStart } = monthRange(histMonth, histYear);
 
-    const [monthExpenses, historyExpenses, budgets] = await Promise.all([
+    const [monthExpenses, historyExpenses, budgets, labels] = await Promise.all([
       prisma.giaoDich.findMany({
         where: { idNguoiDung, loai: 'chi', ngayGiaoDich: { gte: from, lt: to } },
         select: { id: true, danhMuc: true, soTien: true, moTa: true, ngayGiaoDich: true },
@@ -470,9 +470,10 @@ async function duBaoTaiChinh(req, res) {
         where: { idNguoiDung, thang, nam },
         select: { id: true, danhMuc: true, soTienToiDa: true },
       }),
+      categoryLabels(idNguoiDung),
     ]);
 
-    return res.json(analyzeFinancePredictions({ monthExpenses, historyExpenses, budgets, thang, nam }));
+    return res.json(analyzeFinancePredictions({ monthExpenses, historyExpenses, budgets, categoryLabels: labels, thang, nam }));
   } catch (error) {
     console.error(error);
     return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa tải được dữ liệu dự báo.' });

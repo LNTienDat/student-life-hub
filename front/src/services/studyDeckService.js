@@ -61,8 +61,16 @@ export function subscribeStudyDeck(listener) {
   };
 }
 
+function sanitizeDeleted(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((d) => d && typeof d.key === 'string' && d.key && Number.isFinite(Date.parse(d.deletedAt || '')))
+    .map((d) => ({ key: d.key, deletedAt: new Date(Date.parse(d.deletedAt)).toISOString() }))
+    .slice(-500);
+}
+
 export function loadDeck(userId, explicitStorage = null) {
-  const empty = { version: 1, userId: isValidUserId(userId) ? userId : null, cards: [], totalReviews: 0 };
+  const empty = { version: 1, userId: isValidUserId(userId) ? userId : null, cards: [], deleted: [], totalReviews: 0 };
   const store = resolveStorage(explicitStorage);
   if (!store || !isValidUserId(userId)) return empty;
 
@@ -77,6 +85,7 @@ export function loadDeck(userId, explicitStorage = null) {
       version: 1,
       userId,
       cards: parsed.cards.filter((c) => c && typeof c.id === 'string' && typeof c.matTruoc === 'string' && typeof c.matSau === 'string'),
+      deleted: sanitizeDeleted(parsed.deleted),
       totalReviews: Number.isInteger(parsed.totalReviews) && parsed.totalReviews >= 0 ? parsed.totalReviews : 0,
     };
   } catch {
@@ -94,6 +103,7 @@ function saveDeck(userId, deck, explicitStorage = null) {
       updatedAt: Date.now(),
       totalReviews: deck.totalReviews || 0,
       cards: deck.cards.slice(-MAX_CARDS),
+      deleted: sanitizeDeleted(deck.deleted),
     }));
     return true;
   } catch {
@@ -114,6 +124,7 @@ export function saveFlashcardsToDeck(userId, { docId, docTitle = '', flashcards 
 
   let added = 0;
   let skipped = 0;
+  const addedKeys = new Set();
 
   flashcards.forEach((fc, idx) => {
     const front = String(fc?.matTruoc || '').trim();
@@ -128,6 +139,7 @@ export function saveFlashcardsToDeck(userId, { docId, docTitle = '', flashcards 
       return;
     }
     existingKeys.add(key);
+    addedKeys.add(key);
     deck.cards.push({
       id: fc.id ? String(fc.id) : fallbackCardId(cleanDocId, front, idx),
       docId: cleanDocId,
@@ -143,6 +155,7 @@ export function saveFlashcardsToDeck(userId, { docId, docTitle = '', flashcards 
 
   if (added > 0) {
     deck.cards = deck.cards.slice(-MAX_CARDS);
+    deck.deleted = sanitizeDeleted(deck.deleted).filter((d) => !addedKeys.has(d.key));
     saveDeck(userId, deck, explicitStorage);
     notifyListeners(userId);
   }
@@ -344,11 +357,17 @@ export function mergeStudyDecks(localDeck, remoteDeck, userId) {
     needsPush = true;
   }
 
+  const mergedDeleted = [...deletedMap.entries()]
+    .filter(([k]) => !mergedMap.has(k))
+    .map(([key, ms]) => ({ key, deletedAt: new Date(ms).toISOString() }))
+    .slice(-500);
+
   return {
     deck: {
       version: 1,
       userId: isValidUserId(userId) ? userId : null,
       cards: mergedCards,
+      deleted: mergedDeleted,
       totalReviews,
     },
     changedLocal,
@@ -363,6 +382,7 @@ export function replaceDeckFromSync(userId, deck, explicitStorage = null) {
     userId,
     totalReviews: Number.isInteger(deck.totalReviews) && deck.totalReviews >= 0 ? deck.totalReviews : 0,
     cards: deck.cards.filter(isValidCardShape).slice(-MAX_CARDS),
+    deleted: sanitizeDeleted(deck.deleted),
   };
   const ok = saveDeck(userId, sanitized, explicitStorage);
   if (ok) notifyListeners(userId, { source: 'sync' });

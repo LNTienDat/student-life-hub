@@ -7,7 +7,7 @@ const prisma = require('../../src/prismaClient');
 const { randomUUID } = require('crypto');
 const ids = [];
 const password = 'Regression-test-only-2026';
-let owner, other, member;
+let owner, other;
 const call = (method, route, body, user = owner) => {
   let result = request(app)[method](route);
   if (user) result = result.set('Authorization', `Bearer ${user.token}`);
@@ -19,9 +19,6 @@ async function user(name) {
   ids.push(result.id);
   return { ...result, token: jwt.sign({ id: result.id, matKhauDoiLuc: result.matKhauDoiLuc.getTime() }, process.env.JWT_SECRET) };
 }
-async function group(user) {
-  return prisma.nhomHocTap.create({ data: { ten: 'Regression group', maCode: randomUUID(), idChuNhom: user.id, thanhViens: { create: { idNguoiDung: user.id, vaiTro: 'chu_nhom' } } } });
-}
 async function resetToken(user) {
   const token = crypto.randomBytes(32).toString('hex');
   await prisma.nguoiDung.update({ where: { id: user.id }, data: { resetPasswordToken: crypto.createHash('sha256').update(token).digest('hex'), resetPasswordExpiry: new Date(Date.now() + 60000) } });
@@ -30,7 +27,7 @@ async function resetToken(user) {
 beforeAll(async () => {
   const db = new URL(process.env.DATABASE_URL);
   if (!['localhost', '127.0.0.1', 'postgres'].includes(db.hostname) || !/test|review|audit|bugfix/.test(db.pathname)) throw new Error('Isolated database required');
-  owner = await user('Owner'); other = await user('Other'); member = await user('Member');
+  owner = await user('Owner'); other = await user('Other');
 });
 afterAll(async () => { if (ids.length) await prisma.nguoiDung.deleteMany({ where: { id: { in: ids } } }); await prisma.$disconnect(); });
 
@@ -54,26 +51,6 @@ test('concurrent class creation rejects conflicts, while imports stay atomic', a
   expect(imported.status).toBe(400);
   expect(await prisma.thoiKhoaBieu.count({ where: { idNguoiDung: owner.id, hocKy: 'CONFLICT QA' } })).toBe(1);
 });
-test('group membership and deadline group are both required for progress writes', async () => {
-  const a = await group(owner), b = await group(other);
-  const task = await prisma.deadlineNhom.create({ data: { idNhom: b.id, idNguoiTao: other.id, tieuDe: 'Private B', hanChot: new Date() } });
-  const attack = await call('put', `/api/nhom/${a.id}/deadline/${task.id}/tien-do`, { trangThai: 'hoan_thanh' });
-  expect(attack.status).toBe(404);
-  expect(await prisma.tienDoDeadlineNhom.count({ where: { idDeadlineNhom: task.id, idNguoiDung: owner.id } })).toBe(0);
-});
-test('removed creators lose editing/deletion rights and are excluded from progress totals', async () => {
-  const a = await group(owner);
-  await prisma.thanhVienNhom.create({ data: { idNhom: a.id, idNguoiDung: member.id } });
-  const task = (await call('post', `/api/nhom/${a.id}/deadline`, { tieuDe: 'Member task', hanChot: new Date(Date.now() + 100000).toISOString() }, member)).body.deadline;
-  await call('put', `/api/nhom/${a.id}/deadline/${task.id}/tien-do`, { trangThai: 'hoan_thanh' }, member);
-  await call('put', `/api/nhom/${a.id}/deadline/${task.id}/tien-do`, { trangThai: 'hoan_thanh' });
-  expect((await call('delete', `/api/nhom/${a.id}/kick/${member.id}`)).status).toBe(200);
-  expect((await call('put', `/api/nhom/${a.id}/deadline/${task.id}`, { tieuDe: 'Unauthorized edit' }, member)).status).toBe(403);
-  expect((await call('delete', `/api/nhom/${a.id}/deadline/${task.id}`, undefined, member)).status).toBe(403);
-  const detail = (await call('get', `/api/nhom/${a.id}`)).body.nhom;
-  expect(detail.thanhViens).toHaveLength(1);
-  expect(detail.deadlineNhoms[0].tienDos).toHaveLength(1);
-});
 test('sharing can be disabled and re-enabling rotates the revoked link', async () => {
   const first = (await call('post', '/api/thoi-khoa-bieu/share/bat', {})).body.shareToken;
   await call('post', '/api/thoi-khoa-bieu/share/tat', {});
@@ -92,4 +69,27 @@ test('password changes revoke previously issued reset links', async () => {
   const raw = await resetToken(owner);
   expect((await call('put', '/api/auth/doi-mat-khau', { matKhauCu: password, matKhauMoi: password })).status).toBe(200);
   expect((await call('post', '/api/auth/dat-lai-mat-khau', { email: owner.email, token: raw, matKhauMoi: password }, null)).status).toBe(400);
+});
+test('email changes revoke the old session JWT and return a working replacement token', async () => {
+  const emailUser = await user('EmailChange');
+  const nextEmail = `renamed-${randomUUID()}@example.invalid`;
+  const changed = await call('put', '/api/auth/doi-email', { emailMoi: nextEmail, matKhau: password }, emailUser);
+  expect(changed.status).toBe(200);
+  expect(typeof changed.body.token).toBe('string');
+  expect(changed.body.token).not.toBe(emailUser.token);
+  expect((await call('get', '/api/auth/ho-so', undefined, emailUser)).status).toBe(403);
+  const refreshed = await call('get', '/api/auth/ho-so', undefined, { ...emailUser, token: changed.body.token });
+  expect(refreshed.status).toBe(200);
+  expect(refreshed.body.user.email).toBe(nextEmail);
+});
+test('warning threshold validates query bounds and upcoming deadlines clamp extreme day spans', async () => {
+  const queryUser = await user('QueryValidation');
+  expect((await call('get', '/api/academic/canh-bao?nguong=abc', undefined, queryUser)).status).toBe(400);
+  expect((await call('get', '/api/academic/canh-bao?nguong=-1', undefined, queryUser)).status).toBe(400);
+  const zeroThresh = await call('get', '/api/academic/canh-bao?nguong=0', undefined, queryUser);
+  expect(zeroThresh.status).toBe(200);
+  expect(zeroThresh.body.nguong).toBe(0);
+  const clampedDays = await call('get', '/api/deadline/sap-toi?soNgay=999999999999', undefined, queryUser);
+  expect(clampedDays.status).toBe(200);
+  expect(clampedDays.body.soNgay).toBe(3650);
 });

@@ -231,7 +231,14 @@ async function duDoanDiem(req, res) {
 async function canhBaoMonNguyCo(req, res) {
   try {
     const idNguoiDung = req.user.id;
-    const nguong = req.query.nguong ? parseFloat(req.query.nguong) : ACADEMIC.DEFAULT_NGUONG_CANH_BAO;
+    let nguong = ACADEMIC.DEFAULT_NGUONG_CANH_BAO;
+    if (req.query.nguong !== undefined && String(req.query.nguong).trim() !== '') {
+      const parsedNguong = finiteNumber(req.query.nguong);
+      if (!Number.isFinite(parsedNguong) || parsedNguong < ACADEMIC.THANG_DIEM_MIN || parsedNguong > ACADEMIC.THANG_DIEM_MAX) {
+        return res.status(400).json({ message: `Ngưỡng cảnh báo phải từ ${ACADEMIC.THANG_DIEM_MIN} đến ${ACADEMIC.THANG_DIEM_MAX}` });
+      }
+      nguong = parsedNguong;
+    }
 
     const monHocs = filterSemester(await prisma.monHoc.findMany({
       where: { idNguoiDung },

@@ -129,7 +129,7 @@ function Profile() {
     setDangTaiEmail(true);
     try {
       const res = await api.put('/auth/doi-email', { emailMoi, matKhau: matKhauXacNhan });
-      const token = localStorage.getItem('token');
+      const token = res.data?.token || localStorage.getItem('token');
       dangNhap(res.data.user, token);
       setEmail(res.data?.user?.email);
       datTrangThaiDoiEmail(false);

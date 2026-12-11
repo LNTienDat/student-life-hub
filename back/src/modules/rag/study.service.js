@@ -113,7 +113,13 @@ function selectStudyChunks(doc, chuDe = '', maxChars = 14000) {
     charBudget += text.length;
   }
 
-  return sampled.length ? sampled : [allChunks[0]];
+  if (sampled.length) return sampled;
+  const first = allChunks[0];
+  return [{
+    thuTu: first.thuTu || 1,
+    trang: Number.isInteger(first.trang) ? first.trang : 1,
+    noiDung: String(first.noiDung || ''),
+  }];
 }
 
 function extractQaPairsFromChunks(chunks) {

@@ -67,6 +67,7 @@ async function recognizeReceiptInternal(file, { signal, onProgress = () => {} } 
 
     const primary = await read(canvas, PSM.SPARSE_TEXT, 0, 45);
     let receipt = primary;
+    let secondaryFailed = false;
 
     if (!primary.hasFinalTotal || !primary.ngayGiaoDich) {
       receipt = await refineReceipt(primary, async () => {
@@ -103,6 +104,7 @@ async function recognizeReceiptInternal(file, { signal, onProgress = () => {} } 
         } catch (error) {
           signal?.throwIfAborted();
           if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw error;
+          secondaryFailed = true;
         }
 
         combined = mergeReceiptReadings(primary, alternatives);
@@ -123,6 +125,10 @@ async function recognizeReceiptInternal(file, { signal, onProgress = () => {} } 
         }
         return alternatives;
       }, signal);
+      const fallbackWarning = 'Chưa đọc đối chiếu được. Hãy kiểm tra số tiền và ngày theo ảnh trước khi lưu.';
+      if (secondaryFailed && !isDone(receipt) && !receipt.warnings.includes(fallbackWarning)) {
+        receipt = { ...receipt, warnings: [...receipt.warnings, fallbackWarning] };
+      }
     }
 
     signal?.throwIfAborted();

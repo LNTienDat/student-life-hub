@@ -5,7 +5,12 @@ import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 
 export default function Toast({ toast, onClose }) {
   useLanguage();
-  const shortLabel = toast?.type === 'error' ? tr('Lỗi') : toast?.type === 'info' ? tr('Thông báo') : tr('Hoàn thành');
+  const isError = toast?.type === 'error';
+  const shortLabel = isError
+    ? (tr(toast.message) || tr('Lỗi'))
+    : toast?.type === 'info'
+      ? tr('Thông báo')
+      : tr('Hoàn thành');
   return (
     <AnimatePresence>
       {toast && (
@@ -18,7 +23,9 @@ export default function Toast({ toast, onClose }) {
             exit={{ opacity: 0, y: 10, scale: 0.94 }}
             transition={{ duration: 0.18 }}
             title={tr(toast.message)}
-            className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-lg border backdrop-blur-md text-xs font-semibold ${
+            className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 shadow-lg border backdrop-blur-md text-xs font-semibold ${
+              isError ? 'rounded-2xl max-w-[min(22rem,calc(100vw-2rem))] text-left' : 'rounded-full'
+            } ${
               toast.type === 'error'
                 ? 'bg-rose-50/95 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200'
                 : toast.type === 'info'

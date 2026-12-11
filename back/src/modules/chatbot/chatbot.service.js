@@ -71,7 +71,7 @@ function tongHopTaiChinhLichSu(allTransactions, labels) {
     const entry = byMonth.get(monthKey);
     entry.list.push(tx);
     if (tx.loai === 'chi') {
-      const catName = labels[tx.danhMuc] || 'Khác';
+      const catName = labels['chi:' + tx.danhMuc] || labels[tx.danhMuc] || 'Khác';
       entry.chiCat.set(catName, (entry.chiCat.get(catName) || 0) + Number(tx.soTien || 0));
     }
   }
@@ -155,7 +155,7 @@ async function layDuLieuSinhVien(userId, topics = CHU_DE, now = new Date()) {
     const hasHistory = Array.isArray(allTransactions) && allTransactions.length > 0;
     result.taiChinh = {
       thang: vn.month, nam: vn.year, tongThu, tongChi, soDu, soGiaoDich: groups.reduce((sum, g) => sum + g._count._all, 0),
-      nganSach: kiemTraNganSachService(budgets, transactions.filter(g => g.loai === 'chi')).map(b => ({ danhMuc: labels[b.danhMuc] || 'Khác', hanMuc: b.hanMuc, daChi: b.daChi, vuot: b.vuotNganSach })),
+      nganSach: kiemTraNganSachService(budgets, transactions.filter(g => g.loai === 'chi')).map(b => ({ danhMuc: labels['chi:' + b.danhMuc] || labels[b.danhMuc] || 'Khác', hanMuc: b.hanMuc, daChi: b.daChi, vuot: b.vuotNganSach })),
       ...(hasHistory ? tongHopTaiChinhLichSu(allTransactions, labels) : {}),
     };
   })());

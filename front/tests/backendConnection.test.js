@@ -96,7 +96,7 @@ test('permission errors preserve the session while revoked authentication clears
     const api=createApiClient({connection:connection()});
     let code='PERMISSION_DENIED';
     api.defaults.adapter=async config=>{throw new axios.AxiosError('Forbidden','ERR_BAD_RESPONSE',config,null,{status:403,data:{code},config});};
-    await assert.rejects(api.get('/nhom/1'));
+    await assert.rejects(api.get('/deadline/1'));
     assert.deepEqual(removed,[]); assert.equal(window.location.href,'/dashboard');
     code='AUTH_INVALID'; await assert.rejects(api.get('/auth/ho-so'));
     assert.deepEqual(removed,['token','user']); assert.equal(window.location.href,'/login');

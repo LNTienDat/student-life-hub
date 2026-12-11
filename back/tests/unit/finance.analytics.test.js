@@ -97,4 +97,23 @@ describe('Finance Predictive Analytics (Burn Rate + Z-score/IQR Anomaly Detectio
     expect(res.anomalies.totalCount).toBe(0);
     expect(res.insights.length).toBeGreaterThanOrEqual(1);
   });
+
+  test('analyzeFinancePredictions maps custom categoryLabels for spikes and descriptions', () => {
+    const res = analyzeFinancePredictions({
+      monthExpenses: [
+        { id: 1, danhMuc: 'mua_sam', soTien: 1200000, ngayGiaoDich: '2026-11-12T10:00:00+07:00' },
+      ],
+      historyExpenses: [
+        { id: 2, danhMuc: 'mua_sam', soTien: 100000, ngayGiaoDich: '2026-09-10T10:00:00+07:00' },
+        { id: 3, danhMuc: 'mua_sam', soTien: 120000, ngayGiaoDich: '2026-10-10T10:00:00+07:00' },
+      ],
+      budgets: [],
+      categoryLabels: { 'chi:mua_sam': 'Mua sắm' },
+      thang: 11,
+      nam: 2026,
+      now: new Date('2026-11-15T10:00:00+07:00'),
+    });
+
+    expect(res.insights.some((line) => line.includes('"Mua sắm"'))).toBe(true);
+  });
 });

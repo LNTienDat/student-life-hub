@@ -70,7 +70,6 @@ Dự án được xây dựng phục vụ học phần **Đồ án Cơ sở 2**.
 ### Tài khoản, Thông báo, Giao diện & Tiện ích khác
 - **Xác thực & Hồ sơ (`/login`, `/register`, `/quen-mat-khau`, `/dat-lai-mat-khau`, `/ho-so`):** Đăng ký/đăng nhập bằng JWT (tự động vô hiệu hóa phiên cũ khi đổi mật khẩu thông qua mốc `matKhauDoiLuc`), khôi phục mật khẩu qua email, đổi email xác thực bằng mật khẩu, cập nhật thông tin trường/ngành/khóa và ảnh đại diện.
 - **Thông báo & Cron job:** Chuông thông báo trong ứng dụng (`/api/thong-bao`); lập lịch tự động (`node-cron`, múi giờ `Asia/Ho_Chi_Minh`) gửi email nhắc deadline sắp đến hạn trong 24 giờ lúc `07:00` và cảnh báo vượt ngân sách lúc `08:00` hằng ngày (hỗ trợ cả `SMTP` và `Resend HTTPS API`).
-- **Nhóm học tập (API & CSDL `/api/nhom`):** Backend và Prisma schema hỗ trợ tạo nhóm học tập, tham gia bằng mã mời, giao deadline nhóm và cập nhật tiến độ từng thành viên.
 - **Trải nghiệm người dùng:** Giao diện Sáng/Tối (`ThemeContext`), chuyển đổi ngôn ngữ **Tiếng Việt / English** (`front/src/i18n/`), tiện ích chọn ngẫu nhiên sinh viên hoạt họa Canvas (`/chon-ngau-nhien`), trang chính sách dữ liệu (`/chinh-sach`), hỗ trợ cài đặt PWA và trang dự phòng khi mất mạng (`offline.html`).
 
 ---
@@ -123,8 +122,8 @@ Do_An_2_SLH/
 │   ├── Dockerfile                 # Đóng gói container Backend (Node 24 Alpine)
 │   ├── .env.example               # Mẫu biến môi trường Backend
 │   ├── prisma/
-│   │   ├── schema.prisma          # Lược đồ CSDL (NguoiDung, MonHoc, Diem, Deadline, GiaoDich, NganSach, ThoiKhoaBieu, DieuChinhLich, TaiLieuRag, BoTheOnTap, MoHinhEdgeAi, DanhMucTaiChinh, NhomHocTap...)
-│   │   └── migrations/            # Lịch sử migration PostgreSQL
+│   │   ├── schema.prisma          # Lược đồ CSDL 12 bảng (NguoiDung, MonHoc, Diem, Deadline, GiaoDich, NganSach, ThoiKhoaBieu, DieuChinhLich, TaiLieuRag, BoTheOnTap, MoHinhEdgeAi, DanhMucTaiChinh)
+│   │   └── migrations/            # Lịch sử migration PostgreSQL (17 bản migration)
 │   ├── scripts/
 │   │   ├── seed-demo-user.cjs     # Script nạp bộ dữ liệu mẫu đầy đủ cho một tài khoản email
 │   │   └── functional-audit.cjs   # Script rà soát chức năng backend
@@ -148,7 +147,6 @@ Do_An_2_SLH/
 │   │       ├── imports/           # Nhập CSV/Excel và nhận diện ảnh AI Vision (hóa đơn, TKB, bảng điểm)
 │   │       ├── sync/              # Đồng bộ bộ thẻ ôn tập & mô hình gợi ý cá nhân lên PostgreSQL
 │   │       ├── thongbao/          # Tổng hợp thông báo trong ứng dụng & kích hoạt thử email
-│   │       ├── nhom/              # Nhóm học tập và deadline nhóm
 │   │       └── feedback/          # Gửi góp ý / phản hồi từ người dùng
 │   └── tests/
 │       ├── unit/                  # 26 bộ kiểm thử đơn vị (Jest)

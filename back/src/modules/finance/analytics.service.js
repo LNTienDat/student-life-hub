@@ -263,7 +263,14 @@ function detectSpendingAnomalies({ monthExpenses = [], historyExpenses = [], tha
   };
 }
 
-function analyzeFinancePredictions({ monthExpenses = [], historyExpenses = [], budgets = [], thang, nam, now = new Date() }) {
+/**
+ * Giải mã tên hiển thị của danh mục chi tiêu từ bản đồ nhãn người dùng hoặc mặc định.
+ */
+function resolveCategoryLabel(code, categoryLabels = {}) {
+  return categoryLabels['chi:' + code] || categoryLabels[code] || CATEGORY_LABELS[code] || code;
+}
+
+function analyzeFinancePredictions({ monthExpenses = [], historyExpenses = [], budgets = [], categoryLabels = {}, thang, nam, now = new Date() }) {
   const burnRate = computeBurnRateForecast({ monthExpenses, budgets, thang, nam, now });
   const anomalies = detectSpendingAnomalies({ monthExpenses, historyExpenses, thang, nam });
   const insights = [];
@@ -290,14 +297,15 @@ function analyzeFinancePredictions({ monthExpenses = [], historyExpenses = [], b
 
   if (anomalies.transactions.length > 0) {
     const top = anomalies.transactions[0];
+    const topLabel = top.moTa || resolveCategoryLabel(top.danhMuc, categoryLabels);
     insights.push(
-      `Phát hiện ${anomalies.transactions.length} khoản chi bất thường (cao nhất: ${top.moTa || top.danhMuc} ${top.soTien.toLocaleString('vi-VN')}đ, gấp ${top.ratioToMean}x mức thường lệ).`,
+      `Phát hiện ${anomalies.transactions.length} khoản chi bất thường (cao nhất: ${topLabel} ${top.soTien.toLocaleString('vi-VN')}đ, gấp ${top.ratioToMean}x mức thường lệ).`,
     );
   }
 
   if (anomalies.categorySpikes.length > 0) {
     const spike = anomalies.categorySpikes[0];
-    const spikeLabel = CATEGORY_LABELS[spike.danhMuc] || spike.danhMuc;
+    const spikeLabel = resolveCategoryLabel(spike.danhMuc, categoryLabels);
     insights.push(
       `Nhóm chi "${spikeLabel}" tăng đột biến +${spike.spikePct}% so với trung bình các tháng trước.`,
     );

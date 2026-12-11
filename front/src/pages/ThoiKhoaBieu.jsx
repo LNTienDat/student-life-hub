@@ -254,22 +254,24 @@ function ThoiKhoaBieu() {
           <div className="order-3 md:order-2 grid w-full grid-cols-2 items-stretch gap-2.5 md:flex md:w-auto md:flex-wrap md:items-center">
             <button
               type="button"
-              onClick={() => setPlannerOpen(true)}
-              className="col-span-2 md:col-auto md:order-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200 whitespace-nowrap transition-colors shadow-sm"
+              onClick={moFormThem}
+              aria-expanded={hienForm}
+              className="md:order-6 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 px-3 py-2.5 md:px-4 text-sm font-medium text-white shadow-md shadow-sky-500/25 transition-all hover:from-sky-500 hover:to-cyan-500 hover:shadow-lg hover:shadow-sky-500/30 active:scale-[0.98] whitespace-nowrap"
             >
-              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xếp lịch ôn AI")}
+              <Plus className="w-4 h-4 shrink-0" />
+              {tr('Thêm buổi học')}
             </button>
             <button
               type="button"
               onClick={() => setImagePickerOpen(true)}
-              className="md:order-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition-colors shadow-sm"
+              className="md:order-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 md:px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition-colors shadow-sm"
             >
               <ImagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Nhập ảnh")}
             </button>
             <button
               type="button"
               onClick={() => setHienModalShare(true)}
-              className="md:order-2 inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium text-sm whitespace-nowrap transition-colors shadow-sm"
+              className="md:order-2 inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-2.5 md:px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium text-sm whitespace-nowrap transition-colors shadow-sm"
             >
               <Share2 className="w-4 h-4 shrink-0 text-ink-600 dark:text-ink-400" aria-hidden="true" />{tr("Chia sẻ TKB")}
             </button>
@@ -277,18 +279,16 @@ function ThoiKhoaBieu() {
               type="button"
               onClick={yeuCauXoaLich}
               disabled={saving || dangTai || loadedSemester !== semester+':'+week || !!loadError || !baseList.length || baseList.length > 1000}
-              className="md:order-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-900/50 dark:bg-slate-800 dark:text-rose-400 dark:hover:bg-rose-950/30 whitespace-nowrap transition-colors"
+              className="md:order-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2.5 md:px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-900/50 dark:bg-slate-800 dark:text-rose-400 dark:hover:bg-rose-950/30 whitespace-nowrap transition-colors"
             >
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xóa lịch hiện tại")}
             </button>
             <button
               type="button"
-              onClick={moFormThem}
-              aria-expanded={hienForm}
-              className="col-span-2 md:col-auto md:order-6 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-sky-500/25 transition-all hover:from-sky-500 hover:to-cyan-500 hover:shadow-lg hover:shadow-sky-500/30 active:scale-[0.98] whitespace-nowrap"
+              onClick={() => setPlannerOpen(true)}
+              className="col-span-2 md:col-auto md:order-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200 whitespace-nowrap transition-colors shadow-sm"
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              {tr('Thêm buổi học')}
+              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xếp lịch ôn AI")}
             </button>
           </div>
         </div>

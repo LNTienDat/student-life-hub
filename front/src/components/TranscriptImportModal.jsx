@@ -91,7 +91,10 @@ export default function TranscriptImportModal({
         setError(err?.response?.data?.message || err?.message || 'Chưa đọc được ảnh bảng điểm.');
       }
     } finally {
-      setBusy(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -150,7 +153,9 @@ export default function TranscriptImportModal({
 
   const hasInvalidSelected = selectedRows.some((r) => {
     const credits = Number(r.tinChi);
-    if (!r.ten?.trim() || !(r.hocKy || fallbackSemester)?.trim() || !Number.isInteger(credits) || credits < 1 || credits > 20) {
+    const tenTrim = r.ten?.trim() || '';
+    const hocKyTrim = (r.hocKy || fallbackSemester)?.trim() || '';
+    if (!tenTrim || tenTrim.length > 100 || !hocKyTrim || hocKyTrim.length > 100 || !Number.isInteger(credits) || credits < 1 || credits > 20) {
       return true;
     }
     let totalW = 0;
@@ -282,6 +287,7 @@ export default function TranscriptImportModal({
                       />
                       <input
                         type="text"
+                        maxLength={100}
                         value={row.ten}
                         onChange={(e) => updateRow(row.id, { ten: e.target.value })}
                         placeholder={tr("Tên môn học")}
@@ -298,6 +304,7 @@ export default function TranscriptImportModal({
                       />
                       <input
                         type="text"
+                        maxLength={100}
                         value={row.hocKy}
                         onChange={(e) => updateRow(row.id, { hocKy: e.target.value })}
                         placeholder={fallbackSemester || 'HK1 2025-2026'}
@@ -319,6 +326,7 @@ export default function TranscriptImportModal({
                           <div key={g.id} className="flex flex-wrap items-center gap-1.5 text-xs">
                             <input
                               type="text"
+                              maxLength={60}
                               value={g.loaiDanhGia}
                               onChange={(e) => updateGrade(row.id, g.id, { loaiDanhGia: e.target.value })}
                               placeholder={tr("Loại điểm")}

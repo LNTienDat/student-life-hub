@@ -19,7 +19,6 @@ const financeRoutes = require('./src/modules/finance/finance.routes');
 const thoiKhoaBieuRoutes = require('./src/modules/thoikhoabieu/thoikhoabieu.routes');
 const thongBaoRoutes = require('./src/modules/thongbao/thongbao.routes');
 const chatbotRoutes = require('./src/modules/chatbot/chatbot.routes');
-const nhomRoutes = require('./src/modules/nhom/nhom.routes');
 const { khoiDongCronJobs } = require('./src/cron/thongBao.cron');
 const prisma = require('./src/prismaClient');
 
@@ -127,7 +126,6 @@ app.use('/api/thoi-khoa-bieu', thoiKhoaBieuRoutes);
 app.use('/api/thong-bao', thongBaoRoutes);
 app.use('/api/chatbot', chatbotRoutes);
 app.use('/api/tai-lieu', require('./src/modules/rag/rag.routes'));
-app.use('/api/nhom', nhomRoutes);
 app.use('/api/imports', require('./src/modules/imports/import.routes'));
 app.use('/api/feedback', require('./src/modules/feedback/feedback.routes'));
 app.use('/api/planner', require('./src/modules/planner/planner.routes'));

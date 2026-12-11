@@ -211,13 +211,20 @@ async function doiEmail(req, res) {
       return res.status(400).json({ message: 'Email này đã được sử dụng bởi tài khoản khác' });
     }
 
+    const thoiDiemDoi = new Date(Math.max(Date.now(), nguoiDung.matKhauDoiLuc.getTime() + 1));
     const capNhat = await prisma.nguoiDung.update({
       where: { id: req.user.id },
-      data: { email: emailMoi.toLowerCase(), matKhauDoiLuc: new Date(), resetPasswordToken: null, resetPasswordExpiry: null },
+      data: { email: emailMoi.toLowerCase(), matKhauDoiLuc: thoiDiemDoi, resetPasswordToken: null, resetPasswordExpiry: null },
     });
 
+    const tokenMoi = jwt.sign(
+      { id: capNhat.id, matKhauDoiLuc: thoiDiemDoi.getTime() },
+      process.env.JWT_SECRET,
+      { expiresIn: AUTH.JWT_EXPIRY }
+    );
+
     const { matKhau: _, resetPasswordToken: __, resetPasswordExpiry: ___, ...thongTin } = capNhat;
-    res.json({ message: 'Đổi email thành công', user: thongTin });
+    res.json({ message: 'Đổi email thành công', user: thongTin, token: tokenMoi });
   } catch (error) {
     if (error.code === 'P2002') {
       return res.status(400).json({ message: 'Email này đã được sử dụng' });

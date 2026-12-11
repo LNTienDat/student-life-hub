@@ -2,8 +2,7 @@
 Đối chiếu mã nguồn ngày 29/10/2026. Đây là mô tả triển khai hiện tại để bổ sung hồ sơ đồ án; không giả định mọi dịch vụ online đã được nghiệm thu.
 
 ## Phạm vi chính
-Sinh viên quản lý học tập/điểm, học kỳ, lịch học, deadline, thu chi/ngân sách, hồ sơ và tài liệu cho trợ lý.
-Mã nguồn vẫn chứa module nhóm học và các bảng liên quan; mục này không nằm trong menu chính hiện tại. Cần phân biệt chức năng cũ còn trong mã với phạm vi demo chính.
+Sinh viên quản lý học tập/điểm, học kỳ, lịch học, deadline, thu chi/ngân sách, hồ sơ, tài liệu ôn tập (SM-2) và trợ lý AI cá nhân. Module nhóm học tập trước đây đã được gỡ bỏ hoàn toàn khỏi schema CSDL, API backend và giao diện frontend.
 
 ## Kiến trúc
 ```mermaid
@@ -48,6 +47,8 @@ erDiagram
     NguoiDung ||--o{ NganSach : so_huu
     NguoiDung ||--o{ DanhMucTaiChinh : so_huu
     NguoiDung ||--o{ TaiLieuRag : so_huu
+    NguoiDung ||--o| BoTheOnTap : dong_bo_sm2
+    NguoiDung ||--o| MoHinhEdgeAi : dong_bo_edge_ai
 ```
 
 - NguoiDung lưu hocKyHienTai và mảng hocKyDaLuu; hiện không có bảng HocKy riêng.
@@ -55,11 +56,11 @@ erDiagram
 - NganSach duy nhất theo tài khoản + danh mục + tháng + năm.
 - DieuChinhLich duy nhất theo buổi gốc + ngày gốc.
 - TaiLieuRag lưu đoạn chữ và thông tin nguồn, duy nhất theo tài khoản + băm nội dung. PDF scan chưa được hỗ trợ đọc chữ.
+- BoTheOnTap và MoHinhEdgeAi lưu trạng thái đồng bộ đa thiết bị theo quan hệ 1-1 với NguoiDung (`idNguoiDung` unique).
 - GiaoDich chỉ lưu băm ảnh để hỗ trợ nhận biết hóa đơn; ảnh gốc được xử lý ở trình duyệt.
 - Thông báo chính được tổng hợp từ dữ liệu nghiệp vụ; schema hiện không có bảng ThongBao.
 
-Các bảng nhóm còn trong schema: NhomHocTap, ThanhVienNhom, DeadlineNhom, TienDoDeadlineNhom.
-Nguồn chuẩn để vẽ đầy đủ thuộc tính và quan hệ: back/prisma/schema.prisma.
+Nguồn chuẩn để vẽ đầy đủ thuộc tính và quan hệ (12 bảng): back/prisma/schema.prisma.
 
 ## Luồng OCR hóa đơn
 ```mermaid

@@ -70,7 +70,7 @@ export default function SyncSubjectsFromTimetableModal({
   }, [open, semester, fallbackSem, existingSubjects]);
 
   const selected = items.filter((item) => item.selected);
-  const invalid = selected.some((item) => !item.ten.trim() || !item.hocKy.trim() || !Number.isInteger(Number(item.tinChi)) || Number(item.tinChi) < 1 || Number(item.tinChi) > 20);
+  const invalid = selected.some((item) => !item.ten.trim() || item.ten.trim().length > 100 || !item.hocKy.trim() || item.hocKy.trim().length > 100 || !Number.isInteger(Number(item.tinChi)) || Number(item.tinChi) < 1 || Number(item.tinChi) > 20);
 
   async function handleImport() {
     if (saving || !selected.length || invalid) return;
@@ -142,6 +142,7 @@ export default function SyncSubjectsFromTimetableModal({
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   disabled={item.alreadyExists || saving}
                   value={item.hocKy}
                   onChange={(e) => setItems((prev) => prev.map((it) => (it.key === item.key ? { ...it, hocKy: e.target.value } : it)))}

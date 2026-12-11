@@ -484,45 +484,7 @@ async function seedDemoUser() {
     }
   }
 
-  // 7. Tạo Nhóm học tập & Deadline nhóm mẫu
-  const groupCode = TARGET_EMAIL === 'suaconcho2595@gmail.com' ? 'SLH-AI2026' : `SLH-AI-${userId}`;
-  let group = await prisma.nhomHocTap.findUnique({ where: { maCode: groupCode } });
-  if (!group) {
-    group = await prisma.nhomHocTap.create({
-      data: {
-        ten: 'Nhóm Đồ Án Cơ Sở 2 - AI & Cloud',
-        moTa: 'Nhóm nghiên cứu và phát triển hệ thống Student Life Hub tích hợp Neuro-Symbolic AI, EdgeAI, RAG & SM-2.',
-        maCode: groupCode,
-        idChuNhom: userId,
-        thanhViens: {
-          create: {
-            idNguoiDung: userId,
-            vaiTro: 'chu_nhom',
-          },
-        },
-      },
-    });
-
-    await prisma.deadlineNhom.create({
-      data: {
-        idNhom: group.id,
-        idNguoiTao: userId,
-        tieuDe: 'Tổng duyệt slide bảo vệ Đồ Án Cơ Sở 2 & chạy thử 5 công nghệ AI',
-        moTa: 'Kiểm tra toàn bộ kịch bản demo Neuro-Symbolic Planner, EdgeAI Offline, Voice Agent, RAG SM-2 và GPA Simulator.',
-        hanChot: addDays(4, 14),
-        doUuTien: 'cao',
-        tienDos: {
-          create: {
-            idNguoiDung: userId,
-            trangThai: 'dang_lam',
-            ghiChu: 'Đã hoàn thiện code và 100% unit tests.',
-          },
-        },
-      },
-    });
-  }
-
-  // 8. Tạo Bộ thẻ ôn tập (BoTheOnTap) mẫu nếu tài khoản chưa có bộ thẻ đồng bộ
+  // 7. Tạo Bộ thẻ ôn tập (BoTheOnTap) mẫu nếu tài khoản chưa có bộ thẻ đồng bộ
   const existingDeck = await prisma.boTheOnTap.findUnique({ where: { idNguoiDung: userId } });
   if (!existingDeck) {
     const sampleDoc = await prisma.taiLieuRag.findFirst({

@@ -147,7 +147,7 @@ async function canhBaoNganSachQuaEmail(idNguoiDungLoc = null) {
         .map(
           (ns) => `
             <li style="margin-bottom:8px;">
-              <strong>${escapeHtml(labels[ns.danhMuc] || ns.danhMuc)}</strong>: đã chi
+              <strong>${escapeHtml(labels['chi:' + ns.danhMuc] || labels[ns.danhMuc] || ns.danhMuc)}</strong>: đã chi
               ${ns.daChi.toLocaleString('vi-VN')}đ / hạn mức ${ns.soTienToiDa.toLocaleString('vi-VN')}đ
             </li>`
         )

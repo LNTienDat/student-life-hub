@@ -68,7 +68,7 @@ function TransactionForm({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
           <div className="md:col-span-8">
-            <label htmlFor="finance-desc" className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1.5">{tr("Mô tả")}</label>
+            <label htmlFor="finance-desc" className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1.5">{tr("Mô tả (Không bắt buộc)")}</label>
             <input
               id="finance-desc"
               type="text"

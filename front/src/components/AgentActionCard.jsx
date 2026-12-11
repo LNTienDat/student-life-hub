@@ -20,6 +20,16 @@ import { validDong } from '../utils/money';
 
 const inputCls = 'w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30';
 
+function isValidYmd(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
 function splitDeadlineValue(raw) {
   const value = String(raw || '');
   if (value.includes('T')) {
@@ -82,7 +92,7 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
     setFields((prev) => {
       let next;
       if (key === 'loai' && value !== prev.loai) {
-        const nextCat = value === 'thu' ? 'luong' : 'an_uong';
+        const nextCat = categories.find((c) => c.loai === value && !c.daAn)?.ma || (value === 'thu' ? 'khac' : 'an_uong');
         next = { ...prev, loai: value, danhMuc: nextCat };
       } else {
         next = { ...prev, [key]: value };
@@ -107,6 +117,10 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
         }
         if (!fields.danhMuc) {
           setError('Vui lòng chọn danh mục.');
+          return;
+        }
+        if (!isValidYmd(fields.ngayGiaoDich)) {
+          setError('Vui lòng chọn ngày giao dịch hợp lệ.');
           return;
         }
         setStatus('executing');

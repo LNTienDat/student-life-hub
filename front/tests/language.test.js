@@ -8,6 +8,9 @@ test('language changes translate interface copy and placeholders, with a Vietnam
   setLanguage('en'); assert.equal(getLocale(),'en-GB'); assert.equal(t('Lịch học'),'Schedule'); assert.equal(t(' Hồ sơ '),' Profile ');
   assert.equal(t('Hồ sơ của {0}','Tiến Đạt'),'Profile of Tiến Đạt');
   assert.equal(t('Còn 3 ngày'),'3 days left');
+  assert.equal(t('Chia chi tiêu thông minh'),'Smart budget split');
+  assert.equal(t('Gợi ý chi đều ({0} ngày còn lại)', 10),'Suggested even spend (10 days left)');
+  assert.equal(t('Giao dịch tuần {0} – {1}', '07/12', '13/12'),'Transactions for week 07/12 – 13/12');
   assert.equal(t('Tên riêng không có trong từ điển'),'Tên riêng không có trong từ điển');
   setLanguage('invalid'); assert.equal(getLanguage(),'en'); assert.equal(changes,1); stop(); setLanguage('vi');
 });

@@ -45,7 +45,7 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
     try {
       await onSaveBudget({ danhMuc: category, soTienToiDa: Number(amount) });
       setDrafts(current=>{const next={...current};delete next[category];return next;});
-      setAmount(null);
+      setAmount('');
       setEditing(false);
     } catch (failure) {
       setError(failure.response?.data?.message || 'Chưa lưu được ngân sách. Vui lòng thử lại.');
