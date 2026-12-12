@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const auth = require('../../middlewares/auth.middleware');
 const { validateBody } = require('../../middlewares/validate.middleware');
 const { sm2SyncSchema, edgeModelSyncSchema } = require('./sync.schemas');

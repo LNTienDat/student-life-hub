@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { RATE_LIMIT } = require('../constants');
 
 const isHealth = req => ['GET', 'HEAD'].includes(req.method) && req.path === '/health';

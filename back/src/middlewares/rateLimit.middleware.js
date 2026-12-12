@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { RATE_LIMIT } = require('../constants');
 
 // Giới hạn số lần thử đăng nhập/quên mật khẩu để chống brute-force

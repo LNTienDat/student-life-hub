@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const router = require('express').Router();
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const auth = require('../../middlewares/auth.middleware');
 const { guiEmail, escapeHtml } = require('../../utils/email.util');
 

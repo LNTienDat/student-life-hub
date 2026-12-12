@@ -102,13 +102,13 @@ Dự án được xây dựng phục vụ học phần **Đồ án Cơ sở 2**.
 
 | Phân tầng | Công nghệ & Thư viện (xác minh từ `package.json` & cấu hình) |
 |---|---|
-| **Frontend** | React `19.2.8`, Vite `8.x`, React Router DOM `7.18.2`, TailwindCSS `3.4.1`, Framer Motion `13.1.1`, Recharts `3.10.1`, Lucide React `1.37.0`, Axios `1.20.0`, Canvas Confetti `1.9.4` |
+| **Frontend** | React `19.3.1`, Vite `8.4.2`, React Router DOM `7.18.2`, TailwindCSS `3.4.19`, Framer Motion `15.0.2`, Recharts `3.11.3`, Lucide React `1.90.0`, Axios `1.22.0`, Canvas Confetti `1.9.4` |
 | **Xử lý trên trình duyệt & PWA** | Tesseract.js `7.0.0` (`@tesseract.js-data/vie`, `@tesseract.js-data/eng`), Web Speech API, Service Worker PWA (`front/pwa/`), Code Splitting (`vendor-react`, `vendor-charts`, `vendor-motion`) |
-| **Backend** | Node.js (CommonJS), Express `5.2.1`, Prisma ORM `5.8.0`, Zod `4.6.x` (kiểm tra schema đầu vào), JSON Web Token (`jsonwebtoken` `9.0.3`), `bcryptjs` `3.0.3`, `helmet` `8.3.0`, `express-rate-limit` `8.7.0`, `cors` `2.8.6`, `compression` `1.8.2` |
+| **Backend** | Node.js `24` (CommonJS), Express `5.3.0`, Prisma ORM `5.22.0`, Zod `4.6.7` (kiểm tra schema đầu vào), JSON Web Token (`jsonwebtoken` `9.0.3`), `bcryptjs` `3.0.3`, `helmet` `9.0.0`, `express-rate-limit` `8.7.6`, `cors` `2.8.6`, `compression` `1.8.2` |
 | **Cơ sở dữ liệu** | PostgreSQL (`postgres:16-alpine` trong Docker & CI; quản lý lược đồ qua `back/prisma/schema.prisma` và `migrations/`) |
-| **Tệp tin, Tài liệu & Email** | `pdf-parse` `2.4.5` (worker tách biệt), `pdfkit` `0.15.0` (xuất PDF), `exceljs` `4.4.0` (xuất Excel), `nodemailer` `10.0.1` (SMTP) & Resend HTTPS API, `node-cron` `4.6.0`, `swagger-ui-express` `5.0.1` (`/api-docs`) |
+| **Tệp tin, Tài liệu & Email** | `pdf-parse` `2.4.5` (worker tách biệt), `pdfkit` `0.17.2` (xuất PDF), `exceljs` `4.4.0` (xuất Excel), `nodemailer` `10.6.6` (SMTP) & Resend HTTPS API, `node-cron` `4.6.0`, `swagger-ui-express` `5.0.1` (`/api-docs`) |
 | **Dịch vụ AI tích hợp** | Google Gemini REST API (mặc định `gemini-3.5-flash-lite`, cấu hình qua biến môi trường `GEMINI_MODEL` và `GEMINI_API_KEY`) |
-| **Kiểm thử & CI/CD** | Jest `30.5.2` & Supertest `7.2.2` (Backend), Node Test Runner `node --test` (Frontend & PWA), Playwright `1.64.1` (E2E Chromium), ESLint `10.8.0`, Docker Compose, GitHub Actions (`.github/workflows/ci.yml`), Render Blueprints (`render.yaml`, `render-static.yaml`) |
+| **Kiểm thử & CI/CD** | Jest `30.5.2` & Supertest `7.3.2` (Backend), Node Test Runner `node --test` (Frontend & PWA), Playwright `1.66.0` (E2E Chromium), ESLint `10.17.0`, Docker Compose, GitHub Actions (`.github/workflows/ci.yml`), Render Blueprints (`render.yaml`, `render-static.yaml`) |
 
 ---
 
