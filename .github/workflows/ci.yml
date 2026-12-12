@@ -52,7 +52,7 @@ jobs:
         run: npx prisma generate
 
       - name: Download built frontend for combined hosting tests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: front/dist
