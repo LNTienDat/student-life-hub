@@ -70,7 +70,7 @@ async function layThongBao(req, res) {
 
     res.json({ thongBaos, tongSo: thongBaos.length });
   } catch (error) {
-    console.error(error);
+    console.error('[Thông báo]', error.code || 'REQUEST_FAILED');
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -83,12 +83,12 @@ async function testCronDeadline(req, res) {
     await nhacDeadlineQuaEmail(req.user.id);
     res.json({ message: 'Đã chạy thử job nhắc deadline cho tài khoản của bạn. Kiểm tra console/email.' });
   } catch (error) {
-    console.error(error);
+    console.error('[Thông báo]', error.code || 'REQUEST_FAILED');
     if (error.code === 'EMAIL_CONFIG') {
       return res.status(503).json({ message: 'Dịch vụ email chưa được cấu hình (cần RESEND_API_KEY hoặc thông tin SMTP).' });
     }
     if (error.code === 'EMAIL_SMTP_BLOCKED') {
-      return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy đặt EMAIL_PROVIDER=resend hoặc EMAIL_PROVIDER=mock.' });
+      return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy cấu hình dịch vụ email qua HTTPS.' });
     }
     res.status(500).json({ message: 'Lỗi khi chạy gửi email.' });
   }
@@ -100,12 +100,12 @@ async function testCronNganSach(req, res) {
     await canhBaoNganSachQuaEmail(req.user.id);
     res.json({ message: 'Đã chạy thử job cảnh báo ngân sách cho tài khoản của bạn. Kiểm tra console/email.' });
   } catch (error) {
-    console.error(error);
+    console.error('[Thông báo]', error.code || 'REQUEST_FAILED');
     if (error.code === 'EMAIL_CONFIG') {
       return res.status(503).json({ message: 'Dịch vụ email chưa được cấu hình (cần RESEND_API_KEY hoặc thông tin SMTP).' });
     }
     if (error.code === 'EMAIL_SMTP_BLOCKED') {
-      return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy đặt EMAIL_PROVIDER=resend hoặc EMAIL_PROVIDER=mock.' });
+      return res.status(503).json({ message: 'Gói Render Free chặn cổng SMTP 587/465. Hãy cấu hình dịch vụ email qua HTTPS.' });
     }
     res.status(500).json({ message: 'Lỗi khi chạy gửi email.' });
   }

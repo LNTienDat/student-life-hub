@@ -1,7 +1,7 @@
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus } from 'lucide-react';
 import ModalDialog from './ModalDialog';
 import { recognizeReceipt } from '../services/receiptImage';
 import { fetchVisionOcrStatus, scanReceiptWithAI } from '../services/visionOcr';
@@ -11,6 +11,7 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
   const input = useRef(null), camera = useRef(null), controller = useRef(null), version = useRef(0);
   const [busy, setBusy] = useState(false), [progress, setProgress] = useState(0), [message, setMessage] = useState('');
   const [phase, setPhase] = useState('');
+  const [allowAI, setAllowAI] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
 
   useEffect(() => () => { version.current++; controller.current?.abort(); }, []);
@@ -27,6 +28,7 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
   }, [open]);
 
   function close() {
+    setAllowAI(false);
     version.current++;
     controller.current?.abort();
     setBusy(false);
@@ -39,18 +41,19 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    setAllowAI(false);
     controller.current?.abort();
     const run = ++version.current, abort = new AbortController();
     controller.current = abort;
     setBusy(true);
     setProgress(0);
-    setPhase(aiAvailable ? 'ai' : '');
+    setPhase(aiAvailable && allowAI ? 'ai' : '');
     setMessage('');
     const timer = setTimeout(() => abort.abort(), 120000);
     try {
       let result = null;
       let fallbackWarning = '';
-      if (aiAvailable) {
+      if (aiAvailable && allowAI) {
         try {
           const ai = await scanReceiptWithAI(file, { signal: abort.signal });
           if (run !== version.current) return;
@@ -92,16 +95,14 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
   return (
     <ModalDialog open={open} onClose={close} title={tr("Quét hóa đơn")} closeLabel={busy ? tr('Dừng quét và đóng') : tr('Đóng')}>
       <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-        {aiAvailable
-          ? tr("Dùng AI để đọc nhanh và chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
-          : tr("Đọc ảnh trên thiết bị. Kiểm tra trước khi lưu.")}
+        {tr("Đọc ảnh trên thiết bị. Kiểm tra trước khi lưu.")}
       </p>
 
       {aiAvailable && (
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
-          <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{tr("Đọc chính xác ảnh nghiêng, thiếu sáng hoặc chữ mờ")}</span>
-        </div>
+        <label className="mt-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
+          <input type="checkbox" checked={allowAI} onChange={event => setAllowAI(event.target.checked)} disabled={busy} />
+          {tr("Gửi ảnh này đến Google Gemini để nhận diện")}
+        </label>
       )}
 
       <div className="mt-4 grid grid-cols-2 gap-2.5">

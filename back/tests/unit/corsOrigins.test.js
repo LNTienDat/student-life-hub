@@ -18,3 +18,10 @@ test('cross-origin Authorization preflight allows only the configured frontend',
   const denied = await request(app).options('/api/example').set('Origin', 'https://other.example').set('Access-Control-Request-Method', 'POST');
   expect(denied.headers['access-control-allow-origin']).toBeUndefined();
 });
+
+test('local Docker accepts loopback HTTP only when explicitly configured', () => {
+  const env = { NODE_ENV: 'production', ALLOW_LOCAL_FRONTEND: 'true', FRONTEND_URL: 'http://localhost:3000' };
+  expect(corsOrigins(env)).toEqual([env.FRONTEND_URL]);
+  expect(() => corsOrigins({ ...env, RENDER: 'true' })).toThrow();
+  expect(() => corsOrigins({ ...env, FRONTEND_URL: 'http://outside.example' })).toThrow();
+});

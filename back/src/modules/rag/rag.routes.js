@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const auth = require('../../middlewares/auth.middleware');
 const { validateBody } = require('../../middlewares/validate.middleware');
 const { generateStudyPackSchema } = require('./rag.schemas');

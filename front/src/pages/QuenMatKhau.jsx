@@ -31,7 +31,7 @@ function QuenMatKhau() {
 
     try {
       const res = await api.post('/auth/quen-mat-khau', { email });
-      setThongBao(res.data.message || 'Đã gửi email khôi phục mật khẩu. Vui lòng kiểm tra hòm thư của bạn.');
+      setThongBao(res.data.message || 'Đã nhận yêu cầu. Nếu tài khoản dùng email này, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được liên kết, vui lòng thử lại sau.');
     } catch (error) {
       setLoi(error.response?.data?.message || 'Đã có lỗi xảy ra');
     } finally {

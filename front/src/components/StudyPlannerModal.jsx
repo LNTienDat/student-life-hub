@@ -40,7 +40,7 @@ export default function StudyPlannerModal({
   const [totalSessionsTarget, setTotalSessionsTarget] = useState(6);
   const [maxSessionsPerDay, setMaxSessionsPerDay] = useState(2);
   const [avoidWeekdays, setAvoidWeekdays] = useState([]);
-  const [useAI, setUseAI] = useState(true);
+  const [useAI, setUseAI] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -207,7 +207,7 @@ export default function StudyPlannerModal({
                 </div>
                 <label className="col-span-2 sm:col-span-3 flex items-center gap-2 text-slate-600 dark:text-slate-300">
                   <input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} className="h-4 w-4 accent-indigo-600 rounded" />
-                  <span>{tr("Dùng AI để hiểu yêu cầu của bạn")}</span>
+                  <span>{tr("Gửi yêu cầu và tên môn học đến Google Gemini để lập kế hoạch")}</span>
                 </label>
               </div>
             </details>

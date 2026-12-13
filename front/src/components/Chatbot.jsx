@@ -75,10 +75,9 @@ function Chatbot({ userId }) {
   const [quyenAI, setQuyenAI] = useState(() => {
     try {
       const stored = consentKey === null ? null : localStorage.getItem(consentKey);
-      if (stored === null) return 'with-data';
-      return stored === 'off' ? null : stored;
+      return stored === 'yes' || stored === 'with-data' ? stored : null;
     } catch {
-      return 'with-data';
+      return null;
     }
   });
   const dungDuLieu = quyenAI === 'with-data';
@@ -122,7 +121,7 @@ function Chatbot({ userId }) {
     if (consentKey === null) return;
     function dongBoDongY(event) {
       if (event.storageArea !== localStorage || (event.key !== consentKey && event.key !== null)) return;
-      setQuyenAI(event.newValue === null ? 'with-data' : event.newValue === 'off' ? null : event.newValue);
+      setQuyenAI(event.newValue === 'yes' || event.newValue === 'with-data' ? event.newValue : null);
     }
     window.addEventListener('storage', dongBoDongY);
     return () => window.removeEventListener('storage', dongBoDongY);
@@ -345,8 +344,23 @@ function Chatbot({ userId }) {
             {tinNhans.map((tin, i) => (
               <div key={i} className={'flex ' + (tin.vaiTro === 'user' ? 'justify-end' : 'justify-start')}>
                 <div className={'max-w-[92%] break-words [overflow-wrap:anywhere] rounded-xl px-3 py-2 text-sm ' + (tin.vaiTro === 'user' ? 'bg-ink-600 text-white' : 'bg-gray-100 dark:bg-gray-700')}>
-                  {tin.nguon && <div className="text-[11px] mb-1 text-gray-500 dark:text-gray-300">{tin.nguon === 'rag' ? tr('AI dựa trên tài liệu') : tin.nguon === 'tai_lieu' ? tr('Tra cứu tài liệu') : tin.nguon === 'ai' ? tr('Gợi ý từ AI') : tin.nguon === 'agent' ? tr('Đề xuất thao tác') : tr('Dữ liệu LifeHub')}{tin.capNhatLuc && Number.isFinite(new Date(tin.capNhatLuc).getTime()) && ' · ' + new Date(tin.capNhatLuc).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</div>}
+                  {tin.nguon && <div className="text-[11px] mb-1 text-gray-500 dark:text-gray-300">{tin.nguon === 'rag' ? tr('AI dựa trên tài liệu') : tin.nguon === 'tai_lieu' ? tr('Tra cứu tài liệu') : tin.nguon === 'ai' ? tr('Gợi ý từ AI') : tin.nguon === 'agent' ? tr('Đề xuất thao tác') : tin.nguon === 'goi_y' ? tr('Gợi ý làm rõ') : tr('Dữ liệu LifeHub')}{tin.capNhatLuc && Number.isFinite(new Date(tin.capNhatLuc).getTime()) && ' · ' + new Date(tin.capNhatLuc).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</div>}
                   {tin.vaiTro === 'bot' ? renderMarkdown(tin === LOI_CHAO ? tr(tin.noiDung) : tin.noiDung) : tin.noiDung}
+                  {Array.isArray(tin.goiY) && tin.goiY.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {tin.goiY.map((item, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={dangGui}
+                          onClick={() => guiTinNhan(item.prompt)}
+                          className="rounded-lg border border-ink-200 dark:border-ink-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-left text-xs font-medium text-ink-700 dark:text-ink-300 hover:border-ink-400 hover:bg-ink-50 dark:hover:bg-ink-900/40 disabled:opacity-50 transition-colors"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {tin.hanhDong && (
                     <AgentActionCard
                       action={tin.hanhDong}

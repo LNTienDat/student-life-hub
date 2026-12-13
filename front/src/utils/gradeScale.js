@@ -48,18 +48,72 @@ export const LETTER_GRADE_OPTIONS = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D',
 
 const PREFS_KEY = 'slh:grade-prefs';
 
+export function clonePresetTiers(scaleId = '8_level') {
+  const src = GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS['8_level'];
+  return src.tiers.map((t) => ({ ...t }));
+}
+
+export function validateCustomTiers(tiers) {
+  if (!Array.isArray(tiers) || tiers.length < 2) {
+    return { valid: false, error: 'Cần ít nhất 2 bậc điểm (bao gồm bậc 0.0).' };
+  }
+  const normalized = [];
+  const seenLetters = new Set();
+  const seenMins = new Set();
+
+  for (const row of tiers) {
+    const letter = String(row?.letter || '').trim().toUpperCase().slice(0, 4);
+    const min10 = Number(String(row?.min10 ?? '').replace(',', '.'));
+    const gpa4 = Number(String(row?.gpa4 ?? '').replace(',', '.'));
+    if (!letter) return { valid: false, error: 'Tên điểm chữ không được để trống.' };
+    if (!Number.isFinite(min10) || min10 < 0 || min10 > 10) {
+      return { valid: false, error: 'Ngưỡng thang 10 phải nằm trong khoảng 0 đến 10.' };
+    }
+    if (!Number.isFinite(gpa4) || gpa4 < 0 || gpa4 > 4) {
+      return { valid: false, error: 'Điểm hệ 4 phải nằm trong khoảng 0 đến 4.' };
+    }
+    const rMin = Math.round(min10 * 100) / 100;
+    const rGpa = Math.round(gpa4 * 100) / 100;
+    if (seenLetters.has(letter)) return { valid: false, error: `Điểm chữ "${letter}" bị trùng.` };
+    if (seenMins.has(rMin)) return { valid: false, error: `Ngưỡng ${rMin} bị trùng.` };
+    seenLetters.add(letter);
+    seenMins.add(rMin);
+    normalized.push({ min10: rMin, gpa4: rGpa, letter });
+  }
+
+  normalized.sort((a, b) => b.min10 - a.min10);
+  if (normalized[normalized.length - 1].min10 !== 0) {
+    return { valid: false, error: 'Phải có bậc thấp nhất bắt đầu từ 0 (ví dụ F = 0).' };
+  }
+  for (let i = 0; i < normalized.length - 1; i++) {
+    if (normalized[i].gpa4 < normalized[i + 1].gpa4) {
+      return { valid: false, error: 'Điểm hệ 4 cần giảm dần theo ngưỡng điểm thang 10.' };
+    }
+  }
+  return { valid: true, tiers: normalized };
+}
+
 export function loadGradePrefs() {
+  const fallback = {
+    scaleId: '8_level',
+    displayMode: '10',
+    inputScale: '10',
+    customTiers: clonePresetTiers('8_level'),
+  };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { scaleId: '8_level', displayMode: 'both', inputScale: '10' };
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    const scaleValid = parsed?.scaleId === 'custom' || Boolean(GRADE_SCALE_PRESETS[parsed?.scaleId]);
+    const customCheck = validateCustomTiers(parsed?.customTiers);
     return {
-      scaleId: GRADE_SCALE_PRESETS[parsed?.scaleId] ? parsed.scaleId : '8_level',
-      displayMode: ['both', '10', '4'].includes(parsed?.displayMode) ? parsed.displayMode : 'both',
+      scaleId: scaleValid ? parsed.scaleId : '8_level',
+      displayMode: parsed?.displayMode === '4' ? '4' : '10',
       inputScale: ['10', '4', 'letter'].includes(parsed?.inputScale) ? parsed.inputScale : '10',
+      customTiers: customCheck.valid ? customCheck.tiers : fallback.customTiers,
     };
   } catch {
-    return { scaleId: '8_level', displayMode: 'both', inputScale: '10' };
+    return fallback;
   }
 }
 
@@ -67,9 +121,22 @@ export function saveGradePrefs(prefs) {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch { /* Optional preference */ }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event('slh:grade-prefs'));
+  }
 }
 
-export function getScaleTiers(scaleId = '8_level') {
+export function getScaleLabel(scaleId = '8_level') {
+  if (scaleId === 'custom') return 'Tùy chỉnh theo trường';
+  return (GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS['8_level']).shortLabel;
+}
+
+export function getScaleTiers(scaleId = '8_level', customTiersOverride = null) {
+  if (scaleId === 'custom') {
+    const candidate = customTiersOverride || loadGradePrefs().customTiers;
+    const check = validateCustomTiers(candidate);
+    return check.valid ? check.tiers : GRADE_SCALE_PRESETS['8_level'].tiers;
+  }
   return (GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS['8_level']).tiers;
 }
 
@@ -91,26 +158,26 @@ export function calcSubjectAverage10(diems) {
   };
 }
 
-export function toGpa4(diem10, scaleId = '8_level') {
+export function toGpa4(diem10, scaleId = '8_level', customTiersOverride = null) {
   const num = Number(diem10);
   if (!Number.isFinite(num) || num < 0) return 0;
-  const tiers = getScaleTiers(scaleId);
+  const tiers = getScaleTiers(scaleId, customTiersOverride);
   const found = tiers.find((t) => num >= t.min10);
   return found ? found.gpa4 : 0;
 }
 
-export function toLetterGrade(diem10, scaleId = '8_level') {
+export function toLetterGrade(diem10, scaleId = '8_level', customTiersOverride = null) {
   const num = Number(diem10);
   if (!Number.isFinite(num) || num < 0) return 'F';
-  const tiers = getScaleTiers(scaleId);
+  const tiers = getScaleTiers(scaleId, customTiersOverride);
   const found = tiers.find((t) => num >= t.min10);
   return found ? found.letter : 'F';
 }
 
-export function convertInputTo10(value, inputScale = '10', scaleId = '8_level') {
+export function convertInputTo10(value, inputScale = '10', scaleId = '8_level', customTiersOverride = null) {
   if (inputScale === 'letter') {
     const upper = String(value ?? '').trim().toUpperCase();
-    const tiers = getScaleTiers(scaleId);
+    const tiers = getScaleTiers(scaleId, customTiersOverride);
     const found = tiers.find((t) => t.letter === upper)
       || Object.values(GRADE_SCALE_PRESETS).flatMap((p) => p.tiers).find((t) => t.letter === upper);
     return found ? found.min10 : NaN;
@@ -120,7 +187,8 @@ export function convertInputTo10(value, inputScale = '10', scaleId = '8_level') 
   if (inputScale === '4') {
     if (num < 0 || num > 4) return NaN;
     if (num === 0) return 0;
-    const tiers = getScaleTiers(scaleId).filter((t) => t.gpa4 > 0).sort((a, b) => a.gpa4 - b.gpa4);
+    const tiers = getScaleTiers(scaleId, customTiersOverride).filter((t) => t.gpa4 > 0).sort((a, b) => a.gpa4 - b.gpa4);
+    if (!tiers.length) return NaN;
     if (num >= tiers[tiers.length - 1].gpa4) return tiers[tiers.length - 1].min10;
     for (let i = 0; i < tiers.length; i++) {
       if (num <= tiers[i].gpa4) {
@@ -146,7 +214,7 @@ export function classifyGpa4(gpa4) {
   return 'Cần cải thiện';
 }
 
-export function calcOverallGpa(monHocs = [], scaleId = '8_level') {
+export function calcOverallGpa(monHocs = [], scaleId = '8_level', customTiersOverride = null) {
   let sum10 = 0;
   let sum4 = 0;
   let gradedCredits = 0;
@@ -159,11 +227,12 @@ export function calcOverallGpa(monHocs = [], scaleId = '8_level') {
     totalCredits += credits;
     const { diem10 } = calcSubjectAverage10(mon?.diems);
     if (diem10 === null || credits <= 0) continue;
+    const gpa4 = toGpa4(diem10, scaleId, customTiersOverride);
     sum10 += diem10 * credits;
-    sum4 += toGpa4(diem10, scaleId) * credits;
+    sum4 += gpa4 * credits;
     gradedCredits += credits;
-    if (diem10 >= 4.0) passedCount++;
-    if (diem10 < 5.0) riskCount++;
+    if (gpa4 > 0) passedCount++;
+    if (diem10 < 5.0 || gpa4 <= 0) riskCount++;
   }
 
   return {

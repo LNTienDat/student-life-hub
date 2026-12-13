@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -48,7 +49,7 @@ async function dangKy(req, res) {
     if (error.code === 'P2002') {
       return res.status(400).json({ message: 'Email này đã được sử dụng' });
     }
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -83,7 +84,7 @@ async function dangNhap(req, res) {
 
     res.json({ token, user: thongTin });
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -96,7 +97,7 @@ async function xemHoSo(req, res) {
     const { matKhau: _, resetPasswordToken: __, resetPasswordExpiry: ___, ...thongTin } = nguoiDung;
     res.json({ user: thongTin });
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -131,7 +132,7 @@ async function suaHoSo(req, res) {
     const { matKhau: _, resetPasswordToken: __, resetPasswordExpiry: ___, ...thongTin } = nguoiDung;
     res.json({ message: 'Cập nhật hồ sơ thành công', user: thongTin });
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -172,7 +173,7 @@ async function doiMatKhau(req, res) {
 
     res.json({ message: 'Đổi mật khẩu thành công', token: tokenMoi });
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -229,7 +230,7 @@ async function doiEmail(req, res) {
     if (error.code === 'P2002') {
       return res.status(400).json({ message: 'Email này đã được sử dụng' });
     }
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -246,7 +247,7 @@ async function quenMatKhau(req, res) {
 
     // Luôn trả về cùng 1 thông báo dù email có tồn tại hay không (tránh lộ thông tin)
     const thongBaoChung = {
-      message: 'Nếu email tồn tại trong hệ thống, một liên kết đặt lại mật khẩu đã được gửi.',
+      message: 'Đã nhận yêu cầu. Nếu tài khoản dùng email này, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được liên kết, vui lòng thử lại sau.',
     };
 
     if (!nguoiDung) {
@@ -271,12 +272,13 @@ async function quenMatKhau(req, res) {
       await guiEmailDatLaiMatKhau(email, nguoiDung.ten, resetLink);
     } catch {
       await prisma.nguoiDung.updateMany({ where: { id: nguoiDung.id, resetPasswordToken: tokenHash }, data: { resetPasswordToken: null, resetPasswordExpiry: null } });
-      return res.status(503).json({ message: 'Dịch vụ gửi email hiện chưa sẵn sàng. Vui lòng thử lại sau.' });
+      console.warn('[Auth] Chưa chuyển được thư khôi phục.');
+      return res.status(200).json(thongBaoChung);
     }
 
     res.status(200).json(thongBaoChung);
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -325,7 +327,7 @@ async function datLaiMatKhau(req, res) {
     if (!consumed.count) return res.status(400).json({ message: 'Liên kết không hợp lệ hoặc đã được sử dụng' });
     res.status(200).json({ message: 'Đặt lại mật khẩu thành công, bạn có thể đăng nhập lại' });
   } catch (error) {
-    console.error(error);
+    logError('[auth]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }

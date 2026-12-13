@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # 1. Cơ sở dữ liệu PostgreSQL
   postgres:
@@ -15,7 +13,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d student_life_hub"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -25,6 +23,8 @@ services:
     build:
       context: ./back
       dockerfile: Dockerfile
+      additional_contexts:
+        lifehub_scripts: ./scripts
     container_name: slh_backend
     restart: always
     environment:
@@ -34,8 +34,9 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       NODE_ENV: production
       TRUST_PROXY: "true"
+      ALLOW_LOCAL_FRONTEND: "true"
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,6 +46,8 @@ services:
     build:
       context: ./front
       dockerfile: Dockerfile
+      additional_contexts:
+        lifehub_scripts: ./scripts
       args:
         VITE_API_URL: /api
     container_name: slh_frontend

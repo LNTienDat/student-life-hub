@@ -19,6 +19,31 @@ test('one chat preserves data and document questions; completed and trash panels
  await page.screenshot({path:'../docs/qa/unified-chat-20261103.png',fullPage:true});
 });
 
+test('chat remembers explicit consent and starts with private data sharing off', async ({session: page}) => {
+  await page.route('**/api/chatbot/trang-thai', route => route.fulfill({json:{aiSanSang:true}}));
+  const openOptions = async () => {
+    await page.getByRole('button', {name:'Mở trợ lý LifeHub',exact:true}).click();
+    await page.getByText('Tùy chọn trợ lý',{exact:true}).click();
+  };
+  await page.goto('/deadline');
+  await openOptions();
+  const choices = page.locator('details').filter({hasText:'Tùy chọn trợ lý'}).getByRole('checkbox');
+  await expect(choices).toHaveCount(2);
+  await expect(choices.first()).not.toBeChecked();
+  await expect(choices.last()).toBeDisabled();
+  await choices.first().check();
+  await expect(choices.last()).not.toBeChecked();
+  await choices.last().check();
+  await page.reload();
+  await openOptions();
+  await expect(choices.last()).toBeChecked();
+  await choices.first().uncheck();
+  await page.reload();
+  await openOptions();
+  await expect(choices.first()).not.toBeChecked();
+  await expect(choices.last()).toBeDisabled();
+});
+
 test('real timetable OCR continues across routes and retains the three editable sessions',async({session:page})=>{
  test.skip(!process.env.TEST_TIMETABLE_IMAGE,'Local opt-in real OCR sample');test.setTimeout(150000);
  await page.setViewportSize({width:390,height:844});await page.goto('/thoi-khoa-bieu');

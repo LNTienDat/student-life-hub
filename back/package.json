@@ -8,6 +8,9 @@
     "start": "node app.js",
     "test": "jest --runInBand --detectOpenHandles --forceExit"
   },
+  "jest": {
+    "setupFilesAfterEnv": ["<rootDir>/tests/isolated-environment.js"]
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

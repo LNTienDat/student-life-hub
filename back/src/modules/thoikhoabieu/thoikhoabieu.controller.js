@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const { serializable, httpError } = require('../../utils/transaction.util');
 const { overlaps } = require('./conflicts');
 const { normalizeSemester, filterSemester } = require('../../utils/semester.util');
@@ -63,7 +64,7 @@ async function layThoiKhoaBieu(req, res) {
     if(req.query.tuNgay)return res.json(await loadWeek(prisma,idNguoiDung,danhSach,String(req.query.tuNgay)));
     res.json({ thoiKhoaBieu: danhSach });
   } catch (error) {
-    console.error(error);
+    logError('[thoikhoabieu]', error);
     res.status(error.statusCode||500).json({ message:error.statusCode?error.message:'Lỗi server' });
   }
 }
@@ -109,7 +110,7 @@ async function xoaBuoiHoc(req, res) {
     }
     res.json({ message: 'Xóa buổi học thành công' });
   } catch (error) {
-    console.error(error);
+    logError('[thoikhoabieu]', error);
     res.status(error.statusCode||500).json({ message:error.statusCode?error.message:'Lỗi server' });
   }
 }
@@ -156,7 +157,7 @@ async function tatChiaSeTKB(req, res) {
 
     res.json({ message: 'Đã tắt chia sẻ thời khóa biểu', shareEnabled: false });
   } catch (error) {
-    console.error('Lỗi tắt chia sẻ TKB:', error);
+    logError('Lỗi tắt chia sẻ TKB:', error);
     res.status(500).json({ message: 'Lỗi server khi tắt chia sẻ' });
   }
 }
@@ -210,7 +211,7 @@ async function xemTKBChiaSe(req, res) {
       thoiKhoaBieu:displayed,
     });
   } catch (error) {
-    console.error('Lỗi xem TKB chia sẻ:', error);
+    logError('Lỗi xem TKB chia sẻ:', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server khi tải thời khóa biểu' });
   }
 }

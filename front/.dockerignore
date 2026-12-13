@@ -3,3 +3,9 @@ dist
 npm-debug.log
 .git
 .gitignore
+.env*
+*.log
+logs/
+coverage/
+playwright-report/
+test-results/

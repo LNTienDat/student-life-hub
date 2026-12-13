@@ -3,7 +3,7 @@ import { Plus, RotateCcw, Target, Trash2, TrendingUp } from 'lucide-react';
 import ModalDialog from './ModalDialog';
 import useLanguage from '../hooks/useLanguage';
 import { t as tr } from '../i18n/language';
-import { GRADE_SCALE_PRESETS, toGpa4, toLetterGrade } from '../utils/gradeScale';
+import { getScaleLabel, toGpa4, toLetterGrade } from '../utils/gradeScale';
 import { simulateWhatIfGpa, solveTargetGpaPath } from '../utils/gpaSimulator';
 
 const TARGET_PRESETS = [
@@ -53,7 +53,7 @@ export default function WhatIfGpaModal({ open, onClose, subjects = [], scaleId =
   }
 
   const hasChanges = Object.keys(overrides).length > 0 || hypotheticals.length > 0;
-  const presetLabel = GRADE_SCALE_PRESETS[scaleId]?.shortLabel || '';
+  const presetLabel = getScaleLabel(scaleId);
 
   return (
     <ModalDialog

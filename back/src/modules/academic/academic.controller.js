@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const { normalizeSemester, filterSemester } = require('../../utils/semester.util');
 const { validText } = require('../../utils/validation.util');
 const { serializable, httpError } = require('../../utils/transaction.util');
@@ -41,7 +42,7 @@ async function themMonHoc(req, res) {
 
     res.status(201).json({ message: 'Thêm môn học thành công', monHoc });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -59,7 +60,7 @@ async function layDanhSachMonHoc(req, res) {
 
     res.json({ monHocs: danhSach });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -88,7 +89,7 @@ async function suaMonHoc(req, res) {
     const monHoc = await prisma.monHoc.findUnique({ where: { id: parseInt(id) } });
     res.json({ message: 'Cập nhật thành công', monHoc });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -106,7 +107,7 @@ async function xoaMonHoc(req, res) {
     }
     res.json({ message: 'Xóa môn học thành công' });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -165,7 +166,7 @@ async function xoaDiem(req, res) {
 
     res.json({ message: 'Xóa điểm thành công' });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -182,7 +183,7 @@ async function tinhGPA(req, res) {
 
     res.json(tinhGPAService(monHocs, req.query.scale || '8_level'));
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -222,7 +223,7 @@ async function duDoanDiem(req, res) {
     const ketQua = duDoanDiemService(tongDaBiet, trongSoConLai, mucTieu);
     res.json(ketQua);
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -248,7 +249,7 @@ async function canhBaoMonNguyCo(req, res) {
     const monNguyCo = canhBaoMonNguyCoService(monHocs, nguong);
     res.json({ nguong, monNguyCo });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -265,7 +266,7 @@ async function gpaTheoKy(req, res) {
     const theoKy = gpaTheoKyService(monHocs, req.query.scale || '8_level');
     res.json({ theoKy });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
 }
@@ -363,7 +364,7 @@ async function xuatBangDiemPDF(req, res) {
 
     doc.end();
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     res.status(500).json({ message: 'Không thể xuất bảng điểm' });
   }
 }
@@ -460,7 +461,7 @@ async function nhapHangLoatMonVaDiem(req, res) {
 
     return res.status(201).json({ message: 'Đã lưu danh sách môn học và điểm số.', ...summary });
   } catch (error) {
-    console.error(error);
+    logError('[academic]', error);
     return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa lưu được danh sách môn học.' });
   }
 }

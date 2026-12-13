@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const prisma = require('../../prismaClient');
 const { filterSemester } = require('../../utils/semester.util');
 const { dateKey } = require('../thoikhoabieu/adjustments.service');
@@ -84,7 +85,7 @@ async function taoKeHoachOnTap(req, res) {
       ...plan,
     });
   } catch (error) {
-    console.error(error);
+    logError('[planner]', error);
     return res.status(error.statusCode || 500).json({
       message: error.statusCode ? error.message : 'Chưa tạo được kế hoạch ôn tập. Vui lòng thử lại.',
     });
@@ -164,7 +165,7 @@ async function luuKeHoachThanhDeadline(req, res) {
       deadlines: created,
     });
   } catch (error) {
-    console.error(error);
+    logError('[planner]', error);
     return res.status(500).json({ message: 'Chưa lưu được kế hoạch vào Deadline.' });
   }
 }

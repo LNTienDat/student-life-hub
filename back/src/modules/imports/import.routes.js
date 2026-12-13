@@ -1,5 +1,6 @@
+const { logError } = require('../../utils/logError');
 const router = require('express').Router();
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const prisma = require('../../prismaClient');
 const auth = require('../../middlewares/auth.middleware');
 const { cauHinhAI } = require('../chatbot/gemini.service');
@@ -39,7 +40,7 @@ router.post('/preview', async (req, res) => {
 router.post('/commit', async (req, res) => {
   try { res.json(await commitImport(prisma, req.user.id, await parseUpload(req.body))); }
   catch (error) {
-    if (error.code) { console.error(error); return res.status(503).json({ message: 'Chưa nhập được. Vui lòng thử lại.' }); }
+    if (error.code) { logError('[imports]', error); return res.status(503).json({ message: 'Chưa nhập được. Vui lòng thử lại.' }); }
     res.status(400).json({ message: error.message, preview: error.preview });
   }
 });

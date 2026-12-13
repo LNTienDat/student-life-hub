@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const { readDeadlines, updateActive } = require('./completion.service');
 const { validText, positiveId } = require('../../utils/validation.util');
 const { parseVietnamDate } = require('../../utils/date.util');
@@ -49,7 +50,7 @@ async function themDeadline(req, res) {
 
     res.status(201).json({ message: 'Thêm deadline thành công', deadline });
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }
@@ -66,7 +67,7 @@ async function layDanhSachDeadline(req, res) {
 
     res.json(await readDeadlines(idNguoiDung, where));
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }
@@ -111,7 +112,7 @@ async function suaDeadline(req, res) {
       });
     res.json({ message: 'Cập nhật thành công', deadline });
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }
@@ -125,7 +126,7 @@ async function hoanThanhDeadline(req, res) {
     const deadline = await updateActive(idNguoiDung, parseInt(id), { trangThai: DEADLINE.TRANG_THAI_HOAN_THANH });
     res.json({ message: 'Đã đánh dấu hoàn thành', deadline });
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }
@@ -143,7 +144,7 @@ async function xoaDeadline(req, res) {
     }
     res.json({ message: 'Xóa deadline thành công' });
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }
@@ -173,7 +174,7 @@ async function deadlineSapToi(req, res) {
 
     res.json({ soNgay, deadlines: danhSach });
   } catch (error) {
-    console.error(error);
+    logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
 }

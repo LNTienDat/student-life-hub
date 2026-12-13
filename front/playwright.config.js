@@ -31,7 +31,7 @@ export default defineConfig({
         EMAIL_PROVIDER: 'disabled', RESEND_API_KEY: '', FRONTEND_URL: frontend, TRUST_PROXY: 'false' },
     },
     {
-      command: 'npm run dev -- --host 127.0.0.1 --port 5193 --strictPort',
+      command: 'npm run dev -- --host 127.0.0.1 --port 5193 --strictPort --bypass-lock',
       url: frontend + '/login', reuseExistingServer: false,
       env: { VITE_API_URL: backend + '/api' },
     },

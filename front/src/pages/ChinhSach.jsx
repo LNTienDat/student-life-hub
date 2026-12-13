@@ -52,7 +52,7 @@ export default function ChinhSach() {
           </div>
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <li>{tr('Chế độ quét mặc định bằng Tesseract chạy trực tiếp trên trình duyệt của bạn; ảnh hóa đơn và ảnh thời khóa biểu không rời khỏi thiết bị khi dùng chế độ này.')}</li>
-            <li>{tr('Chỉ khi bạn chủ động bấm “Quét lại bằng AI Vision” hoặc bật tùy chọn gửi dữ liệu đến Google AI trong Trợ lý học tập, ảnh đã nén hoặc câu hỏi/trích đoạn tài liệu mới được gửi đến Google Gemini API để phân tích.')}</li>
+            <li>{tr('Google Gemini nhận ảnh khi bạn chọn quét bằng AI, gồm cả quét bảng điểm. Khi bật AI trong trợ lý, câu hỏi và các trích đoạn liên quan có thể được gửi đến Google.')}</li>
             <li>{tr('Kết quả AI và OCR chỉ mang tính hỗ trợ nhập liệu và tham khảo; bạn luôn được xem trước và chỉnh sửa trước khi lưu chính thức.')}</li>
           </ul>
         </section>

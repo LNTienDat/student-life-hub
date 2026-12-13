@@ -2,7 +2,7 @@ const { answerDocumentQuestion } = require('../rag/rag.service');
 const { CHATBOT } = require('../../constants');
 const { layDuLieuSinhVien, timChuDe, traLoiDuLieu } = require('./chatbot.service');
 const { cauHinhAI, hoiGemini } = require('./gemini.service');
-const { isActionCommandIntent, proposeAgentAction } = require('./agent.service');
+const { isActionCommandIntent, proposeAgentAction, suggestClarification } = require('./agent.service');
 
 function isFinancePeriodQuery(text) {
   const q = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd').toLowerCase();
@@ -60,6 +60,8 @@ async function guiTinNhan(req, res) {
           return res.json(document);
         }
       }
+      const clarification = suggestClarification(tinNhan.trim());
+      if (clarification) return res.json(clarification);
       if (!cauHinhAI().sanSang || dongYGuiAI !== true) return res.json({ nguon: 'tai_lieu', traLoi: document.traLoi + (cauHinhAI().sanSang ? ' Nếu muốn nhận gợi ý từ AI, bạn có thể bật trong Tùy chọn trợ lý.' : ' Hiện tư vấn AI chưa được bật; tra cứu dữ liệu và tài liệu vẫn dùng được.'), thamKhao: [] });
       const data = dungDuLieuCaNhan ? await layDuLieuSinhVien(req.user.id) : null;
       const answer = await hoiGemini({ tinNhan: tinNhan.trim(), lichSu, duLieu: data });

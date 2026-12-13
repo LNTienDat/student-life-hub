@@ -25,6 +25,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
   const [existing, setExisting] = useState([]);
   const [existingReady, setExistingReady] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [allowAI, setAllowAI] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
@@ -54,8 +55,9 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
     event.target.value = '';
     if (!chosen) return;
     setOpen(true);
+    setAllowAI(false);
     onPickerClose();
-    if (aiAvailable) {
+    if (aiAvailable && allowAI) {
       job.startWithAI(chosen, semester, scanTimetableWithAI, existing.map((item) => item.tenMon));
     } else {
       job.read(chosen, semester, existing.map((item) => item.tenMon));
@@ -87,18 +89,16 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
 
   return (
     <>
-      <ModalDialog open={pickerOpen} onClose={onPickerClose} title={tr("Nhập lịch từ ảnh")}>
+      <ModalDialog open={pickerOpen} onClose={() => { setAllowAI(false); onPickerClose(); }} title={tr("Nhập lịch từ ảnh")}>
         <p className="text-sm text-slate-500 dark:text-slate-300">
-          {aiAvailable
-            ? tr("Dùng AI để tách Thứ, giờ học, phòng và giảng viên chính xác ngay từ đầu; tự động chuyển về đọc trên thiết bị nếu mất kết nối.")
-            : tr("Chọn ảnh rõ chữ. Kiểm tra trước khi lưu.")}
+          {tr("Chọn ảnh rõ chữ. Kiểm tra trước khi lưu.")}
         </p>
 
         {aiAvailable && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{tr("Xử lý ảnh phức tạp nhanh và chính xác hơn")}</span>
-          </div>
+          <label className="mt-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
+            <input type="checkbox" checked={allowAI} onChange={event => setAllowAI(event.target.checked)} disabled={busy} />
+            {tr("Gửi ảnh này đến Google Gemini để nhận diện")}
+          </label>
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-2.5">

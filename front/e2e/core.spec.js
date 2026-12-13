@@ -134,17 +134,22 @@ test('finance creates, edits and deletes exact dong amounts',async({session:page
 });
 
 test('optional OCR failure preserves a reviewable unsaved draft',async({session:page,account})=>{
+ let cloudCalls = 0;
+ await page.route('**/api/imports/ocr-ai/status', route => route.fulfill({json:{aiSanSang:true}}));
+ await page.route('**/api/imports/ocr-ai', route => { cloudCalls++; return route.abort(); });
  await page.route(url=>url.pathname.includes('tesseract')&&url.pathname.endsWith('.js'),route=>route.fulfill({
   contentType:'application/javascript',body:`export const PSM={SINGLE_COLUMN:4,SINGLE_BLOCK:6};
 export async function createWorker(languages){if(languages[0]==='eng')throw Error('simulated secondary download failure');return{setParameters:async()=>{},recognize:async()=>({data:{text:'CƠM SINH VIÊN\\nTổng tiền 20000'}}),terminate:async()=>{}};} export default {createWorker,PSM};`
  }));
  await page.goto('/tai-chinh');await page.getByRole('button',{name:'Quét hóa đơn',exact:true}).click();
+ await expect(page.getByRole('checkbox',{name:'Gửi ảnh này đến Google Gemini để nhận diện'})).not.toBeChecked();
  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,300,200);return canvas.toDataURL().split(',')[1];});
  await page.getByLabel('Chọn ảnh hóa đơn',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByLabel('Số tiền (đồng)',{exact:true})).toHaveValue('20 000');
  await expect(page.getByText(/Chưa đọc đối chiếu được/)).toBeVisible();
  await expect(page.getByText(/Chưa xác định chắc ngày giao dịch/)).toBeVisible();
  const list=await account.api('GET','/finance/giao-dich');expect(list.giaoDichs).toHaveLength(0);
+ expect(cloudCalls).toBe(0);
 });
 
 test('main pages align their edges on desktop and narrow screens',async({session:page})=>{

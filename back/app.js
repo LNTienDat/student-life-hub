@@ -1,3 +1,4 @@
+const { logError } = require('./src/utils/logError');
 const express = require('express');
 const crypto = require('node:crypto');
 const cors = require('cors');
@@ -148,7 +149,7 @@ app.use((req, res) => res.status(404).json({ message: 'Đường dẫn không t�
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ message: 'Tệp hoặc nội dung gửi lên quá lớn.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'Dữ liệu gửi lên không hợp lệ.' });
-  console.error('Lỗi chưa xử lý:', err);
+  logError('Lỗi chưa xử lý:', err);
   res.status(500).json({ message: 'Đã có lỗi xảy ra ở server' });
 });
 
@@ -174,7 +175,7 @@ function tatEm(tinHieu) {
         await prisma.$disconnect();
         console.log('[Shutdown] Đã đóng server và ngắt kết nối database.');
       } catch (err) {
-        console.error('[Shutdown] Lỗi khi ngắt kết nối database:', err);
+        logError('[Shutdown] Lỗi khi ngắt kết nối database:', err);
       } finally {
         process.exit(0);
       }
@@ -194,11 +195,11 @@ process.on('SIGINT', () => tatEm('SIGINT'));
 // toàn bộ process với bất kỳ unhandledRejection nào — nếu không bắt, cả
 // server sập hoàn toàn dù lỗi chỉ liên quan 1 tác vụ nhỏ.
 process.on('unhandledRejection', (reason) => {
-  console.error('[Process] Unhandled Rejection:', reason);
+  logError('[Process] Unhandled Rejection:', reason);
 });
 
 process.on('uncaughtException', (err) => {
-  console.error('[Process] Uncaught Exception:', err);
+  logError('[Process] Uncaught Exception:', err);
   // uncaughtException để lại process ở trạng thái không rõ ràng — thoát có
   // kiểm soát để trình quản lý tiến trình (PM2, Docker, hosting...) tự khởi
   // động lại sạch, thay vì tiếp tục chạy ngầm ở trạng thái có thể đã hỏng.

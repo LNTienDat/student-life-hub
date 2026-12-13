@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const prisma = require('../../prismaClient');
 
 const MAX_SYNC_PAYLOAD_BYTES = 350_000;
@@ -26,7 +27,7 @@ async function getSm2Deck(req, res) {
       },
     });
   } catch (error) {
-    console.error('getSm2Deck error:', error);
+    logError('getSm2Deck error:', error);
     return res.status(503).json({ message: 'Chưa tải được dữ liệu bộ thẻ ôn tập.' });
   }
 }
@@ -63,7 +64,7 @@ async function putSm2Deck(req, res) {
       },
     });
   } catch (error) {
-    console.error('putSm2Deck error:', error);
+    logError('putSm2Deck error:', error);
     return res.status(503).json({ message: 'Chưa lưu đồng bộ được bộ thẻ ôn tập.' });
   }
 }
@@ -75,7 +76,7 @@ async function deleteSm2Deck(req, res) {
     });
     return res.json({ message: 'Đã xóa dữ liệu bộ thẻ ôn tập đồng bộ.' });
   } catch (error) {
-    console.error('deleteSm2Deck error:', error);
+    logError('deleteSm2Deck error:', error);
     return res.status(503).json({ message: 'Chưa xóa được dữ liệu bộ thẻ ôn tập.' });
   }
 }
@@ -99,7 +100,7 @@ async function getEdgeModel(req, res) {
       },
     });
   } catch (error) {
-    console.error('getEdgeModel error:', error);
+    logError('getEdgeModel error:', error);
     return res.status(503).json({ message: 'Chưa tải được dữ liệu gợi ý đồng bộ.' });
   }
 }
@@ -133,7 +134,7 @@ async function putEdgeModel(req, res) {
       },
     });
   } catch (error) {
-    console.error('putEdgeModel error:', error);
+    logError('putEdgeModel error:', error);
     return res.status(503).json({ message: 'Chưa lưu đồng bộ được dữ liệu gợi ý.' });
   }
 }
@@ -145,7 +146,7 @@ async function deleteEdgeModel(req, res) {
     });
     return res.json({ message: 'Đã đặt lại dữ liệu gợi ý đồng bộ.' });
   } catch (error) {
-    console.error('deleteEdgeModel error:', error);
+    logError('deleteEdgeModel error:', error);
     return res.status(503).json({ message: 'Chưa đặt lại được dữ liệu gợi ý.' });
   }
 }

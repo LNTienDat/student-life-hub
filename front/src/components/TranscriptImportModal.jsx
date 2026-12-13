@@ -27,7 +27,7 @@ export default function TranscriptImportModal({
   const abortRef = useRef(null);
   const imageUrlRef = useRef('');
 
-  const [aiAvailable, setAiAvailable] = useState(true);
+  const [aiAvailable, setAiAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -206,7 +206,7 @@ export default function TranscriptImportModal({
         <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs leading-relaxed text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            {tr("Chụp màn hình bảng điểm từ cổng đào tạo (giữa kỳ hoặc các kỳ đã học). AI tự nhận diện tên môn, tín chỉ, điểm thang 10 / thang 4 / điểm chữ để bạn kiểm tra trước khi lưu.")}
+            {tr("Khi bạn chọn hoặc chụp ảnh bảng điểm, ảnh sẽ được gửi đến Google Gemini. Bạn có thể kiểm tra và sửa điểm trước khi lưu.")}
           </span>
         </div>
 

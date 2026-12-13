@@ -52,3 +52,11 @@ test('reset link and name are escaped and unsafe protocols rejected', async () =
  expect(html.match(/https:\/\/example.com\/reset/g)).toHaveLength(1);
  await expect(guiEmailDatLaiMatKhau('r','n','javascript:alert(1)')).rejects.toMatchObject({code:'EMAIL_LINK'});
 });
+
+test.each([{ EMAIL_PROVIDER: 'mock' }, { EMAIL_PROVIDER: 'log' }, { EMAIL_SIMULATE: 'true' }])(
+  'production refuses simulated delivery', async settings => {
+    Object.assign(process.env, settings, { NODE_ENV: 'production' });
+    await expect(guiEmail({})).rejects.toMatchObject({ code: 'EMAIL_CONFIG' });
+    expect(global.fetch).not.toHaveBeenCalled();
+  }
+);

@@ -9,6 +9,7 @@ import TranscriptImportModal from '../components/TranscriptImportModal';
 import SyncSubjectsFromTimetableModal from '../components/SyncSubjectsFromTimetableModal';
 import GradePredictorModal from '../components/GradePredictorModal';
 import WhatIfGpaModal from '../components/WhatIfGpaModal';
+import CustomGradeScaleModal from '../components/CustomGradeScaleModal';
 import { useCurrentSemester } from '../context/SemesterContext';
 import { useSemester } from '../hooks/useSemester';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -50,6 +51,7 @@ function MonHoc() {
   const [csvOpen, setCsvOpen] = useState(false);
   const [predictSubject, setPredictSubject] = useState(null);
   const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const [scaleModalOpen, setScaleModalOpen] = useState(false);
 
   const [monThemDiemId, setMonThemDiemId] = useSessionDraft('MonHoc.jsx:monThemDiemId', null);
   const [dangSuaDiemId, setDangSuaDiemId] = useSessionDraft('MonHoc.jsx:dangSuaDiemId', null);
@@ -88,9 +90,10 @@ function MonHoc() {
   const loadVersion = useRef(0);
   const taiDuLieu = useCallback(() => {
     const version = ++loadVersion.current;
+    const apiScale = gradePrefs.scaleId === 'custom' ? '8_level' : gradePrefs.scaleId;
     return Promise.all([
       academicService.layDanhSachMonHoc(semester),
-      academicService.gpaTheoKy(gradePrefs.scaleId),
+      academicService.gpaTheoKy(apiScale),
     ]).then(([resMonHoc, resGpaKy]) => {
       if (version !== loadVersion.current) return;
       setLoadError('');
@@ -112,9 +115,23 @@ function MonHoc() {
   }, [taiDuLieu, externalRevision]);
 
   const overview = useMemo(
-    () => calcOverallGpa(danhSach, gradePrefs.scaleId),
-    [danhSach, gradePrefs.scaleId]
+    () => calcOverallGpa(danhSach, gradePrefs.scaleId, gradePrefs.customTiers),
+    [danhSach, gradePrefs.scaleId, gradePrefs.customTiers]
   );
+
+  const chartGpaTheoKy = useMemo(() => {
+    if (gradePrefs.scaleId !== 'custom' || semester) return gpaTheoKy;
+    const bySem = new Map();
+    for (const mon of danhSach) {
+      const k = mon.hocKy || 'Khác';
+      if (!bySem.has(k)) bySem.set(k, []);
+      bySem.get(k).push(mon);
+    }
+    return [...bySem.entries()].map(([hocKy, items]) => {
+      const sum = calcOverallGpa(items, 'custom', gradePrefs.customTiers);
+      return { hocKy, gpa: sum.gpa10 ?? 0, gpaHe4: sum.gpa4 ?? 0 };
+    });
+  }, [gpaTheoKy, danhSach, gradePrefs.scaleId, gradePrefs.customTiers, semester]);
 
   function dongForm() {
     if (saveLock.current) return;
@@ -309,7 +326,8 @@ function MonHoc() {
   async function xuLyXuatBangDiem() {
     try {
       setDangXuatPDF(true);
-      const res = await academicService.xuatBangDiemPDF(semester, gradePrefs.scaleId);
+      const apiScale = gradePrefs.scaleId === 'custom' ? '8_level' : gradePrefs.scaleId;
+      const res = await academicService.xuatBangDiemPDF(semester, apiScale);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
@@ -331,9 +349,7 @@ function MonHoc() {
     ? '--'
     : gradePrefs.displayMode === '4'
       ? `${overview.gpa4.toFixed(2)} / 4`
-      : gradePrefs.displayMode === '10'
-        ? `${overview.gpa10.toFixed(2)} / 10`
-        : `${overview.gpa10.toFixed(2)} / 10 (${overview.gpa4.toFixed(2)} / 4)`;
+      : `${overview.gpa10.toFixed(2)} / 10`;
 
   return (
     <>
@@ -443,18 +459,29 @@ function MonHoc() {
             <select
               aria-label={tr("Quy chuẩn quy đổi điểm")}
               value={gradePrefs.scaleId}
-              onChange={(e) => updateGradePrefs({ scaleId: e.target.value })}
+              onChange={(e) => {
+                const next = e.target.value;
+                updateGradePrefs({ scaleId: next });
+                if (next === 'custom') setScaleModalOpen(true);
+              }}
               className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
             >
               {Object.values(GRADE_SCALE_PRESETS).map((preset) => (
                 <option key={preset.id} value={preset.id}>{tr(preset.shortLabel)}</option>
               ))}
+              <option value="custom">{tr("Tùy chỉnh theo trường")}</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setScaleModalOpen(true)}
+              className="min-h-9 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:border-slate-600 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-slate-800"
+            >
+              {tr("Chỉnh quy đổi")}
+            </button>
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-600 dark:bg-slate-900">
               {[
-                { id: 'both', label: '10 & 4' },
-                { id: '4', label: 'Thang 4' },
                 { id: '10', label: 'Thang 10' },
+                { id: '4', label: 'Thang 4' },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -472,7 +499,7 @@ function MonHoc() {
         {csvOpen && <ImportPanel kind="subjects" onImported={taiDuLieu} />}
 
         {/* Biểu đồ GPA theo kỳ */}
-        <SubjectGpaChart gpaTheoKy={gpaTheoKy} displayMode={gradePrefs.displayMode} />
+        <SubjectGpaChart gpaTheoKy={chartGpaTheoKy} displayMode={gradePrefs.displayMode} />
 
         {/* Popup thêm/sửa môn học */}
         <SubjectForm
@@ -532,6 +559,7 @@ function MonHoc() {
                 key={mon.id}
                 mon={mon}
                 scaleId={gradePrefs.scaleId}
+                customTiers={gradePrefs.customTiers}
                 displayMode={gradePrefs.displayMode}
                 defaultInputScale={gradePrefs.displayMode === '4' ? '4' : '10'}
                 monThemDiemId={monThemDiemId}
@@ -598,6 +626,15 @@ function MonHoc() {
           onClose={() => setWhatIfOpen(false)}
           subjects={danhSach}
           scaleId={gradePrefs.scaleId}
+        />
+      )}
+
+      {scaleModalOpen && (
+        <CustomGradeScaleModal
+          open={scaleModalOpen}
+          onClose={() => setScaleModalOpen(false)}
+          initialTiers={gradePrefs.customTiers}
+          onSave={(tiers) => updateGradePrefs({ scaleId: 'custom', customTiers: tiers })}
         />
       )}
 

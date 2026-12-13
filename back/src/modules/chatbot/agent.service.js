@@ -773,6 +773,182 @@ async function proposeAgentAction({ tinNhan, dungAI = false, dongYGuiAI = false,
   };
 }
 
+function boundedEditDistance(a, b, maxDist = 2) {
+  if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i];
+    let rowMin = curr[0];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr.push(val);
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = curr;
+  }
+  return prev[b.length];
+}
+
+const DOMAIN_TYPO_SUGGESTIONS = [
+  {
+    terms: ['deadline', 'dealine', 'deadlin', 'deadlien', 'dedline', 'congviec'],
+    multiword: true,
+    topic: 'Deadline & công việc',
+    items: [
+      { label: 'Xem deadline sắp tới', prompt: 'Deadline sắp tới của tôi là gì?' },
+      { label: 'Thêm deadline mới', prompt: 'Thêm deadline mới vào ngày mai' },
+    ],
+  },
+  {
+    terms: ['tkb', 'thoikhoabieu', 'lichhoc', 'buoihoc'],
+    multiword: true,
+    topic: 'Thời khóa biểu',
+    items: [
+      { label: 'Xem lịch học hôm nay', prompt: 'Hôm nay tôi học gì?' },
+      { label: 'Thêm buổi học vào TKB', prompt: 'Thêm lịch học thứ 2 từ 07:00 đến 09:00' },
+    ],
+  },
+  {
+    terms: ['ngansach', 'hanmuc', 'chitieu', 'thuchi', 'giaodich', 'taichinh'],
+    multiword: true,
+    topic: 'Tài chính cá nhân',
+    items: [
+      { label: 'Xem thu chi tháng này', prompt: 'Tổng kết thu chi tháng này' },
+      { label: 'Ghi khoản chi mới', prompt: 'Ghi chi 50.000đ ăn uống hôm nay' },
+      { label: 'Đặt ngân sách tháng', prompt: 'Đặt ngân sách ăn uống tháng này 2.000.000đ' },
+    ],
+  },
+  {
+    terms: ['gpa', 'diemso', 'monhoc', 'hocphan', 'ketqua'],
+    multiword: true,
+    topic: 'Học tập & GPA',
+    items: [
+      { label: 'Xem GPA hiện tại', prompt: 'GPA hiện tại của tôi là bao nhiêu?' },
+      { label: 'Tổng hợp kết quả học tập', prompt: 'Tổng hợp điểm và tín chỉ các môn học' },
+    ],
+  },
+  {
+    terms: ['tailieu', 'flashcard', 'ontap', 'ghichu'],
+    multiword: true,
+    topic: 'Tài liệu & Ôn tập',
+    items: [
+      { label: 'Hỏi đáp từ tài liệu đã tải lên', prompt: 'Tóm tắt tài liệu học tập của tôi' },
+      { label: 'Xem lịch ôn tập thẻ ghi nhớ', prompt: 'Tôi có bao nhiêu flashcard cần ôn hôm nay?' },
+    ],
+  },
+];
+
+function extractFinanceSubject(text) {
+  let out = String(text || '').trim();
+  out = out.replace(/\b(?:hôm qua|hôm nay|ngày mai|ngày kia|hiện tại)\b/gi, ' ');
+  out = out.replace(/\b\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|củ|cu|k|nghìn|nghin|ngàn|ngan|đồng|dong|vnd|đ|d)\b\s*(?:\d{1,3})?/gi, ' ');
+  out = out.replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, ' ');
+  out = out.replace(/^(?:tôi|mình|em|anh|chị|bạn)\s+/i, '');
+  out = out.replace(/^(?:hãy\s+)?(?:vừa|mới|đã|lỡ|bị|đi|nhổ|đổ|mất|tốn|tiêu|chi|xài|trả|đóng|nhận|được|ghi|thêm|nhập|lưu|tạo)\s+/i, '');
+  out = out.replace(/^(?:hết|hêt|khoảng|tầm|gần|cho|vào|tiền\s+(?:cho|mua))\s+/i, '');
+  out = out.replace(/\s+/g, ' ').replace(/^[,\-.\s]+|[,\-.\s]+$/g, '').trim();
+  if (!out) return '';
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+const FIN_CAT_LABELS = {
+  di_lai: 'đi lại',
+  an_uong: 'ăn uống',
+  tro: 'nhà trọ',
+  hoc_phi: 'học phí',
+  giai_tri: 'giải trí',
+  khac: 'chi tiêu',
+};
+
+/**
+ * Detect probable typos or ambiguous amounts in unmatched user queries
+ * and propose clickable "Có phải ý bạn là..." suggestions instead of a dead-end fallback.
+ */
+function suggestClarification(text, now = new Date()) {
+  if (typeof text !== 'string') return null;
+  const q = foldText(text);
+  if (!q || q.length < 3 || q.length > 500) return null;
+
+  const isPureQuestion = q.endsWith('?') && /\b(?:tu van|goi y|co nen|lam sao|nhu the nao|vi sao|tai sao)\b/.test(q);
+  const amount = isPureQuestion ? null : parseVietnameseMoney(text);
+
+  if (amount) {
+    const amountLabel = `${amount.toLocaleString('vi-VN')}đ`;
+    const subject = extractFinanceSubject(text);
+    const subjectLower = subject ? subject.toLowerCase() : '';
+    const catChi = guessFinanceCategory(text, 'chi');
+    const catThu = guessFinanceCategory(text, 'thu');
+    const dt = parseVietnameseDateAndTime(text, now);
+    const dateSuffix = dt.date && dt.date !== dateKey(now) ? ` ngày ${dt.date}` : '';
+
+    const items = [];
+    if (catThu !== 'khac' || /\b(?:nhan|thuong|luong|hoc bong|tro cap|nho duoc|duoc cho)\b/.test(q)) {
+      const desc = subject || 'Khoản thu mới';
+      items.push({
+        label: `Ghi thu ${amountLabel}${subject ? ` · ${subject}` : ''}`,
+        prompt: `Ghi thu ${amountLabel} ${subjectLower || 'khoản thu'}${dateSuffix}`.trim(),
+      });
+    }
+
+    const chiDesc = subject || 'Chi tiêu';
+    items.push({
+      label: `Ghi chi ${amountLabel}${subject ? ` · ${subject}` : ''}`,
+      prompt: `Ghi chi ${amountLabel} ${subjectLower || 'chi tiêu'}${dateSuffix}`.trim(),
+    });
+
+    if (catChi !== 'khac' || subject) {
+      const catText = FIN_CAT_LABELS[catChi] || 'chi tiêu';
+      items.push({
+        label: `Đặt ngân sách ${catText} ${amountLabel}`,
+        prompt: `Đặt ngân sách ${catText} tháng này ${amountLabel}`,
+      });
+    }
+
+    items.push({
+      label: 'Xem tổng kết thu chi tháng này',
+      prompt: 'Tổng kết thu chi tháng này',
+    });
+
+    return {
+      nguon: 'goi_y',
+      traLoi: `Mình thấy số tiền **${amountLabel}** nhưng chưa rõ ý định thao tác (có thể bạn gõ nhầm từ khóa). Có phải ý bạn là:`,
+      goiY: items.slice(0, 3),
+    };
+  }
+
+  // Fuzzy match against LifeHub domain terms when exact routing returned nothing.
+  const words = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+  if (!words.length) return null;
+
+  const candidates = [...words];
+  for (let i = 0; i < words.length - 1; i++) {
+    candidates.push(words[i] + words[i + 1]);
+  }
+  for (let i = 0; i < words.length - 2; i++) {
+    candidates.push(words[i] + words[i + 1] + words[i + 2]);
+  }
+
+  for (const group of DOMAIN_TYPO_SUGGESTIONS) {
+    for (const cand of candidates) {
+      const maxDist = cand.length >= 7 ? 2 : 1;
+      for (const term of group.terms) {
+        if (cand === term) continue;
+        if (boundedEditDistance(cand, term, maxDist) <= maxDist) {
+          return {
+            nguon: 'goi_y',
+            traLoi: `Mình chưa tìm thấy thông tin chính xác cho câu hỏi này. Có phải bạn muốn hỏi về **${group.topic}** không?`,
+            goiY: group.items.slice(0, 3),
+          };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 module.exports = {
   TOOL_DECLARATIONS,
   isActionCommandIntent,
@@ -781,4 +957,5 @@ module.exports = {
   sanitizeToolProposal,
   heuristicParseAgentAction,
   proposeAgentAction,
+  suggestClarification,
 };

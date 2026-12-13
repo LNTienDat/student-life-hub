@@ -103,3 +103,18 @@ test('historical finance questions bypass RAG guide and route to finance data', 
     expect(service.layDuLieuSinhVien).toHaveBeenCalledWith(42, ['taiChinh']);
   }
 });
+
+test('auto mode returns clarification suggestions instead of dead-end fallback for typos/amounts', async () => {
+  service.timChuDe.mockReturnValue([]);
+  answerDocumentQuestion.mockResolvedValueOnce({ nguon: 'tai_lieu', traLoi: 'Chưa tìm thấy', thamKhao: [] });
+  const res = response();
+  await guiTinNhan({ user: { id: 42 }, body: { tinNhan: 'Hôm nay tôi nhổ hết 50.000 tiền xăng', cheDo: 'auto' } }, res);
+  expect(res.json.mock.calls[0][0]).toMatchObject({
+    nguon: 'goi_y',
+    traLoi: expect.stringContaining('Có phải ý bạn là'),
+    goiY: expect.arrayContaining([
+      expect.objectContaining({ prompt: expect.stringContaining('Ghi chi 50.000đ') }),
+    ]),
+  });
+  expect(ai.hoiGemini).not.toHaveBeenCalled();
+});

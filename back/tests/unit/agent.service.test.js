@@ -3,6 +3,7 @@ const {
   parseVietnameseMoney,
   heuristicParseAgentAction,
   proposeAgentAction,
+  suggestClarification,
 } = require('../../src/modules/chatbot/agent.service');
 
 const originalFetch = global.fetch;
@@ -176,5 +177,22 @@ describe('AI Agent Tool-Calling Service', () => {
     });
     expect(fallbackProposal.hanhDong.engine).toBe('local-agent-parser');
     expect(fallbackProposal.hanhDong.params).toMatchObject({ soTien: 80000, danhMuc: 'an_uong' });
+  });
+
+  test('suggestClarification offers "Có phải ý bạn là" choices for typos and unclear amounts', () => {
+    const now = new Date('2026-12-13T10:00:00+07:00');
+    const moneyTypo = suggestClarification('Hôm nay tôi nhổ hết 50.000 tiền xăng', now);
+    expect(moneyTypo).toBeTruthy();
+    expect(moneyTypo.nguon).toBe('goi_y');
+    expect(moneyTypo.traLoi).toContain('Có phải ý bạn là');
+    expect(moneyTypo.goiY.some((g) => /Ghi chi 50\.000đ/.test(g.label) && isActionCommandIntent(g.prompt))).toBe(true);
+
+    const deadlineTypo = suggestClarification('Cho tôi xem dedline tuần này', now);
+    expect(deadlineTypo).toBeTruthy();
+    expect(deadlineTypo.nguon).toBe('goi_y');
+    expect(deadlineTypo.goiY.length).toBeGreaterThan(0);
+
+    expect(suggestClarification('Tư vấn', now)).toBeNull();
+    expect(suggestClarification('Gợi ý học', now)).toBeNull();
   });
 });

@@ -53,7 +53,9 @@ test('forgot-password stores only a hash, normalized recipient, limited expiry a
 test('mail failure clears its reset link and preserves password/session', async () => {
   mail.mockRejectedValueOnce(new Error('private-mail-credential'));
   const response = await forgot(), row = await saved();
-  expect(response.status).toBe(503); expect(JSON.stringify(response.body)).not.toContain('private-mail-credential');
+  const unknown = await post('quen-mat-khau', { email: 'recovery-absent@example.invalid' });
+  expect(response.status).toBe(200); expect(response.body).toEqual(unknown.body);
+  expect(JSON.stringify(response.body)).not.toContain('private-mail-credential');
   expect(row.resetPasswordToken).toBeNull(); expect(row.resetPasswordExpiry).toBeNull(); expect(row.matKhau).toBe(user.matKhau);
   expect((await reset(rawLink())).status).toBe(400);
   expect((await request(app).get('/api/auth/ho-so').set('Authorization','Bearer '+oldSession)).status).toBe(200);
@@ -67,7 +69,7 @@ test('a delayed failed email cannot revoke the newer successful reset link', asy
   const second = await forgot(); expect(second.status).toBe(200);
   const newer = rawLink(1);
   rejectFirst(new Error('simulated delayed SMTP failure'));
-  expect((await first).status).toBe(503);
+  expect((await first).status).toBe(200);
   expect((await saved()).resetPasswordToken).toBe(crypto.createHash('sha256').update(newer).digest('hex'));
   expect((await reset(newer)).status).toBe(200);
 });

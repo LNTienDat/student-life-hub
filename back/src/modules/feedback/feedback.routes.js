@@ -1,4 +1,4 @@
-const fs = require('node:fs');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
@@ -6,7 +6,6 @@ const auth = require('../../middlewares/auth.middleware');
 const { guiEmail, escapeHtml } = require('../../utils/email.util');
 
 const LOG_DIR = path.resolve(__dirname, '../../../logs');
-const LOG_FILE = path.join(LOG_DIR, 'feedback.jsonl');
 const ALLOWED_TYPES = new Set(['loi', 'gop_y', 'ocr']);
 
 function cleanField(value, maxLen) {
@@ -17,7 +16,7 @@ function validateFeedbackPayload(body = {}) {
   const loai = ALLOWED_TYPES.has(body?.loai) ? body.loai : 'gop_y';
   const tieuDe = cleanField(body?.tieuDe, 120);
   const noiDung = cleanField(body?.noiDung, 2000);
-  const trang = cleanField(body?.trang, 120) || '/';
+  const trang = cleanField(body?.trang, 120).split(/[?#]/)[0] || '/';
 
   if (tieuDe.length < 3) {
     return { error: 'Tiêu đề cần ít nhất 3 ký tự.' };
@@ -44,15 +43,19 @@ router.post('/', async (req, res) => {
   const entry = {
     ...data,
     userId: req.user?.id || null,
-    userEmail: req.user?.email || '',
     createdAt: new Date().toISOString(),
   };
 
-  try {
-    fs.mkdirSync(LOG_DIR, { recursive: true });
-    fs.appendFileSync(LOG_FILE, `${JSON.stringify(entry)}\n`, 'utf8');
-  } catch {
-    // Filesystems on ephemeral/read-only hosts may not persist local log files.
+  let received = false;
+  const directory = process.env.FEEDBACK_DIR || (process.env.NODE_ENV === 'production' ? null : LOG_DIR);
+  if (directory) {
+    try {
+      await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+      await fs.appendFile(path.join(directory, 'feedback.jsonl'), JSON.stringify(entry) + '\n', { mode: 0o600 });
+      received = true;
+    } catch {
+      console.warn('[Feedback] Không lưu được vào thư mục tiếp nhận.');
+    }
   }
 
   const recipient = process.env.FEEDBACK_EMAIL?.trim() || process.env.EMAIL_USER?.trim();
@@ -65,17 +68,19 @@ router.post('/', async (req, res) => {
         html: `<div style="font-family:Arial,sans-serif;max-width:560px">
           <h3>Phản hồi mới từ Student Life Hub</h3>
           <p><strong>Loại:</strong> ${escapeHtml(entry.loai)}</p>
-          <p><strong>Người gửi:</strong> ${escapeHtml(entry.userEmail || String(entry.userId || 'N/A'))}</p>
+          <p><strong>Người gửi:</strong> ${escapeHtml(String(entry.userId || 'N/A'))}</p>
           <p><strong>Trang:</strong> ${escapeHtml(entry.trang)}</p>
           <p><strong>Nội dung:</strong></p>
           <pre style="white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:8px">${escapeHtml(entry.noiDung)}</pre>
         </div>`,
       });
+      received = true;
     } catch {
-      // Do not fail user feedback submission if admin notification mail fails.
+      console.warn('[Feedback] Chưa gửi được email thông báo.');
     }
   }
 
+  if (!received) return res.status(503).json({ message: 'Chưa nhận được góp ý. Vui lòng thử lại sau.' });
   return res.status(201).json({
     message: 'Cảm ơn bạn đã gửi góp ý! Đội ngũ LifeHub đã ghi nhận.',
     createdAt: entry.createdAt,

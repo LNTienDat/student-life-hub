@@ -17,7 +17,7 @@ function LoadingOrError({ result, loading, children }) {
   return children;
 }
 
-export default function DashboardToday({ userId, semester }) {
+export default function DashboardToday({ userId, semester, onLoadedSummary }) {
   useLanguage();
   const externalRevision = useDataRevision();
   const [now, setNow] = useState(() => new Date());
@@ -56,6 +56,18 @@ export default function DashboardToday({ userId, semester }) {
     });
     return () => { active = false; };
   }, [queryKey, semester]);
+
+  useEffect(() => {
+    if (!data || data.key !== queryKey || typeof onLoadedSummary !== 'function') return;
+    const classList = data.classes?.status === 'fulfilled' ? data.classes.value?.data?.thoiKhoaBieu : null;
+    const dlList = data.deadlines?.status === 'fulfilled' ? data.deadlines.value?.data?.deadlines : null;
+    if (Array.isArray(classList) || Array.isArray(dlList)) {
+      onLoadedSummary({
+        classCount: Array.isArray(classList) ? classList.length : undefined,
+        deadlineCount: Array.isArray(dlList) ? dlList.length : undefined,
+      });
+    }
+  }, [data, queryKey, onLoadedSummary]);
 
   const classes = getTodayClasses(data?.classes?.value?.data?.thoiKhoaBieu || [], now);
   const deadlines = getUrgentDeadlines(data?.deadlines?.value?.data?.deadlines || [], now);

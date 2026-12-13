@@ -1,3 +1,4 @@
+const { logError } = require('../../utils/logError');
 const { readPeriod, monthRange, vietnamParts, parseVietnamDate } = require('../../utils/date.util');
 const prisma = require('../../prismaClient');
 const { tongHopGiaoDich } = require('./finance.repository');
@@ -66,7 +67,7 @@ async function themGiaoDich(req, res) {
     }) : await create(prisma);
     res.status(201).json({ message: 'Thêm giao dịch thành công', giaoDich });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -126,7 +127,7 @@ async function layDanhSachGiaoDich(req, res) {
       soTrang: Math.max(Math.ceil(tongSo / kichThuoc), 1),
     });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -180,7 +181,7 @@ async function suaGiaoDich(req, res) {
     const giaoDich = await prisma.giaoDich.findUnique({ where: { id: parseInt(id) } });
     res.json({ message: 'Cập nhật thành công', giaoDich });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -198,7 +199,7 @@ async function xoaGiaoDich(req, res) {
     }
     res.json({ message: 'Xóa giao dịch thành công' });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -224,7 +225,7 @@ async function thongKeTheoThang(req, res) {
       theoDanhMuc,
     });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -263,7 +264,7 @@ async function datNganSach(req, res) {
     });
     res.status(200).json({ message: 'Đã lưu ngân sách', nganSach });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -286,7 +287,7 @@ async function kiemTraNganSach(req, res) {
 
     res.json({ thang, nam, ketQua });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -331,7 +332,7 @@ async function xuHuongNThang(req, res) {
 
     res.json({ xuHuong: Object.values(thangMap) });
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
   }
 }
@@ -433,7 +434,7 @@ async function xuatBaoCaoTaiChinhExcel(req, res) {
     await workbook.xlsx.write(res);
     res.end();
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Không thể xuất báo cáo tài chính' });
   }
 }
@@ -475,7 +476,7 @@ async function duBaoTaiChinh(req, res) {
 
     return res.json(analyzeFinancePredictions({ monthExpenses, historyExpenses, budgets, categoryLabels: labels, thang, nam }));
   } catch (error) {
-    console.error(error);
+    logError('[finance]', error);
     return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa tải được dữ liệu dự báo.' });
   }
 }

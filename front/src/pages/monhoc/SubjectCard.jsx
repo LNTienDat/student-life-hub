@@ -16,7 +16,8 @@ const WEIGHT_CHIPS = [10, 20, 30, 50, 70, 100];
 function SubjectCard({
   mon,
   scaleId = '8_level',
-  displayMode = 'both',
+  customTiers = null,
+  displayMode = '10',
   defaultInputScale = '10',
   monThemDiemId,
   dangSuaDiemId,
@@ -41,8 +42,8 @@ function SubjectCard({
 
   const { diem10: diemTrungBinh10, totalWeight } = calcSubjectAverage10(mon.diems);
   const hasScore = diemTrungBinh10 !== null;
-  const diemHe4 = hasScore ? toGpa4(diemTrungBinh10, scaleId) : null;
-  const diemChu = hasScore ? toLetterGrade(diemTrungBinh10, scaleId) : null;
+  const diemHe4 = hasScore ? toGpa4(diemTrungBinh10, scaleId, customTiers) : null;
+  const diemChu = hasScore ? toLetterGrade(diemTrungBinh10, scaleId, customTiers) : null;
   const maxWeight = Math.max(
     0,
     Math.round(
@@ -54,22 +55,22 @@ function SubjectCard({
     ) / 100
   );
   const complete = Math.abs(totalWeight - 100) < 1e-8;
-  const quaMon = hasScore && diemTrungBinh10 >= 4.0;
+  const quaMon = hasScore && diemHe4 > 0;
   const isEditingGradeForThisSubject = monThemDiemId === mon.id;
 
-  const converted10 = convertInputTo10(diemSo, gradeScale, scaleId);
+  const converted10 = convertInputTo10(diemSo, gradeScale, scaleId, customTiers);
   const isConvertedValid = Number.isFinite(converted10);
 
   function handleGradeScaleSwitch(nextScale) {
     setGradeScale(nextScale);
     if (nextScale === 'letter') {
-      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId);
-      onDiemSoChange(Number.isFinite(cur10) ? toLetterGrade(cur10, scaleId) : 'B+');
+      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId, customTiers);
+      onDiemSoChange(Number.isFinite(cur10) ? toLetterGrade(cur10, scaleId, customTiers) : 'B+');
     } else if (nextScale === '4') {
-      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId);
-      onDiemSoChange(Number.isFinite(cur10) ? String(toGpa4(cur10, scaleId)) : '');
+      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId, customTiers);
+      onDiemSoChange(Number.isFinite(cur10) ? String(toGpa4(cur10, scaleId, customTiers)) : '');
     } else {
-      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId);
+      const cur10 = convertInputTo10(diemSo, gradeScale, scaleId, customTiers);
       onDiemSoChange(Number.isFinite(cur10) ? String(cur10) : '');
     }
   }
@@ -102,29 +103,22 @@ function SubjectCard({
             >
               {displayMode === '4' ? (
                 <span className="font-display text-2xl font-bold leading-none">
-                  {diemHe4.toFixed(1)}/4{' '}
+                  {diemHe4.toFixed(1)}
                   <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    · {diemChu} ({diemTrungBinh10.toFixed(2)})
+                    /4 · {diemChu}
                   </span>
-                </span>
-              ) : displayMode === '10' ? (
-                <span className="font-display text-2xl font-bold leading-none">
-                  {diemTrungBinh10.toFixed(2)}
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">/10 · {diemChu}</span>
                 </span>
               ) : (
                 <span className="font-display text-2xl font-bold leading-none">
-                  {diemTrungBinh10.toFixed(2)}{' '}
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    · {diemChu} ({diemHe4.toFixed(1)}/4)
-                  </span>
+                  {diemTrungBinh10.toFixed(2)}
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">/10</span>
                 </span>
               )}
-              <span className="text-[11px] font-semibold mt-0.5">
+              <span className="text-[11px] font-semibold mt-1">
                 {totalWeight > 100 + 1e-8
-                  ? tr('Trọng số vượt 100% · cần sửa')
+                  ? tr('Vượt 100% trọng số')
                   : complete
-                    ? (quaMon ? tr('Đạt · đã đủ điểm') : tr('Chưa đạt · đã đủ điểm'))
+                    ? (quaMon ? tr('Đạt') : tr('Chưa đạt'))
                     : tr('Tạm tính ({0}%)', totalWeight)}
               </span>
             </div>
@@ -140,22 +134,25 @@ function SubjectCard({
       {/* Danh sách các cột điểm */}
       <div className="flex-1">
         {mon.diems && mon.diems.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mb-4">
+          <div className="space-y-1.5 mb-4">
             {mon.diems.map((d) => (
-              <span
+              <div
                 key={d.id}
-                className="group max-w-full flex-wrap text-xs bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-lg flex items-center gap-1.5 transition-all hover:border-ink-300 dark:hover:border-slate-600"
+                className="flex items-center justify-between gap-2 text-xs bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-xl"
               >
-                <span className="max-w-full break-words [overflow-wrap:anywhere] font-medium text-slate-700 dark:text-slate-200">{d.loaiDanhGia}</span>
-                <span className="text-slate-400">|</span>
-                <span className="font-bold text-slate-900 dark:text-white">{d.diem}</span>
-                <span className="text-slate-400 text-[10px]">({d.trongSo}%)</span>
-                <span className="flex items-center gap-0.5 ml-1 border-l border-slate-200 dark:border-slate-700 pl-1">
+                <div className="min-w-0 flex items-baseline gap-1.5">
+                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">{d.loaiDanhGia}</span>
+                  <span className="text-[11px] text-slate-400 shrink-0">{d.trongSo}%</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="font-bold text-slate-900 dark:text-white mr-1">
+                    {displayMode === '4' ? toGpa4(d.diem, scaleId, customTiers).toFixed(1) : d.diem}
+                  </span>
                   <button
                     disabled={saving}
                     type="button"
                     onClick={() => { setGradeScale('10'); onOpenEditGrade(mon.id, d); }}
-                    className="min-h-8 min-w-8 inline-flex items-center justify-center text-slate-400 hover:text-ink-600 dark:hover:text-ink-300 p-0.5 rounded transition-colors"
+                    className="h-7 w-7 inline-flex items-center justify-center text-slate-400 hover:text-ink-600 dark:hover:text-ink-300 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition-colors"
                     title={tr("Sửa điểm này")}
                     aria-label={tr("Sửa điểm {0} môn {1}", d.loaiDanhGia, mon.ten)}
                   >
@@ -165,14 +162,14 @@ function SubjectCard({
                     disabled={saving}
                     type="button"
                     onClick={() => onDeleteGrade(mon, d)}
-                    className="text-slate-400 hover:text-rose-500 min-h-8 min-w-8 inline-flex items-center justify-center p-0.5 rounded transition-colors"
+                    className="h-7 w-7 inline-flex items-center justify-center text-slate-400 hover:text-rose-500 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition-colors"
                     title={tr("Xóa điểm này")}
                     aria-label={tr("Xóa điểm {0} môn {1}", d.loaiDanhGia, mon.ten)}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
-                </span>
-              </span>
+                </div>
+              </div>
             ))}
           </div>
         )}

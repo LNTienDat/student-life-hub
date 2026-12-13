@@ -1,6 +1,7 @@
 FROM node:24-alpine AS base
 
-WORKDIR /app
+WORKDIR /app/back
+COPY --from=lifehub_scripts /release-info.cjs /app/scripts/release-info.cjs
 
 # Cài đặt dependencies
 COPY package*.json ./

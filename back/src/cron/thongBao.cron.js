@@ -68,16 +68,16 @@ async function nhacDeadlineQuaEmail(idNguoiDungLoc = null) {
           subject: `⏰ Bạn có ${ds.length} deadline sắp hết hạn - Student Life Hub`,
           html,
         });
-        console.log(`[Cron] Đã gửi email nhắc deadline cho ${nguoiDung.email}`);
+        console.log('[Cron] Đã gửi email nhắc deadline.');
       } catch (err) {
-        console.error('[Cron] Gửi email thất bại:', err.message);
+        console.error('[Cron] Gửi email thất bại:', err.code || 'EMAIL_FAILURE');
         failures.push(err);
       }
     }
     if (failures.length) throw Object.assign(new Error('Không gửi được một hoặc nhiều email. Vui lòng thử lại sau.'), failures[0]?.code ? { code: failures[0].code } : {});
   } catch (error) {
     if (idNguoiDungLoc) throw error;
-    console.error('[Cron] Lỗi khi chạy nhacDeadlineQuaEmail:', error);
+    console.error('[Cron] Lỗi khi chạy nhacDeadlineQuaEmail:', error.code || 'JOB_FAILURE');
   }
 }
 
@@ -169,16 +169,16 @@ async function canhBaoNganSachQuaEmail(idNguoiDungLoc = null) {
           subject: `💸 Cảnh báo vượt ngân sách - Student Life Hub`,
           html,
         });
-        console.log(`[Cron] Đã gửi email cảnh báo ngân sách cho ${nguoiDung.email}`);
+        console.log('[Cron] Đã gửi email cảnh báo ngân sách.');
       } catch (err) {
-        console.error('[Cron] Gửi email thất bại:', err.message);
+        console.error('[Cron] Gửi email thất bại:', err.code || 'EMAIL_FAILURE');
         failures.push(err);
       }
     }
     if (failures.length) throw Object.assign(new Error('Không gửi được một hoặc nhiều email. Vui lòng thử lại sau.'), failures[0]?.code ? { code: failures[0].code } : {});
   } catch (error) {
     if (idNguoiDungLoc) throw error;
-    console.error('[Cron] Lỗi khi chạy canhBaoNganSachQuaEmail:', error);
+    console.error('[Cron] Lỗi khi chạy canhBaoNganSachQuaEmail:', error.code || 'JOB_FAILURE');
   }
 }
 

@@ -245,7 +245,7 @@ docker compose up --build -d
 | `GEMINI_API_KEY` | Khóa API Google Gemini phục vụ tư vấn AI, AI Vision quét ảnh, sinh Quiz/Flashcard bằng AI và phân tích câu tự nhiên. |
 | `GEMINI_MODEL` | Tên model Gemini sử dụng (mặc định: `gemini-3.5-flash-lite`). |
 | `CHATBOT_AI_ENABLED` | Đặt `true` để bật kết nối tới Gemini API; nếu `false` hoặc không có khóa API, các chức năng tra cứu dữ liệu, RAG cục bộ, EdgeAI, SM-2, dự báo tài chính và bộ giải lịch ôn vẫn hoạt động độc lập. |
-| `EMAIL_PROVIDER` | `smtp` (dùng `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`), `resend` (dùng `RESEND_API_KEY` + `EMAIL_FROM`), hoặc `mock` để ghi log thử nghiệm. |
+| `EMAIL_PROVIDER` | `smtp` (dùng `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`), `resend` (dùng `RESEND_API_KEY` + `EMAIL_FROM`), hoặc `mock` để mô phỏng khi phát triển. Production yêu cầu dịch vụ gửi thật. |
 | `ENABLE_CRON_JOBS` | Đặt `true` để bật lịch gửi email nhắc deadline (07:00) và cảnh báo ngân sách (08:00). |
 | `SWAGGER_USER`, `SWAGGER_PASSWORD` | Nếu thiết lập cả hai, trang tài liệu API `/api-docs` sẽ yêu cầu xác thực HTTP Basic Auth. |
 

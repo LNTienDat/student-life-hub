@@ -7,6 +7,9 @@ import {
   convertInputTo10,
   classifyGpa4,
   calcOverallGpa,
+  validateCustomTiers,
+  loadGradePrefs,
+  saveGradePrefs,
 } from '../src/utils/gradeScale.js';
 
 test('toGpa4 and toLetterGrade respect 8-level and 9-level university grading scales', () => {
@@ -44,4 +47,39 @@ test('calcOverallGpa summarizes credits, GPA 10/4, passed, and risk subjects acc
   assert.equal(res.riskCount, 1);
   assert.equal(classifyGpa4(3.25), 'Giỏi');
   assert.equal(calcSubjectAverage10(subjects[0].diems).totalWeight, 100);
+});
+
+test('validateCustomTiers and custom university scale work with localStorage persistence', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+  try {
+    const bad = validateCustomTiers([{ letter: 'A', min10: 8.5, gpa4: 4.0 }]);
+    assert.equal(bad.valid, false);
+
+    const custom = validateCustomTiers([
+      { letter: 'A', min10: 8.0, gpa4: 4.0 },
+      { letter: 'B', min10: 6.5, gpa4: 3.0 },
+      { letter: 'C', min10: 5.0, gpa4: 2.0 },
+      { letter: 'F', min10: 0, gpa4: 0 },
+    ]);
+    assert.equal(custom.valid, true);
+
+    saveGradePrefs({
+      scaleId: 'custom',
+      displayMode: 'both',
+      inputScale: '10',
+      customTiers: custom.tiers,
+    });
+    const loaded = loadGradePrefs();
+    assert.equal(loaded.scaleId, 'custom');
+    assert.equal(loaded.displayMode, '10');
+    assert.equal(toGpa4(8.1, 'custom'), 4.0);
+    assert.equal(toLetterGrade(8.1, 'custom'), 'A');
+    assert.equal(toGpa4(4.5, 'custom'), 0);
+  } finally {
+    delete globalThis.localStorage;
+  }
 });
