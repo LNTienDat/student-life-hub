@@ -1599,6 +1599,52 @@
           }
         }
       }
+    },
+    "/api/holidays": {
+      "get": {
+        "summary": "Tra cứu ngày lễ Việt Nam (dương lịch & âm lịch) theo khoảng ngày hoặc năm",
+        "tags": [
+          "Deadlines"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "example": "2026-01-01"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "example": "2026-12-31"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách ngày lễ trong phạm vi truy vấn"
+          },
+          "400": {
+            "description": "Tham số from/to/year không hợp lệ"
+          },
+          "500": {
+            "description": "Lỗi máy chủ khi tra cứu ngày lễ"
+          }
+        }
+      }
     }
   }
 }

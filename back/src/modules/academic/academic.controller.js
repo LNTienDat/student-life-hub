@@ -5,7 +5,7 @@ const { serializable, httpError } = require('../../utils/transaction.util');
 const prisma = require('../../prismaClient');
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { tinhDiemMon, quyDoiHe4, quyDoiDiemChu } = require('../../utils/grade.util');
+const { resolveSubjectGrade } = require('../../utils/grade.util');
 const { ACADEMIC } = require('../../constants');
 const { finiteNumber } = require('../../utils/number.util');
 const {
@@ -14,6 +14,70 @@ const {
   gpaTheoKyService,
   duDoanDiemService,
 } = require('./academic.service');
+
+const VALID_SUMMARY_LETTER = /^[A-Z][+-]?$/;
+
+function parseNullableScore(raw, maxVal, label) {
+  if (raw === undefined) return undefined;
+  if (raw === null || String(raw).trim() === '') return null;
+  const num = Number(String(raw).replace(',', '.').trim());
+  if (!Number.isFinite(num) || num < 0 || num > maxVal) {
+    throw httpError(400, `${label} phải nằm trong khoảng 0 đến ${maxVal}.`);
+  }
+  return Math.round(num * 100) / 100;
+}
+
+function parseSummaryFields(body = {}, { partial = false } = {}) {
+  const tongKetDiem10 = parseNullableScore(body.tongKetDiem10, 10, 'Điểm hệ 10');
+  const tongKetDiem4 = parseNullableScore(body.tongKetDiem4, 4, 'Điểm hệ 4');
+
+  let tongKetDiemChu;
+  if (body.tongKetDiemChu !== undefined) {
+    if (body.tongKetDiemChu === null || String(body.tongKetDiemChu).trim() === '') {
+      tongKetDiemChu = null;
+    } else {
+      const upper = String(body.tongKetDiemChu).trim().toUpperCase();
+      if (upper.length > 4 || !VALID_SUMMARY_LETTER.test(upper)) {
+        throw httpError(400, 'Điểm chữ tổng kết không hợp lệ.');
+      }
+      tongKetDiemChu = upper;
+    }
+  }
+
+  let tichLuy;
+  if (body.tichLuy !== undefined) {
+    if (body.tichLuy === null) tichLuy = null;
+    else if (typeof body.tichLuy === 'boolean') tichLuy = body.tichLuy;
+    else throw httpError(400, 'Trạng thái tích lũy không hợp lệ.');
+  }
+
+  let tinhVaoGpa;
+  if (body.tinhVaoGpa !== undefined) {
+    if (typeof body.tinhVaoGpa === 'boolean') tinhVaoGpa = body.tinhVaoGpa;
+    else throw httpError(400, 'Tùy chọn tính GPA không hợp lệ.');
+  } else if (!partial) {
+    tinhVaoGpa = true;
+  }
+
+  let nguonDiem;
+  if (body.nguonDiem !== undefined) {
+    if (!['thanh_phan', 'tong_ket'].includes(body.nguonDiem)) {
+      throw httpError(400, 'Nguồn điểm môn học không hợp lệ.');
+    }
+    nguonDiem = body.nguonDiem;
+  } else if (!partial) {
+    nguonDiem = (tongKetDiem10 != null || tongKetDiem4 != null || tongKetDiemChu != null) ? 'tong_ket' : 'thanh_phan';
+  }
+
+  const out = {};
+  if (tongKetDiem10 !== undefined) out.tongKetDiem10 = tongKetDiem10;
+  if (tongKetDiem4 !== undefined) out.tongKetDiem4 = tongKetDiem4;
+  if (tongKetDiemChu !== undefined) out.tongKetDiemChu = tongKetDiemChu;
+  if (tichLuy !== undefined) out.tichLuy = tichLuy;
+  if (tinhVaoGpa !== undefined) out.tinhVaoGpa = tinhVaoGpa;
+  if (nguonDiem !== undefined) out.nguonDiem = nguonDiem;
+  return out;
+}
 
 // Font Unicode nhúng sẵn trong project (không phụ thuộc hệ điều hành) —
 // bản trước dùng đường dẫn font hệ thống Windows (C:\Windows\Fonts\...),
@@ -36,12 +100,24 @@ async function themMonHoc(req, res) {
       return res.status(400).json({ message: `Số tín chỉ phải là số nguyên dương hợp lý (từ ${ACADEMIC.MIN_TIN_CHI_MON} đến ${ACADEMIC.MAX_TIN_CHI_MON})` });
     }
 
+    const summary = parseSummaryFields(req.body, { partial: false });
+    if (
+      summary.nguonDiem === 'tong_ket' &&
+      summary.tongKetDiem10 == null &&
+      summary.tongKetDiem4 == null &&
+      summary.tongKetDiemChu == null
+    ) {
+      return res.status(400).json({ message: 'Vui lòng nhập ít nhất một cột điểm tổng kết (hệ 10, hệ 4 hoặc điểm chữ).' });
+    }
+
     const monHoc = await prisma.monHoc.create({
-      data: { ten: ten.trim(), tinChi: tinChiSo, hocKy: normalizeSemester(hocKy), idNguoiDung },
+      data: { ten: ten.trim(), tinChi: tinChiSo, hocKy: normalizeSemester(hocKy), idNguoiDung, ...summary },
+      include: { diems: true },
     });
 
     res.status(201).json({ message: 'Thêm môn học thành công', monHoc });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
@@ -77,18 +153,40 @@ async function suaMonHoc(req, res) {
       return res.status(400).json({ message: `Số tín chỉ phải là số nguyên dương hợp lý (tối đa ${ACADEMIC.MAX_TIN_CHI_MON})` });
     }
 
-    const ketQua = await prisma.monHoc.updateMany({
-      where: { id: parseInt(id), idNguoiDung },
-      data: { ten: ten?.trim(), tinChi: tinChi !== undefined ? finiteNumber(tinChi) : undefined, hocKy: hocKy === undefined ? undefined : normalizeSemester(hocKy), trangThai },
-    });
-
-    if (ketQua.count === 0) {
+    const summary = parseSummaryFields(req.body, { partial: true });
+    const existing = await prisma.monHoc.findFirst({ where: { id: parseInt(id), idNguoiDung } });
+    if (!existing) {
       return res.status(404).json({ message: 'Không tìm thấy môn học hoặc bạn không có quyền sửa' });
     }
 
-    const monHoc = await prisma.monHoc.findUnique({ where: { id: parseInt(id) } });
+    const nextSource = summary.nguonDiem ?? existing.nguonDiem;
+    const next10 = summary.tongKetDiem10 !== undefined ? summary.tongKetDiem10 : existing.tongKetDiem10;
+    const next4 = summary.tongKetDiem4 !== undefined ? summary.tongKetDiem4 : existing.tongKetDiem4;
+    const nextChu = summary.tongKetDiemChu !== undefined ? summary.tongKetDiemChu : existing.tongKetDiemChu;
+    if (
+      nextSource === 'tong_ket' &&
+      next10 == null &&
+      next4 == null &&
+      nextChu == null
+    ) {
+      return res.status(400).json({ message: 'Vui lòng nhập ít nhất một cột điểm tổng kết (hệ 10, hệ 4 hoặc điểm chữ).' });
+    }
+
+    const monHoc = await prisma.monHoc.update({
+      where: { id: existing.id },
+      data: {
+        ten: ten?.trim(),
+        tinChi: tinChi !== undefined ? finiteNumber(tinChi) : undefined,
+        hocKy: hocKy === undefined ? undefined : normalizeSemester(hocKy),
+        trangThai,
+        ...summary,
+      },
+      include: { diems: true },
+    });
+
     res.json({ message: 'Cập nhật thành công', monHoc });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     logError('[academic]', error);
     res.status(500).json({ message: 'Lỗi server' });
   }
@@ -213,6 +311,9 @@ async function duDoanDiem(req, res) {
     if (!monHoc) {
       return res.status(404).json({ message: 'Không tìm thấy môn học' });
     }
+    if (monHoc.nguonDiem === 'tong_ket') {
+      return res.status(400).json({ message: 'Môn đã dùng điểm tổng kết chính thức, không sử dụng dự đoán điểm thành phần.' });
+    }
 
     // Tổng điểm đã đạt được từ các đầu điểm hiện có (quy theo trọng số)
     const tongDaBiet = monHoc.diems.reduce(
@@ -283,28 +384,13 @@ async function xuatBangDiemPDF(req, res) {
       orderBy: { hocKy: 'asc' },
     }), req.query.hocKy);
 
-    // Tính điểm từng môn (thang 10, hệ 4 và điểm chữ theo quy chuẩn chọn)
+    // Tính điểm từng môn (thang 10, hệ 4 và điểm chữ theo quy chuẩn chọn, đồng bộ giữa tổng kết và thành phần)
     const scaleId = typeof req.query.scale === 'string' && req.query.scale ? req.query.scale : '8_level';
-    let tongDiemTinChi = 0;
-    let tongDiemHe4TinChi = 0;
-    let tongTinChi = 0;
+    const gpaSummary = tinhGPAService(monHocs, scaleId);
     const hangMonHoc = monHocs.map((mon) => {
-      const { diemTrungBinh: tempDiem, tongTrongSo } = tinhDiemMon(mon.diems);
-      let diemMon = null;
-      let diemHe4 = null;
-      let diemChu = null;
-      if (tongTrongSo > 0) {
-        diemMon = tempDiem;
-        diemHe4 = quyDoiHe4(tempDiem, scaleId);
-        diemChu = quyDoiDiemChu(tempDiem, scaleId);
-        tongDiemTinChi += diemMon * mon.tinChi;
-        tongDiemHe4TinChi += diemHe4 * mon.tinChi;
-        tongTinChi += mon.tinChi;
-      }
-      return { ...mon, diemMon, diemHe4, diemChu };
+      const resolved = resolveSubjectGrade(mon, scaleId);
+      return { ...mon, resolved };
     });
-    const gpa = tongTinChi > 0 ? (tongDiemTinChi / tongTinChi).toFixed(2) : null;
-    const gpaHe4 = tongTinChi > 0 ? (tongDiemHe4TinChi / tongTinChi).toFixed(2) : null;
 
     const doc = new PDFDocument({ margin: 40, size: 'A4' });
     doc.registerFont('FontViet', duongDanFontThuong);
@@ -341,12 +427,18 @@ async function xuatBangDiemPDF(req, res) {
         doc.addPage();
         y = doc.y;
       }
+      const r = mon.resolved;
+      const col10 = r.diem10 !== null ? r.diem10.toFixed(2) : (r.sourceMode === 'tong_ket' ? 'Chưa có' : '-');
+      const col4 = r.diem4 !== null
+        ? `${r.diem4.toFixed(1)}${r.diemChu ? ` (${r.diemChu})` : ''}`
+        : (r.diemChu || '-');
+      const note = !r.includedInGpa ? ' [Không tính GPA]' : '';
       const rowData = [
-        mon.ten,
+        `${mon.ten}${note}`,
         String(mon.tinChi),
         mon.hocKy || '',
-        mon.diemMon !== null ? mon.diemMon.toFixed(2) : '-',
-        mon.diemHe4 !== null ? `${mon.diemHe4.toFixed(1)} (${mon.diemChu})` : '-',
+        col10,
+        col4,
       ];
       let maxY = y;
       rowData.forEach((val, i) => {
@@ -357,10 +449,17 @@ async function xuatBangDiemPDF(req, res) {
       doc.y = maxY + 6;
     });
 
+    const scope10 = gpaSummary.credits10 > 0 && gpaSummary.credits10 < gpaSummary.gpaEligibleCredits
+      ? ` (trên ${gpaSummary.credits10}/${gpaSummary.gpaEligibleCredits} tín chỉ)`
+      : '';
+    const scope4 = gpaSummary.credits4 > 0 && gpaSummary.credits4 < gpaSummary.gpaEligibleCredits
+      ? ` (trên ${gpaSummary.credits4}/${gpaSummary.gpaEligibleCredits} tín chỉ)`
+      : '';
+
     doc.moveDown();
-    doc.font('FontViet-Bold').fontSize(12).text(`GPA tích lũy (thang 10): ${gpa ?? 'Chưa có dữ liệu'}`);
-    doc.text(`GPA tích lũy (hệ 4): ${gpaHe4 ?? 'Chưa có dữ liệu'}`);
-    doc.text(`Tổng số tín chỉ đã tính: ${tongTinChi}`);
+    doc.font('FontViet-Bold').fontSize(12).text(`GPA tích lũy (thang 10): ${gpaSummary.hasScale10Grades ? `${gpaSummary.gpa}${scope10}` : 'Chưa có dữ liệu'}`);
+    doc.text(`GPA tích lũy (hệ 4): ${gpaSummary.hasScale4Grades ? `${gpaSummary.gpaHe4}${scope4}` : 'Chưa có dữ liệu'}`);
+    doc.text(`Tổng số tín chỉ tính GPA: ${gpaSummary.gpaEligibleCredits}`);
 
     doc.end();
   } catch (error) {
@@ -400,7 +499,8 @@ async function nhapHangLoatMonVaDiem(req, res) {
       if (sumWeight > 100 + 1e-8) {
         return res.status(400).json({ message: `Tổng trọng số điểm của môn "${ten}" vượt quá 100%.` });
       }
-      sanitized.push({ ten, tinChi, hocKy, diems });
+      const summary = parseSummaryFields(raw, { partial: false });
+      sanitized.push({ ten, tinChi, hocKy, diems, summary });
     }
 
     const subjectKey = (ten, hocKy) => `${ten.normalize('NFC').toLocaleLowerCase('vi')}::${normalizeSemester(hocKy).normalize('NFC').toLocaleLowerCase('vi')}`;
@@ -421,13 +521,32 @@ async function nhapHangLoatMonVaDiem(req, res) {
       for (const item of sanitized) {
         const key = subjectKey(item.ten, item.hocKy);
         let subject = existingMap.get(key);
+        const hasSummaryInput =
+          item.summary.tongKetDiem10 != null ||
+          item.summary.tongKetDiem4 != null ||
+          item.summary.tongKetDiemChu != null;
         if (!subject) {
           subject = await tx.monHoc.create({
-            data: { ten: item.ten, tinChi: item.tinChi, hocKy: item.hocKy, idNguoiDung: req.user.id },
+            data: { ten: item.ten, tinChi: item.tinChi, hocKy: item.hocKy, idNguoiDung: req.user.id, ...item.summary },
             include: { diems: true },
           });
           existingMap.set(key, subject);
           createdSubjects++;
+        } else if (hasSummaryInput) {
+          subject = await tx.monHoc.update({
+            where: { id: subject.id },
+            data: {
+              ...(item.summary.tongKetDiem10 !== undefined ? { tongKetDiem10: item.summary.tongKetDiem10 } : {}),
+              ...(item.summary.tongKetDiem4 !== undefined ? { tongKetDiem4: item.summary.tongKetDiem4 } : {}),
+              ...(item.summary.tongKetDiemChu !== undefined ? { tongKetDiemChu: item.summary.tongKetDiemChu } : {}),
+              ...(item.summary.tichLuy !== undefined ? { tichLuy: item.summary.tichLuy } : {}),
+              ...(item.summary.tinhVaoGpa !== undefined ? { tinhVaoGpa: item.summary.tinhVaoGpa } : {}),
+              ...(item.summary.nguonDiem !== undefined ? { nguonDiem: item.summary.nguonDiem } : {}),
+            },
+            include: { diems: true },
+          });
+          existingMap.set(key, subject);
+          if (existingIds.has(subject.id)) updatedSubjectIds.add(subject.id);
         }
 
         if (item.diems.length) {

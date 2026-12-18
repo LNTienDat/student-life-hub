@@ -1,4 +1,4 @@
-const { categoryLabels } = require('../modules/finance/category.service');
+const { categoryLabelsForUsers } = require('../modules/finance/category.service');
 const { vietnamParts, monthRange } = require('../utils/date.util');
 const cron = require('node-cron');
 const prisma = require('../prismaClient');
@@ -129,6 +129,8 @@ async function canhBaoNganSachQuaEmail(idNguoiDungLoc = null) {
       chiMap[g.idNguoiDung][g.danhMuc] = (chiMap[g.idNguoiDung][g.danhMuc] || 0) + g.soTien;
     });
 
+    const labelsByUser = await categoryLabelsForUsers(userIds);
+
     for (const idNguoiDung of Object.keys(theoNguoiDung)) {
       const { nguoiDung, nganSachs: dsNganSach } = theoNguoiDung[idNguoiDung];
       const uid = parseInt(idNguoiDung);
@@ -141,7 +143,7 @@ async function canhBaoNganSachQuaEmail(idNguoiDungLoc = null) {
         .filter((ns) => ns.daChi > ns.soTienToiDa);
 
       if (vuot.length === 0) continue;
-      const labels = await categoryLabels(uid);
+      const labels = labelsByUser.get(uid) || {};
 
       const danhSachHtml = vuot
         .map(

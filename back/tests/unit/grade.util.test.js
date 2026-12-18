@@ -1,4 +1,4 @@
-const { tinhDiemMon, quyDoiHe4, quyDoiDiemChu, convertInputToScale10 } = require('../../src/utils/grade.util');
+const { tinhDiemMon, quyDoiHe4, quyDoiDiemChu, convertInputToScale10, resolveSubjectGrade } = require('../../src/utils/grade.util');
 
 describe('Grade Util Tests', () => {
   describe('tinhDiemMon()', () => {
@@ -75,6 +75,48 @@ describe('Grade Util Tests', () => {
       expect(convertInputToScale10({ value: 'B+', inputScale: 'letter', gradeScale: '8_level' })).toBe(8);
       expect(convertInputToScale10({ value: 'A+', inputScale: 'letter', gradeScale: '9_level' })).toBe(9);
       expect(Number.isNaN(convertInputToScale10({ value: '4.5', inputScale: '4' }))).toBe(true);
+    });
+  });
+
+  describe('resolveSubjectGrade()', () => {
+    test('giữ nguyên cả 3 cột công bố và cảnh báo khi đổi thang điểm', () => {
+      const mon = {
+        ten: 'Nguyên lý hệ điều hành',
+        tinChi: 2,
+        nguonDiem: 'tong_ket',
+        tongKetDiem10: 5.6,
+        tongKetDiem4: 2.0,
+        tongKetDiemChu: 'C',
+        diems: [],
+      };
+      const r8 = resolveSubjectGrade(mon, '8_level');
+      expect(r8.sourceMode).toBe('tong_ket');
+      expect(r8.diem10).toBe(5.6);
+      expect(r8.diem4).toBe(2.0);
+      expect(r8.diemChu).toBe('C');
+      expect(r8.conflicts).toEqual([]);
+
+      const customTiers = [
+        { min10: 8.5, gpa4: 4.0, letter: 'A' },
+        { min10: 6.0, gpa4: 3.0, letter: 'B' },
+        { min10: 0, gpa4: 0, letter: 'F' },
+      ];
+      const rCustom = resolveSubjectGrade(mon, 'custom', customTiers);
+      expect(rCustom.off10).toBe(5.6);
+      expect(rCustom.off4).toBe(2.0);
+      expect(rCustom.offLetter).toBe('C');
+      expect(rCustom.conflicts.length).toBeGreaterThan(0);
+    });
+
+    test('không suy đoán ngược hệ 10 khi chỉ nhập hệ 4 hoặc chữ; báo chữ chưa có ánh xạ', () => {
+      const only4 = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiem4: 3.0 }, '8_level');
+      expect(only4.diem10).toBeNull();
+      expect(only4.source10).toBe('missing');
+      expect(only4.diem4).toBe(3.0);
+
+      const unmapped = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiemChu: 'A+' }, '8_level');
+      expect(unmapped.diem4).toBeNull();
+      expect(unmapped.unmappedLetter).toBe(true);
     });
   });
 });

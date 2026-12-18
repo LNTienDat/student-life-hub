@@ -437,13 +437,13 @@ async function callGeminiStudyGenerator(doc, chunks, count, chuDe) {
 }
 
 async function generateStudyPack(idNguoiDung, docId, options = {}) {
-  const { soLuong = 6, chuDe = '', dungAI = true } = options || {};
+  const { soLuong = 6, chuDe = '', dungAI = false, dongYGuiAI = false } = options || {};
   if (typeof chuDe !== 'string' || chuDe.length > 160) {
     throw httpError(400, 'Chủ đề ôn tập tối đa 160 ký tự.');
   }
   const rawCount = Number(soLuong);
   const count = Number.isFinite(rawCount) ? Math.min(20, Math.max(3, Math.round(rawCount))) : 6;
-  const allowAI = dungAI !== false;
+  const allowAI = dungAI === true && dongYGuiAI === true;
 
   const doc = await documentService.readDocument(idNguoiDung, docId);
   const chunks = selectStudyChunks(doc, chuDe);

@@ -9,6 +9,22 @@ test('finance filters use the API search, page and month contract', () => {
     chiThangNay: true, thang: 10, nam: 2026,
   }, 3), { trang: 3, soLuong: 10, q: 'sách', loai: 'chi', danhMuc: 'khac', thang: 10, nam: 2026 });
   assert.deepEqual(transactionQuery({ chiThangNay: false, thang: 10, nam: 2026 }), { trang: 1, soLuong: 10 });
+  assert.deepEqual(transactionQuery({
+    timKiem: 'cà phê',
+    locLoai: 'chi',
+    tuNgay: '2026-12-01',
+    denNgay: '2026-12-07',
+    chiThangNay: true,
+    thang: 12,
+    nam: 2026,
+  }, 2, 20), {
+    trang: 2,
+    soLuong: 20,
+    q: 'cà phê',
+    loai: 'chi',
+    tuNgay: '2026-12-01',
+    denNgay: '2026-12-07',
+  });
 });
 
 test('a finance refresh preserves API budgets and refreshes trends with totals', () => {
@@ -105,4 +121,148 @@ test('switching transaction type clears incompatible categories but keeps compat
   assert.equal(updateTransactionFilters({...filters,locDanhMuc:'khac'},'locLoai','thu',categories).locDanhMuc,'khac');
   assert.equal(updateTransactionFilters({...filters,locDanhMuc:'custom_old'},'locLoai','',categories).locDanhMuc,'custom_old');
   assert.equal(updateTransactionFilters(filters,'timKiem','cafe',categories).locDanhMuc,'an_uong');
+});
+
+test('transaction templates validate, deduplicate, persist and format labels cleanly', async () => {
+  const {
+    createTransactionTemplate,
+    upsertTransactionTemplate,
+    removeTransactionTemplate,
+    loadTransactionTemplates,
+    saveTransactionTemplates,
+    formatTemplateLabel,
+  } = await import('../src/pages/taichinh/transactionTemplates.js');
+
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+
+  assert.throws(() => createTransactionTemplate({ moTa: '   ', soTien: 30000, loai: 'chi', danhMuc: 'an_uong' }));
+  assert.throws(() => createTransactionTemplate({ moTa: 'Ăn', soTien: 0, loai: 'chi', danhMuc: 'an_uong' }));
+
+  const ăn = createTransactionTemplate({ moTa: ' Ăn ', soTien: 30000, loai: 'chi', danhMuc: 'an_uong' });
+  const xang = createTransactionTemplate({ moTa: 'Đổ xăng', soTien: 50000, loai: 'chi', danhMuc: 'di_lai' });
+  assert.equal(formatTemplateLabel(ăn, 'vi-VN'), 'Ăn · 30.000 đ');
+  assert.equal(formatTemplateLabel(xang, 'vi-VN'), 'Đổ xăng · 50.000 đ');
+
+  let list = upsertTransactionTemplate([], ăn);
+  list = upsertTransactionTemplate(list, xang);
+  list = upsertTransactionTemplate(list, { ...ăn, id: 'dup-id' });
+  assert.equal(list.length, 2);
+  assert.equal(list[0].moTa, 'Ăn');
+
+  saveTransactionTemplates(42, list, mockStorage);
+  const loaded = loadTransactionTemplates(42, mockStorage);
+  assert.equal(loaded.length, 2);
+  assert.equal(loaded[0].soTien, 30000);
+
+  const afterDelete = removeTransactionTemplate(loaded, xang.id);
+  saveTransactionTemplates(42, afterDelete, mockStorage);
+  assert.equal(loadTransactionTemplates(42, mockStorage).length, 1);
+});
+
+test('template manager prefs pin up to 5, preserve pin order, and unify built-in/custom deletion', async () => {
+  const {
+    BUILTIN_TEMPLATES,
+    MAX_PINNED_TEMPLATES,
+    createTransactionTemplate,
+    buildOrderedTemplates,
+    promoteTemplateInOrder,
+    moveTemplateInOrder,
+    togglePinTemplate,
+    loadTemplatePrefs,
+    saveTemplatePrefs,
+  } = await import('../src/pages/taichinh/transactionTemplates.js');
+
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+
+  const custom1 = createTransactionTemplate({ moTa: 'Ăn sáng', soTien: 30000, loai: 'chi', danhMuc: 'an_uong' });
+  const custom2 = createTransactionTemplate({ moTa: 'Trà sữa', soTien: 45000, loai: 'chi', danhMuc: 'an_uong' });
+  const prefs0 = loadTemplatePrefs(99, mockStorage);
+  assert.deepEqual(prefs0, { hiddenBuiltinIds: [], deletedBuiltinIds: [], orderIds: [], pinnedIds: null });
+
+  const initial = buildOrderedTemplates({ userTemplates: [custom1, custom2], prefs: prefs0, locale: 'vi-VN' });
+  assert.equal(initial.templates.length, 2 + BUILTIN_TEMPLATES.length);
+  assert.equal(initial.pinnedTemplates.length, MAX_PINNED_TEMPLATES);
+  assert.equal(initial.templates[0].id, custom1.id);
+  assert.equal(initial.templates[0].saved, true);
+
+  // Max 5 pin enforcement + unpin + re-pin
+  const blocked = togglePinTemplate(initial.pinnedIds, BUILTIN_TEMPLATES[3].id, MAX_PINNED_TEMPLATES);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'limit_reached');
+
+  const unpinned = togglePinTemplate(initial.pinnedIds, custom2.id, MAX_PINNED_TEMPLATES);
+  assert.equal(unpinned.ok, true);
+  assert.equal(unpinned.pinnedIds.length, 4);
+
+  const repinned = togglePinTemplate(unpinned.pinnedIds, BUILTIN_TEMPLATES[3].id, MAX_PINNED_TEMPLATES);
+  assert.equal(repinned.ok, true);
+  assert.equal(repinned.pinnedIds.length, 5);
+  assert.equal(repinned.pinnedIds[4], BUILTIN_TEMPLATES[3].id);
+
+  const promotedOrder = promoteTemplateInOrder(
+    prefs0.orderIds,
+    'builtin:ca_phe_25k',
+    initial.templates.map((t) => t.id)
+  );
+  assert.equal(promotedOrder[0], 'builtin:ca_phe_25k');
+
+  const movedOrder = moveTemplateInOrder(promotedOrder, custom1.id, -1);
+  assert.deepEqual(movedOrder.slice(0, 2), [custom1.id, 'builtin:ca_phe_25k']);
+
+  // Legacy hiddenBuiltinIds stays deleted on migration + pinnedIds persists
+  saveTemplatePrefs(99, { hiddenBuiltinIds: ['builtin:gui_xe_5k'], orderIds: movedOrder, pinnedIds: repinned.pinnedIds }, mockStorage);
+  const reloadedPrefs = loadTemplatePrefs(99, mockStorage);
+  const reloaded = buildOrderedTemplates({ userTemplates: [custom1, custom2], prefs: reloadedPrefs, locale: 'vi-VN' });
+  assert.equal(reloaded.templates.some((t) => t.id === 'builtin:gui_xe_5k'), false);
+  assert.deepEqual(reloaded.pinnedIds, repinned.pinnedIds.filter((id) => id !== 'builtin:gui_xe_5k'));
+});
+
+test('persistTransactionTemplates and persistTemplatePrefs report storage failures cleanly', async () => {
+  const {
+    createTransactionTemplate,
+    persistTransactionTemplates,
+    persistTemplatePrefs,
+  } = await import('../src/pages/taichinh/transactionTemplates.js');
+
+  const failingStorage = {
+    setItem() {
+      throw new Error('QuotaExceededError');
+    },
+  };
+  const workingStorage = {
+    setItem() {},
+  };
+
+  const sample = createTransactionTemplate({ moTa: 'Trà đá', soTien: 5000, loai: 'chi', danhMuc: 'an_uong' });
+  const tplFail = persistTransactionTemplates(7, [sample], failingStorage);
+  assert.equal(tplFail.persisted, false);
+  assert.equal(tplFail.templates.length, 1);
+
+  const prefsFail = persistTemplatePrefs(7, { hiddenBuiltinIds: ['builtin:gui_xe_5k'], orderIds: [] }, failingStorage);
+  assert.equal(prefsFail.persisted, false);
+  assert.deepEqual(prefsFail.prefs.hiddenBuiltinIds, ['builtin:gui_xe_5k']);
+
+  assert.equal(persistTransactionTemplates(7, [sample], workingStorage).persisted, true);
+  assert.equal(persistTemplatePrefs(7, { hiddenBuiltinIds: [], orderIds: [] }, workingStorage).persisted, true);
+});
+
+test('migrateTemplatesCategory moves templates in deleted category to khac cleanly', async () => {
+  const { createTransactionTemplate, migrateTemplatesCategory } = await import('../src/pages/taichinh/transactionTemplates.js');
+  const coffee = createTransactionTemplate({ moTa: 'Cà phê đặc biệt', soTien: 35000, loai: 'chi', danhMuc: 'custom_coffee' });
+  const thuOther = createTransactionTemplate({ moTa: 'Khác thu', soTien: 90000, loai: 'thu', danhMuc: 'custom_coffee' });
+  const unchanged = createTransactionTemplate({ moTa: 'Phở', soTien: 40000, loai: 'chi', danhMuc: 'an_uong' });
+
+  const result = migrateTemplatesCategory([coffee, thuOther, unchanged], 'chi', 'custom_coffee', 'khac');
+  assert.equal(result.movedCount, 1);
+  assert.equal(result.templates[0].danhMuc, 'khac');
+  assert.equal(result.templates[1].danhMuc, 'custom_coffee');
+  assert.equal(result.templates[2].danhMuc, 'an_uong');
 });

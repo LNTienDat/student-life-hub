@@ -20,3 +20,55 @@ test('avatar uploads reject non-raster, oversized and missing files before decod
   assert.throws(()=>validateAvatarFile({type:'image/jpeg',size:MAX_AVATAR_FILE+1}));
   assert.throws(()=>validateAvatarFile(null));
 });
+
+import { formatVietnamClock } from '../src/utils/vietnamClock.js';
+import { addDays, monday, msUntilNextVietnamMidnight, shortVietnamDate } from '../src/pages/thoikhoabieu/weekUtils.js';
+
+test('formatVietnamClock formats Asia/Ho_Chi_Minh wide and compact strings and flips day at VN midnight', () => {
+  const beforeMidnight = new Date('2026-12-14T16:59:59Z'); // 23:59:59 Mon Dec 14 in VN
+  const afterMidnight = new Date('2026-12-14T17:00:00Z'); // 00:00:00 Tue Dec 15 in VN
+
+  const viBefore = formatVietnamClock(beforeMidnight, 'vi');
+  assert.equal(viBefore.isoDate, '2026-12-14');
+  assert.equal(viBefore.wideDate, 'Thứ Hai, 14 tháng 12');
+  assert.equal(viBefore.timeFull, '23:59:59');
+  assert.equal(viBefore.wide, 'Thứ Hai, 14 tháng 12 · 23:59:59');
+  assert.equal(viBefore.compact, 'T2, 14/12 · 23:59');
+
+  const viAfter = formatVietnamClock(afterMidnight, 'vi');
+  assert.equal(viAfter.isoDate, '2026-12-15');
+  assert.equal(viAfter.wideDate, 'Thứ Ba, 15 tháng 12');
+  assert.equal(viAfter.timeFull, '00:00:00');
+  assert.equal(viAfter.wide, 'Thứ Ba, 15 tháng 12 · 00:00:00');
+  assert.equal(viAfter.compact, 'T3, 15/12 · 00:00');
+
+  const enAfter = formatVietnamClock(afterMidnight, 'en');
+  assert.equal(enAfter.wideDate, 'Tuesday, Dec 15');
+  assert.equal(enAfter.wide, 'Tuesday, Dec 15 · 00:00:00');
+  assert.equal(enAfter.compact, 'Tue, 15/12 · 00:00');
+});
+
+test('weekUtils handles cross-month, cross-year, Sunday weeks, and VN midnight countdown accurately', () => {
+  // Cross-month week containing Wed 2026-12-02 starts Mon 2026-11-30 and ends Sun 2026-12-06
+  assert.equal(monday('2026-12-02'), '2026-11-30');
+  assert.equal(shortVietnamDate('2026-11-30'), '30/11');
+  assert.equal(addDays('2026-11-30', 6), '2026-12-06');
+
+  // Cross-year week containing Sunday 2027-01-03 starts Mon 2026-12-28
+  assert.equal(monday('2027-01-03'), '2026-12-28');
+  assert.equal(addDays('2026-12-28', 6), '2027-01-03');
+  assert.equal(shortVietnamDate('2027-01-03'), '03/01');
+
+  // Previous/next weeks have different full dates for the same weekday
+  const todayIso = '2026-12-15';
+  assert.notEqual(addDays(todayIso, -7), todayIso);
+  assert.notEqual(addDays(todayIso, 7), todayIso);
+
+  // At 23:59:59.500 VN (16:59:59.500Z), midnight wait is ~1000ms (minimum clamp)
+  const nearMidnight = new Date('2026-12-14T16:59:59.500Z');
+  assert.equal(msUntilNextVietnamMidnight(nearMidnight), 1000);
+
+  // At 00:00:00.000 VN (17:00:00.000Z), midnight wait is 24h + 50ms
+  const justAfterMidnight = new Date('2026-12-14T17:00:00.000Z');
+  assert.equal(msUntilNextVietnamMidnight(justAfterMidnight), 86400050);
+});

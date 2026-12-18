@@ -240,3 +240,68 @@ test('EdgeAI isolates storage per user, deduplicates history sync, handles corru
   assert.equal(afterReset.totalSamples, 0);
   assert.equal(afterReset.storageBytes, 0);
 });
+
+test('EdgeAI never suggests archived (daAn: true) finance categories even after training', () => {
+  const storage = createMemoryStorage();
+  assert.equal(trainFinanceSample({
+    userId: 303,
+    loai: 'chi',
+    danhMuc: 'an_uong',
+    moTa: 'Cơm sườn trưa',
+    soTien: 35000,
+    storage,
+  }), true);
+  const activeWithFood = [
+    { ma: 'an_uong', ten: 'Ăn uống', loai: 'chi', daAn: false },
+    { ma: 'khac', ten: 'Khác', loai: 'chi', daAn: false },
+  ];
+  assert.equal(predictFinanceCategory({ userId: 303, text: 'Cơm sườn trưa', amount: 35000, loai: 'chi', categories: activeWithFood, storage })?.label, 'an_uong');
+
+  const foodArchived = [
+    { ma: 'an_uong', ten: 'Ăn uống', loai: 'chi', daAn: true },
+    { ma: 'khac', ten: 'Khác', loai: 'chi', daAn: false },
+  ];
+  const pred = predictFinanceCategory({ userId: 303, text: 'Cơm sườn trưa', amount: 35000, loai: 'chi', categories: foodArchived, storage });
+  assert.notEqual(pred?.label, 'an_uong');
+});
+
+test('remapFinanceCategory migrates custom category weights into khac cleanly', async () => {
+  const { trainFinanceSample, remapFinanceCategory } = await import('../src/services/edgeAiService.js');
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, v); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  trainFinanceSample({ userId: 42, loai: 'chi', danhMuc: 'ca_phe_rieng', moTa: 'Cold brew Arabica', soTien: 55000, weight: 3, storage });
+  const moved = remapFinanceCategory(42, 'chi', 'ca_phe_rieng', 'khac', storage);
+  assert.equal(moved, true);
+  const raw = JSON.parse(storage.getItem('slh:edge_ai:v1:42'));
+  assert.equal(raw.tasks.finance_chi.classDocCounts.ca_phe_rieng, undefined);
+  assert.ok(raw.tasks.finance_chi.classDocCounts.khac > 0);
+  assert.equal(raw.tasks.finance_chi.tokenCounts.ca_phe_rieng, undefined);
+  assert.equal(remapFinanceCategory(42, 'chi', 'ca_phe_rieng', 'khac', storage), false);
+});
+
+test('reconcileFinanceCategories purges inactive/archived category weights into khac on load', async () => {
+  const { trainFinanceSample, reconcileFinanceCategories } = await import('../src/services/edgeAiService.js');
+  const storage = createMemoryStorage();
+  trainFinanceSample({ userId: 77, loai: 'chi', danhMuc: 'tro', moTa: 'Tiền trọ tháng 12', soTien: 2500000, weight: 3, storage });
+  trainFinanceSample({ userId: 77, loai: 'chi', danhMuc: 'an_uong', moTa: 'Cơm trưa', soTien: 35000, weight: 3, storage });
+
+  const changed = reconcileFinanceCategories(77, [
+    { ma: 'an_uong', loai: 'chi', ten: 'Ăn uống', daAn: false },
+    { ma: 'khac', loai: 'chi', ten: 'Khác', daAn: false },
+    { ma: 'khac', loai: 'thu', ten: 'Khác', daAn: false },
+  ], storage);
+  assert.equal(changed, true);
+
+  const raw = JSON.parse(storage.getItem(edgeStorageKey(77)));
+  assert.equal(raw.tasks.finance_chi.classDocCounts.tro, undefined);
+  assert.ok(raw.tasks.finance_chi.classDocCounts.an_uong > 0);
+  assert.ok(raw.tasks.finance_chi.classDocCounts.khac > 0);
+  assert.equal(reconcileFinanceCategories(77, [
+    { ma: 'an_uong', loai: 'chi', ten: 'Ăn uống', daAn: false },
+    { ma: 'khac', loai: 'chi', ten: 'Khác', daAn: false },
+  ], storage), false);
+});

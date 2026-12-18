@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../back/package.json', import.meta.url));
-const { PrismaClient } = require('@prisma/client');
+const { createPrismaClient } = require('./src/prismaClient');
 
 test('public auth theme persists and password visibility is independently controlled', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -31,8 +31,58 @@ test('public auth theme persists and password visibility is independently contro
   await page.screenshot({ path: '../docs/qa/auth-reset-mobile-20261030.png', fullPage: true });
 });
 
+test('retrying a deadline after reload creates it only once', async ({ session: page, account }) => {
+  const prisma = createPrismaClient();
+  const tieuDe = 'Deadline kiểm thử lưu lại';
+  const where = { idNguoiDung: account.user.id, tieuDe };
+  const saved = Promise.withResolvers();
+  const releaseResponse = Promise.withResolvers();
+  let firstPost = true;
+  try {
+    await page.route('**/api/deadline', async (route) => {
+      if (!firstPost || route.request().method() !== 'POST') return route.continue();
+      firstPost = false;
+      try {
+        const response = await route.fetch();
+        saved.resolve(response.status());
+        await releaseResponse.promise;
+        await route.abort().catch(() => {});
+      } catch (error) {
+        saved.reject(error);
+        throw error;
+      }
+    });
+    await page.goto('/deadline');
+    const openForm = page.getByRole('button', { name: 'Tạo deadline', exact: true });
+    const title = page.getByLabel('Tên công việc', { exact: true });
+    const save = page.getByRole('button', { name: 'Lưu công việc', exact: true });
+    await openForm.click();
+    await title.fill(tieuDe);
+    await save.click();
+    expect(await saved.promise).toBe(201);
+    const first = await prisma.deadline.findFirstOrThrow({ where });
+
+    await page.reload();
+    releaseResponse.resolve();
+    await expect(title).toHaveValue(tieuDe);
+    await save.click();
+    await expect(title).toHaveCount(0);
+    expect(await prisma.deadline.findMany({ where, select: { id: true } })).toEqual([{ id: first.id }]);
+
+    // A separately opened form can intentionally create another deadline with the same title.
+    await openForm.click();
+    await title.fill(tieuDe);
+    await save.click();
+    await expect(title).toHaveCount(0);
+    expect(await prisma.deadline.count({ where })).toBe(2);
+  } finally {
+    releaseResponse.resolve();
+    await prisma.$disconnect();
+  }
+});
+
 test('completed work collapses; 24h countdown survives reload, trash restores and settings persist', async ({ session: page, account }) => {
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
   try {
     const d = await prisma.deadline.create({ data: { idNguoiDung: account.user.id, tieuDe: 'Completed E2E', hanChot: new Date(), trangThai: 'hoan_thanh', hoanThanhLuc: new Date() } });
     await page.goto('/deadline');
@@ -48,10 +98,8 @@ test('completed work collapses; 24h countdown survives reload, trash restores an
     await expect(undo).toBeHidden();
     await prisma.deadline.update({ where: { id: d.id }, data: { hoanThanhLuc: new Date(Date.now() - 90000000) } });
     await page.reload();
-    await page.locator('summary').filter({ hasText: 'Đã xóa (1)' }).click();
-    await page.getByRole('button', { name: 'Khôi phục', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Đánh dấu hoàn thành: Completed E2E', exact: true })).toBeVisible();
-    await expect(page.locator('summary').filter({ hasText: 'Đã xóa (0)' })).toBeVisible();
+    await expect(page.locator('summary').filter({ hasText: 'Đã hoàn thành (0)' })).toBeVisible();
+    await expect(page.locator('summary').filter({ hasText: 'Đã xóa (' })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: '../docs/qa/deadline-cleanup-mobile-20261030.png', fullPage: true });

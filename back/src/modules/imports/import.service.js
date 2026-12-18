@@ -1,4 +1,5 @@
 const { normalizeSemester } = require('../../utils/semester.util');
+const { isRetryableConflict } = require('../../utils/transaction.util');
 const { assertNoDatedConflicts } = require('../thoikhoabieu/adjustments.service');
 const { overlaps } = require('../thoikhoabieu/conflicts');
 const ExcelJS = require('exceljs');
@@ -6,8 +7,10 @@ const { Readable } = require('stream');
 
 const columns = {
   subjects: ['ten', 'tinChi', 'hocKy'],
+  subjectsSummary: ['ten', 'tinChi', 'hocKy', 'diem10', 'diem4', 'diemChu'],
   timetable: ['tenMon', 'thu', 'gioBatDau', 'gioKetThuc', 'phongHoc', 'giangVien', 'hocKy'],
 };
+const VALID_LETTER = /^[A-Z][+-]?$/;
 function text(value) {
   if (value == null) return '';
   if (typeof value === 'object') throw new Error('Chỉ dùng giá trị thuần, không dùng công thức, liên kết hoặc ô gộp.');
@@ -21,6 +24,12 @@ function time(value) {
   if (value instanceof Date) return value.toISOString().slice(11, 16);
   return text(value);
 }
+function parseOptionalScore(raw) {
+  const s = text(raw);
+  if (!s) return { empty: true, value: null };
+  const n = Number(s.replace(',', '.'));
+  return { empty: false, value: n };
+}
 function validateRow(kind, row) {
   const errors = [];
   const name = kind === 'subjects' ? row.ten : row.tenMon;
@@ -28,6 +37,18 @@ function validateRow(kind, row) {
   if (!row.hocKy || row.hocKy.length > 100) errors.push('Học kỳ cần có từ 1–100 ký tự.');
   if (kind === 'subjects') {
     if (!Number.isInteger(row.tinChi) || row.tinChi < 1 || row.tinChi > 20) errors.push('Tín chỉ phải là số nguyên từ 1–20.');
+    if (row.diem10 !== undefined && row.diem10 !== '') {
+      const s10 = Number(String(row.diem10).replace(',', '.'));
+      if (!Number.isFinite(s10) || s10 < 0 || s10 > 10) errors.push('Điểm hệ 10 phải từ 0–10.');
+    }
+    if (row.diem4 !== undefined && row.diem4 !== '') {
+      const s4 = Number(String(row.diem4).replace(',', '.'));
+      if (!Number.isFinite(s4) || s4 < 0 || s4 > 4) errors.push('Điểm hệ 4 phải từ 0–4.');
+    }
+    if (row.diemChu !== undefined && row.diemChu !== '') {
+      const letter = String(row.diemChu).trim().toUpperCase();
+      if (letter.length > 4 || !VALID_LETTER.test(letter)) errors.push('Điểm chữ không hợp lệ.');
+    }
   } else {
     if (!Number.isInteger(row.thu) || row.thu < 2 || row.thu > 8) errors.push('Thứ phải từ 2–8 (8 là Chủ nhật).');
     const pattern = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -58,7 +79,7 @@ function checkWorkbookSize(buffer) {
 }
 
 async function parseUpload({ kind, filename, content }) {
-  if (!columns[kind]) throw new Error('Loại dữ liệu nhập không hợp lệ.');
+  if (!['subjects', 'timetable'].includes(kind)) throw new Error('Loại dữ liệu nhập không hợp lệ.');
   if (typeof filename !== 'string' || !/\.(csv|xlsx)$/i.test(filename)) throw new Error('Chỉ nhận .csv hoặc .xlsx.');
   if (typeof content !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(content) || content.length > 1400000) throw new Error('Tệp không hợp lệ hoặc lớn hơn 1 MB.');
   const buffer = Buffer.from(content, 'base64');
@@ -78,7 +99,10 @@ async function parseUpload({ kind, filename, content }) {
   }
   if (!sheet || sheet.rowCount < 2 || sheet.rowCount > 501) throw new Error('Mỗi tệp cần có 1–500 dòng dữ liệu và một dòng tiêu đề.');
   const headers = sheet.getRow(1).values.slice(1).map(text);
-  if (JSON.stringify(headers) !== JSON.stringify(columns[kind])) throw new Error(`Dùng các cột đúng thứ tự: ${columns[kind].join(', ')}.`);
+  const activeCols = kind === 'subjects' && JSON.stringify(headers) === JSON.stringify(columns.subjectsSummary)
+    ? columns.subjectsSummary
+    : columns[kind];
+  if (JSON.stringify(headers) !== JSON.stringify(activeCols)) throw new Error(`Dùng các cột đúng thứ tự: ${activeCols.join(', ')}.`);
   const rows = [];
   const seen = new Set();
   sheet.eachRow((row, number) => {
@@ -86,12 +110,19 @@ async function parseUpload({ kind, filename, content }) {
     const data = {};
     const errors = [];
     try {
-      if (row.cellCount > columns[kind].length) errors.push('Dòng có thừa cột dữ liệu.');
-      columns[kind].forEach((key, index) => {
+      if (row.cellCount > activeCols.length) errors.push('Dòng có thừa cột dữ liệu.');
+      activeCols.forEach((key, index) => {
         const cell = row.getCell(index + 1);
         if (cell.isMerged) throw new Error('Không dùng ô gộp.');
         const value = cell.value;
-        data[key] = ['tinChi', 'thu'].includes(key) ? Number(text(value)) : key.startsWith('gio') ? time(value) : text(value);
+        if (['tinChi', 'thu'].includes(key)) data[key] = Number(text(value));
+        else if (key.startsWith('gio')) data[key] = time(value);
+        else if (key === 'diem10' || key === 'diem4') {
+          const parsed = parseOptionalScore(value);
+          data[key] = parsed.empty ? '' : parsed.value;
+        } else if (key === 'diemChu') {
+          data[key] = text(value).toUpperCase();
+        } else data[key] = text(value);
       });
       data.hocKy = normalizeSemester(data.hocKy);
       errors.push(...validateRow(kind, data));
@@ -101,7 +132,7 @@ async function parseUpload({ kind, filename, content }) {
     seen.add(key);
     rows.push({ line: number, data, errors, skip: false });
   });
-  return { kind, columns: columns[kind], rows };
+  return { kind, columns: activeCols, rows };
 }
 
 async function checkExisting(client, userId, preview) {
@@ -121,7 +152,25 @@ async function commitImport(prisma, userId, preview) {
           error.preview = checked;
           throw error;
         }
-        const data = checked.rows.filter((row) => !row.skip).map((row) => ({ ...row.data, idNguoiDung: userId }));
+        const data = checked.rows.filter((row) => !row.skip).map((row) => {
+          if (checked.kind !== 'subjects') return { ...row.data, idNguoiDung: userId };
+          const d10 = row.data.diem10 !== undefined && row.data.diem10 !== '' ? Math.round(Number(row.data.diem10) * 100) / 100 : null;
+          const d4 = row.data.diem4 !== undefined && row.data.diem4 !== '' ? Math.round(Number(row.data.diem4) * 100) / 100 : null;
+          const dChu = row.data.diemChu ? String(row.data.diemChu).trim().toUpperCase() : null;
+          const hasSum = d10 !== null || d4 !== null || dChu !== null;
+          return {
+            ten: row.data.ten,
+            tinChi: row.data.tinChi,
+            hocKy: row.data.hocKy,
+            idNguoiDung: userId,
+            ...(hasSum ? {
+              tongKetDiem10: d10,
+              tongKetDiem4: d4,
+              tongKetDiemChu: dChu,
+              nguonDiem: 'tong_ket',
+            } : {}),
+          };
+        });
         if (checked.kind === 'timetable' && data.length) {
           const schedules = await tx.thoiKhoaBieu.findMany({ where: { idNguoiDung: userId } });
           for (const row of data) {
@@ -135,7 +184,7 @@ async function commitImport(prisma, userId, preview) {
         return { count: data.length, skipped: checked.rows.length - data.length };
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
-      if (error.code === 'P2034' && attempt < 2) continue;
+      if (isRetryableConflict(error) && attempt < 2) continue;
       throw error;
     }
   }

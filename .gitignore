@@ -30,6 +30,7 @@ tmp_video_review/
 logs/
 back/logs/
 coverage/
+back/jest/
 __pycache__/
 *.pyc
 

@@ -1,12 +1,13 @@
 import { t as tr, getLocale } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useRef, useEffect, useId, memo } from 'react';
 import { Link } from 'react-router-dom';
 import DocumentSources from './DocumentSources';
 import AgentActionCard from './AgentActionCard';
-import { MessageCircle, X, Send, RotateCcw, FileText, GripVertical, Mic, MicOff } from 'lucide-react';
+import { X, Send, RotateCcw, FileText, GripVertical, Mic, MicOff, ThumbsDown } from 'lucide-react';
+import chatbotAvatar from '../assets/chatbot-avatar.jpg';
 import api from '../services/api';
-import { chatbotHistory } from '../services/chatbotHistory';
+import { chatbotHistory, ragSessionContext } from '../services/chatbotHistory';
 import { createVoiceSession, isSpeechRecognitionSupported, mergeVoiceTranscript } from '../utils/speechRecognition';
 
 const POS_STORAGE_KEY = 'slh:chatbot-pos';
@@ -36,13 +37,10 @@ function clampPosition(pos, width, height, viewport) {
 
 const GOI_Y = [
   'Hôm nay học gì & deadline sắp tới?',
-  'Ghi chi 45k trà sữa hôm nay',
-  'Tạo deadline nộp báo cáo ngày mai ưu tiên cao',
   'Giúp mình lập kế hoạch học tuần này',
   'Tháng này chi tiêu bao nhiêu?',
-  'Cách tính điểm GPA theo quy chế?',
 ];
-const LOI_CHAO = { vaiTro: 'bot', noiDung: 'Chào bạn! Mình có thể tra cứu lịch học, deadline, thu chi, giải đáp quy định từ tài liệu tải lên hoặc tư vấn kế hoạch, định hướng học tập bằng AI. Bạn cần mình hỗ trợ gì nào?' };
+const LOI_CHAO = { vaiTro: 'bot', noiDung: 'Chào bạn! Mình giúp xem lịch học, deadline, thu chi và lên kế hoạch học tập.' };
 
 // Text is escaped by React. Never render model output as HTML or execute links.
 function renderMarkdown(text) {
@@ -66,7 +64,14 @@ function Chatbot({ userId }) {
   const [trangThai, setTrangThai] = useState(null);
   const [dangGhiAm, setDangGhiAm] = useState(false);
   const [voiceError, setVoiceError] = useState('');
+  const [docContext, setDocContext] = useState(null);
+  const [feedbackFor, setFeedbackFor] = useState(null);
+  const [feedbackReason, setFeedbackReason] = useState('Sai tài liệu');
+  const [feedbackNote, setFeedbackNote] = useState('');
+  const [feedbackConsent, setFeedbackConsent] = useState(false);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [pos, setPos] = useState(loadSavedPosition);
+  const [panelPos, setPanelPos] = useState(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -152,6 +157,29 @@ function Chatbot({ userId }) {
       window.removeEventListener('keydown', keydown);
     };
   }, [moChat]);
+  useEffect(() => {
+    function onOpenChatbot(event) {
+      const detail = event?.detail || {};
+      if (detail.docTitle) {
+        setDocContext({
+          id: detail.docId ?? null,
+          tieuDe: String(detail.docTitle),
+          trang: Number(detail.trang) || 0,
+          doan: Number(detail.doan) || 0,
+          phamVi: 'tai_lieu',
+        });
+      }
+      setMoChat(true);
+      setCoTinMoi(false);
+      if (typeof detail.prompt === 'string' && detail.prompt.trim()) {
+        setNoiDungNhap(detail.prompt);
+      }
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    }
+    window.addEventListener('slh:open-chatbot', onOpenChatbot);
+    return () => window.removeEventListener('slh:open-chatbot', onOpenChatbot);
+  }, []);
+
   useEffect(() => () => {
     requestRef.current?.abort();
     dragCleanupRef.current?.();
@@ -172,57 +200,64 @@ function Chatbot({ userId }) {
 
   function startDrag(event) {
     if (event.button !== undefined && event.button !== 0) return;
-    const rect = wrapperRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (event.target.closest('button, a, input') && event.currentTarget !== launcherRef.current) return;
     dragCleanupRef.current?.();
-    const drag = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startLeft: rect.left,
-      startTop: rect.top,
-      width: rect.width,
-      height: rect.height,
-    };
-    dragRef.current = drag;
+    const element = wrapperRef.current;
+    const rect = element?.getBoundingClientRect();
+    if (!rect) return;
+    const handle = event.currentTarget;
+    const pointerId = event.pointerId;
+    const startX = event.clientX, startY = event.clientY;
+    const movingPanel = moChat;
+    const bounds = { width: window.innerWidth, height: window.innerHeight };
+    let latestPos = null, frame = null;
     movedRef.current = false;
-    let latestPos = null;
+    dragRef.current = { pointerId };
+    handle.setPointerCapture?.(pointerId);
+    element.style.willChange = 'transform';
 
+    function paint() {
+      frame = null;
+      if (latestPos) element.style.transform = `translate3d(${latestPos.left}px, ${latestPos.top}px, 0)`;
+    }
     function onMove(ev) {
-      if (ev.pointerId !== drag.pointerId) return;
-      const dx = ev.clientX - drag.startX;
-      const dy = ev.clientY - drag.startY;
+      if (ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
       if (!movedRef.current && Math.hypot(dx, dy) <= 5) return;
       movedRef.current = true;
-      latestPos = clampPosition(
-        { left: drag.startLeft + dx, top: drag.startTop + dy },
-        drag.width,
-        drag.height,
-        { width: window.innerWidth, height: window.innerHeight }
-      );
-      setPos(latestPos);
+      latestPos = clampPosition({ left: rect.left + dx, top: rect.top + dy }, rect.width, rect.height, bounds);
+      if (frame === null) frame = requestAnimationFrame(paint);
     }
-
     function cleanup() {
+      if (frame !== null) cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
+      handle.removeEventListener('lostpointercapture', onEnd);
+      if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
+      element.style.willChange = '';
+      dragRef.current = null;
       if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     }
-
     function onEnd(ev) {
-      if (ev.pointerId !== drag.pointerId) return;
+      if (ev.pointerId !== pointerId) return;
+      if (ev.type === 'pointerup') onMove(ev);
+      if (frame !== null) cancelAnimationFrame(frame);
+      paint();
       cleanup();
-      dragRef.current = null;
       if (latestPos) {
-        try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(latestPos)); } catch { /* Optional */ }
+        if (movingPanel) setPanelPos(latestPos);
+        else {
+          setPos(latestPos);
+          try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(latestPos)); } catch { /* Optional */ }
+        }
       }
     }
-
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
+    handle.addEventListener('lostpointercapture', onEnd);
   }
 
   function abortVoice() {
@@ -270,22 +305,38 @@ function Chatbot({ userId }) {
     session.start();
   }
 
-  async function guiTinNhan(text) {
+  async function guiTinNhan(text, options = {}) {
     abortVoice();
     setVoiceError('');
-    const content = text.trim();
+    const content = String(text || '').trim();
     if (!content || content.length > 2000 || requestRef.current) return;
+    const cheDo = options.forceMode || 'auto';
+    const nextScope = options.phamVi && docContext ? { ...docContext, phamVi: options.phamVi } : docContext;
+    if (options.phamVi && docContext) setDocContext(nextScope);
+    const nguCanhTaiLieu = nextScope?.id
+      ? { idTaiLieu: nextScope.id, trang: nextScope.trang || 0, doan: nextScope.doan || 0, phamVi: nextScope.phamVi || 'tai_lieu' }
+      : undefined;
+    const { lichSuTaiLieu, nguonTruoc } = cheDo === 'ai' ? { lichSuTaiLieu: [], nguonTruoc: [] } : ragSessionContext(tinNhans, nextScope);
+
     const controller = new AbortController();
     requestRef.current = controller;
     const lichSu = chatbotHistory(tinNhans);
-    setTinNhans((prev) => [...prev, { vaiTro: 'user', noiDung: content, cheDo: 'auto' }]);
+    setTinNhans((prev) => [...prev, { vaiTro: 'user', noiDung: content, cheDo, docId: nextScope?.id ?? null }]);
     setNoiDungNhap(''); setDangGui(true); setLoi(null);
     try {
       const res = await api.post('/chatbot/hoi-dap', {
-        tinNhan: content, lichSu, cheDo: 'auto', dongYGuiAI: dongY, dungDuLieuCaNhan: dungDuLieu, dungAI: dongY,
+        tinNhan: content,
+        lichSu,
+        cheDo,
+        dongYGuiAI: dongY,
+        dungDuLieuCaNhan: dungDuLieu,
+        dungAI: dongY,
+        ...(nguCanhTaiLieu ? { nguCanhTaiLieu } : {}),
+        ...(lichSuTaiLieu.length ? { lichSuTaiLieu } : {}),
+        ...(nguonTruoc.length ? { nguonTruoc } : {}),
       }, { signal: controller.signal, timeout: 25000 });
       if (!controller.signal.aborted) {
-        setTinNhans(prev => [...prev, { vaiTro: 'bot', noiDung: res.data.traLoi, ...res.data }]);
+        setTinNhans(prev => [...prev, { vaiTro: 'bot', noiDung: res.data.traLoi, sourceQuestion: content, ...res.data }]);
         if (!moChatRef.current) setCoTinMoi(true);
       }
     } catch (error) {
@@ -299,15 +350,48 @@ function Chatbot({ userId }) {
     }
   }
 
-  const panelW = moChat ? (viewport.width >= 640 ? 420 : Math.max(280, viewport.width - 24)) : 56;
-  const panelH = moChat ? Math.min(640, Math.max(320, viewport.height - 32)) : 56;
-  const safePos = clampPosition(pos, panelW, panelH, viewport);
+  async function guiPhanHoiChuaDung(msgIndex, tin) {
+    if (!feedbackConsent || feedbackBusy) return;
+    setFeedbackBusy(true);
+    try {
+      await api.post('/feedback', {
+        loai: 'chatbot',
+        tieuDe: `Chatbot: ${feedbackReason}`.slice(0, 120),
+        noiDung: [
+          `Lý do: ${feedbackReason}`,
+          tin.sourceQuestion ? `Câu hỏi: ${tin.sourceQuestion}` : '',
+          docContext?.tieuDe ? `Tài liệu: ${docContext.tieuDe}` : '',
+          feedbackNote.trim() ? `Ghi chú: ${feedbackNote.trim()}` : '',
+        ].filter(Boolean).join('\n').slice(0, 2000),
+        trang: typeof window !== 'undefined' ? window.location.pathname : '/dashboard',
+      });
+      setTinNhans((prev) => prev.map((item, idx) => (idx === msgIndex ? { ...item, feedbackSent: true } : item)));
+      setFeedbackFor(null);
+      setFeedbackNote('');
+      setFeedbackConsent(false);
+    } catch {
+      /* Preserve inline form so user can retry without losing their note. */
+    } finally {
+      setFeedbackBusy(false);
+    }
+  }
+
+  const panelW = viewport.width >= 640 ? 420 : Math.max(0, viewport.width - 24);
+  const panelH = Math.min(640, Math.max(0, viewport.height - 32));
+  const launcherPos = clampPosition(pos || {
+    left: viewport.width - 76,
+    top: viewport.height - (viewport.width >= 1024 ? 76 : 144),
+  }, 56, 56, viewport);
+  const safePos = moChat ? clampPosition(panelPos || {
+    left: launcherPos.left + 56 - panelW,
+    top: launcherPos.top + 56 - panelH,
+  }, panelW, panelH, viewport) : launcherPos;
 
   return (
     <div
       ref={wrapperRef}
-      style={safePos ? { left: safePos.left, top: safePos.top } : undefined}
-      className={safePos ? 'fixed z-40' : 'fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 lg:bottom-5 lg:right-5 z-40'}
+      style={{ transform: `translate3d(${safePos.left}px, ${safePos.top}px, 0)` }}
+      className="fixed left-0 top-0 z-40"
     >
       {moChat && (
         <section id={dialogId} role="dialog" aria-labelledby={titleId} className="flex flex-col w-[calc(100vw-1.5rem)] sm:w-[420px] h-[640px] max-h-[calc(100dvh-2rem)] rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 shadow-2xl overflow-hidden">
@@ -317,7 +401,9 @@ function Chatbot({ userId }) {
             className="flex shrink-0 cursor-move touch-none select-none items-center gap-1.5 px-3 py-2 border-b dark:border-gray-700"
           >
             <GripVertical size={16} aria-hidden="true" className="shrink-0 text-gray-400" />
-            <MessageCircle size={20} aria-hidden="true" className="shrink-0 text-ink-600 dark:text-ink-300" />
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white p-0.5 shadow-xs dark:border-slate-600">
+              <img draggable={false} src={chatbotAvatar} alt="" className="h-full w-full rounded-full object-contain" />
+            </span>
             <h2 id={titleId} className="font-semibold flex-1 truncate text-sm sm:text-base">{tr("Trợ lý LifeHub")}</h2>
             <Link
               to="/tai-lieu"
@@ -344,8 +430,41 @@ function Chatbot({ userId }) {
             {tinNhans.map((tin, i) => (
               <div key={i} className={'flex ' + (tin.vaiTro === 'user' ? 'justify-end' : 'justify-start')}>
                 <div className={'max-w-[92%] break-words [overflow-wrap:anywhere] rounded-xl px-3 py-2 text-sm ' + (tin.vaiTro === 'user' ? 'bg-ink-600 text-white' : 'bg-gray-100 dark:bg-gray-700')}>
-                  {tin.nguon && <div className="text-[11px] mb-1 text-gray-500 dark:text-gray-300">{tin.nguon === 'rag' ? tr('AI dựa trên tài liệu') : tin.nguon === 'tai_lieu' ? tr('Tra cứu tài liệu') : tin.nguon === 'ai' ? tr('Gợi ý từ AI') : tin.nguon === 'agent' ? tr('Đề xuất thao tác') : tin.nguon === 'goi_y' ? tr('Gợi ý làm rõ') : tr('Dữ liệu LifeHub')}{tin.capNhatLuc && Number.isFinite(new Date(tin.capNhatLuc).getTime()) && ' · ' + new Date(tin.capNhatLuc).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</div>}
+                  {tin.nguon && <div className="text-[11px] mb-1 text-gray-500 dark:text-gray-300">{tin.nguon === 'rag' ? tr('AI dựa trên tài liệu') : tin.nguon === 'tai_lieu' ? tr('Tra cứu tài liệu') : tin.nguon === 'ai' ? (tin.kienThucChung ? tr('Gợi ý từ AI · Kiến thức chung (không từ tài liệu)') : tr('Gợi ý từ AI')) : tin.nguon === 'agent' ? tr('Đề xuất thao tác') : tin.nguon === 'goi_y' ? tr('Gợi ý làm rõ') : tr('Dữ liệu LifeHub')}{tin.capNhatLuc && Number.isFinite(new Date(tin.capNhatLuc).getTime()) && ' · ' + new Date(tin.capNhatLuc).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</div>}
                   {tin.vaiTro === 'bot' ? renderMarkdown(tin === LOI_CHAO ? tr(tin.noiDung) : tin.noiDung) : tin.noiDung}
+                  {(tin.canXacNhanKienThucChung || tin.coTheMoRongThuVien) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {Array.isArray(tin.thamKhao) && tin.thamKhao.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTinNhans((prev) => prev.map((item, idx) => (idx === i ? { ...item, showSources: true } : item)))}
+                          className="rounded-lg border border-slate-300 dark:border-slate-500 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+                        >
+                          {tr('Xem đoạn gốc')}
+                        </button>
+                      )}
+                      {tin.coTheMoRongThuVien && tin.sourceQuestion && (
+                        <button
+                          type="button"
+                          disabled={dangGui}
+                          onClick={() => guiTinNhan(tin.sourceQuestion, { phamVi: 'tat_ca' })}
+                          className="rounded-lg border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-200 hover:bg-blue-100 disabled:opacity-50"
+                        >
+                          {tr('Tìm trong cả thư viện')}
+                        </button>
+                      )}
+                      {tin.canXacNhanKienThucChung && tin.sourceQuestion && dongY && trangThai?.aiSanSang && (
+                        <button
+                          type="button"
+                          disabled={dangGui}
+                          onClick={() => guiTinNhan(tin.sourceQuestion, { forceMode: 'ai' })}
+                          className="rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 disabled:opacity-50"
+                        >
+                          {tr('Giải thích bằng kiến thức chung')}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {Array.isArray(tin.goiY) && tin.goiY.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {tin.goiY.map((item, idx) => (
@@ -370,8 +489,71 @@ function Chatbot({ userId }) {
                       onStateChange={(nextState) => setTinNhans((prev) => prev.map((item, idx) => (idx === i ? { ...item, actionState: nextState } : item)))}
                     />
                   )}
-                  <DocumentSources sources={tin.thamKhao} onOpen={closeChat} />
+                  <DocumentSources sources={tin.thamKhao} onOpen={closeChat} forceExpanded={Boolean(tin.showSources)} />
                   {tin.biRutGon && <p className="mt-2 text-xs">{tr("Câu trả lời đã rút gọn. Bạn có thể hỏi tiếp từng ý.")}</p>}
+                  {tin.vaiTro === 'bot' && ['rag', 'tai_lieu', 'ai'].includes(tin.nguon) && (
+                    <div className="mt-2 border-t border-slate-200/70 pt-1.5 dark:border-slate-600/60">
+                      {tin.feedbackSent ? (
+                        <span className="text-[11px] text-emerald-600 dark:text-emerald-400">{tr('Đã ghi nhận phản hồi')}</span>
+                      ) : feedbackFor === i ? (
+                        <div className="mt-1 space-y-2 rounded-lg bg-white/90 p-2 text-xs dark:bg-gray-800">
+                          <div className="flex flex-wrap gap-1">
+                            {['Sai tài liệu', 'Sai trang hoặc đoạn', 'Hiểu nhầm câu hỏi', 'Trả lời thiếu'].map((reason) => (
+                              <button
+                                key={reason}
+                                type="button"
+                                onClick={() => setFeedbackReason(reason)}
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-medium border ${
+                                  feedbackReason === reason
+                                    ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-200'
+                                    : 'border-slate-200 text-slate-600 dark:border-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {tr(reason)}
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={feedbackNote}
+                            onChange={(e) => setFeedbackNote(e.target.value)}
+                            placeholder={tr('Đáp án hoặc ghi chú thêm (tùy chọn)…')}
+                            className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-xs dark:border-slate-600"
+                          />
+                          <label className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={feedbackConsent}
+                              onChange={(e) => setFeedbackConsent(e.target.checked)}
+                              className="mt-0.5 h-3.5 w-3.5"
+                            />
+                            <span>{tr('Đồng ý chia sẻ câu hỏi này (đã ẩn thông tin cá nhân) để cải thiện bộ đánh giá')}</span>
+                          </label>
+                          <div className="flex justify-end gap-1.5">
+                            <button type="button" onClick={() => setFeedbackFor(null)} className="px-2 py-1 text-[11px] text-slate-500">{tr('Hủy')}</button>
+                            <button
+                              type="button"
+                              disabled={!feedbackConsent || feedbackBusy}
+                              onClick={() => guiPhanHoiChuaDung(i, tin)}
+                              className="rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+                            >
+                              {feedbackBusy ? tr('Đang gửi…') : tr('Gửi góp ý')}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => { setFeedbackFor(i); setFeedbackReason('Sai tài liệu'); setFeedbackNote(''); setFeedbackConsent(false); }}
+                          className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white"
+                        >
+                          <ThumbsDown size={11} aria-hidden="true" />
+                          <span>{tr('Chưa đúng')}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -388,6 +570,32 @@ function Chatbot({ userId }) {
             <div role="status" className="shrink-0 mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
               <span>{tr(voiceError)}</span>
               <button type="button" onClick={() => setVoiceError('')} className="p-0.5 text-amber-700 hover:text-amber-900 dark:text-amber-300" aria-label={tr("Đóng thông báo giọng nói")}>
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {docContext?.tieuDe && (
+            <div className="shrink-0 mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs text-blue-800 dark:border-blue-800/70 dark:bg-blue-950/50 dark:text-blue-200">
+              <span className="min-w-0 flex-1 truncate">
+                {tr('Đang hỏi về:')} <strong>{docContext.tieuDe}</strong>
+                {docContext.trang > 0 ? ` · ${tr('Trang')} ${docContext.trang}` : ''}
+              </span>
+              {docContext.id && (
+                <button
+                  type="button"
+                  onClick={() => setDocContext((prev) => prev ? { ...prev, phamVi: prev.phamVi === 'tat_ca' ? 'tai_lieu' : 'tat_ca' } : prev)}
+                  className="shrink-0 rounded-md border border-blue-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-700 dark:bg-gray-800 dark:text-blue-200"
+                  title={tr('Đổi phạm vi tìm kiếm tài liệu')}
+                >
+                  {docContext.phamVi === 'tat_ca' ? tr('Cả thư viện') : tr('Trong bài này')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDocContext(null)}
+                className="shrink-0 p-0.5 text-blue-700 hover:text-blue-900 dark:text-blue-300"
+                aria-label={tr('Bỏ ngữ cảnh tài liệu')}
+              >
                 <X size={14} />
               </button>
             </div>
@@ -439,13 +647,13 @@ function Chatbot({ userId }) {
             openChat();
           }}
           title={dangGui ? tr("Trợ lý đang trả lời… Kéo để di chuyển") : tr("Mở trợ lý LifeHub (kéo để di chuyển)")}
-          className="relative w-14 h-14 cursor-grab active:cursor-grabbing touch-none rounded-full bg-ink-600 dark:bg-ink-500 text-white shadow-xl flex items-center justify-center transition-transform hover:scale-105"
+          className="relative w-14 h-14 cursor-grab active:cursor-grabbing touch-none rounded-full border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5 dark:border-slate-600"
           aria-label={tr("Mở trợ lý LifeHub")}
           aria-haspopup="dialog"
           aria-expanded={moChat}
           aria-controls={dialogId}
         >
-          <MessageCircle size={25} />
+          <img draggable={false} src={chatbotAvatar} alt="" className="h-full w-full rounded-full object-contain select-none pointer-events-none" />
           {dangGui && (
             <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-80" />
@@ -460,4 +668,4 @@ function Chatbot({ userId }) {
     </div>
   );
 }
-export default Chatbot;
+export default memo(Chatbot);

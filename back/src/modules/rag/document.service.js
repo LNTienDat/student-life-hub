@@ -107,7 +107,22 @@ async function deleteDocument(idNguoiDung, id) {
   const result = await prisma.taiLieuRag.deleteMany({ where: { idNguoiDung, id: numId } });
   if (!result.count) throw httpError(404, 'Không tìm thấy tài liệu.');
 }
-async function searchableDocuments(idNguoiDung) {
+async function searchableDocuments(idNguoiDung, scope = {}) {
+  const { idTaiLieu, phamVi } = scope || {};
+  if (idTaiLieu !== undefined && idTaiLieu !== null && idTaiLieu !== '' && phamVi !== 'tat_ca') {
+    const rawId = String(idTaiLieu).trim();
+    if (rawId === guide.id) return [guide];
+    const numId = Number(rawId);
+    if (!Number.isSafeInteger(numId) || numId <= 0) {
+      throw httpError(400, 'ID tài liệu không hợp lệ.');
+    }
+    const doc = await prisma.taiLieuRag.findFirst({
+      where: { idNguoiDung, id: numId },
+      select: { id: true, tieuDe: true, tenTep: true, cacDoan: true },
+    });
+    if (!doc) throw httpError(404, 'Không tìm thấy tài liệu.');
+    return [doc];
+  }
   const docs = await prisma.taiLieuRag.findMany({ where: { idNguoiDung }, select: { id: true, tieuDe: true, tenTep: true, cacDoan: true }, orderBy: { id: 'asc' } });
   return [...docs, guide];
 }

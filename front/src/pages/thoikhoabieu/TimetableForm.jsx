@@ -33,6 +33,7 @@ function TimetableForm({
       onClose={onCancel}
       busy={saving}
       wide
+      protectUnsaved
       title={dangSuaId ? 'Cập nhật lịch lặp hằng tuần' : 'Thêm lịch lặp hằng tuần'}
     >
       <form onSubmit={onSubmit}>
@@ -51,7 +52,7 @@ function TimetableForm({
         </label>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <label htmlFor="tkb-ten-mon" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Tên môn học")}</label>
+            <label htmlFor="tkb-ten-mon" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Tên môn học")}<span aria-hidden="true" className="ml-0.5 text-rose-500 after:content-['*']" /></label>
             <input
               id="tkb-ten-mon"
               maxLength={100}
@@ -81,7 +82,7 @@ function TimetableForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="tkb-gio-bat-dau" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giờ bắt đầu")}</label>
+              <label htmlFor="tkb-gio-bat-dau" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giờ bắt đầu")}<span aria-hidden="true" className="ml-0.5 text-rose-500 after:content-['*']" /></label>
               <input
                 id="tkb-gio-bat-dau"
                 type="time"
@@ -92,7 +93,7 @@ function TimetableForm({
               />
             </div>
             <div>
-              <label htmlFor="tkb-gio-ket-thuc" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giờ kết thúc")}</label>
+              <label htmlFor="tkb-gio-ket-thuc" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Giờ kết thúc")}<span aria-hidden="true" className="ml-0.5 text-rose-500 after:content-['*']" /></label>
               <input
                 id="tkb-gio-ket-thuc"
                 type="time"
@@ -129,13 +130,10 @@ function TimetableForm({
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end gap-3">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onCancel}
-            className="min-h-11 rounded-xl px-5 py-2.5 font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-700"
-          >{tr("Hủy bỏ")}</button>
+        <div className="mt-6 flex items-center justify-between gap-3">
+          <p className="text-xs text-slate-400 dark:text-slate-500">
+            <span aria-hidden="true" className="text-rose-500">*</span> {tr('Bắt buộc')}
+          </p>
           <button
             type="submit"
             disabled={saving}

@@ -9,6 +9,7 @@ export const deadlineService = {
   xoaDeadline: (id) => api.delete(`/deadline/${id}`),
   hoanThanhDeadline: (id) => api.patch(`/deadline/${id}/hoan-thanh`),
   layDeadlineSapToi: (soNgay = 7, hocKy) => api.get('/deadline/sap-toi', { params: { soNgay, hocKy } }),
+  layNgayLe: (from, to) => api.get('/holidays', { params: { from, to } }),
 };
 
 export default deadlineService;

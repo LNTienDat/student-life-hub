@@ -15,7 +15,7 @@ function SubjectGpaChart({ gpaTheoKy = [], displayMode = 'both' }) {
 
   return (
     <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60">
-      <h2 className="font-display font-semibold text-slate-800 dark:text-slate-200 mb-6 flex items-center gap-2">
+      <h2 className="font-display text-lg font-semibold text-slate-800 dark:text-slate-200 mb-6 flex items-center gap-2">
         <BarChartIcon className="w-5 h-5 text-ink-500 dark:text-ink-300" />
         {tr("Biểu đồ GPA theo học kỳ")} {useScale4 ? '(Hệ 4)' : '(Hệ 10)'}
       </h2>

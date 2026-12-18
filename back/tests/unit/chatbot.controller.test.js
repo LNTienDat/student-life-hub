@@ -118,3 +118,35 @@ test('auto mode returns clarification suggestions instead of dead-end fallback f
   });
   expect(ai.hoiGemini).not.toHaveBeenCalled();
 });
+
+test('auto mode fallback does not call Gemini when dungAI is explicitly false even with dongYGuiAI=true', async () => {
+  service.timChuDe.mockReturnValue([]);
+  answerDocumentQuestion.mockResolvedValueOnce({ nguon: 'tai_lieu', traLoi: 'Chưa tìm thấy.', thamKhao: [] });
+  const res = response();
+  await guiTinNhan({ user: { id: 42 }, body: { tinNhan: 'Tư vấn kế hoạch học tập', cheDo: 'auto', dungAI: false, dongYGuiAI: true } }, res);
+  expect(ai.hoiGemini).not.toHaveBeenCalled();
+  expect(res.json.mock.calls[0][0].nguon).toBe('tai_lieu');
+});
+
+test('unverified RAG answer in auto mode keeps excerpts and does not silently fall through to general AI', async () => {
+  service.timChuDe.mockReturnValue([]);
+  ai.cauHinhAI.mockReturnValue({ sanSang: true });
+  answerDocumentQuestion
+    .mockResolvedValueOnce({ nguon: 'tai_lieu', ketQua: 'trich_doan', thamKhao: [{ ma: 'S1', idTaiLieu: 1, trang: 1, doan: 1, noiDung: 'Đoạn gốc' }] })
+    .mockResolvedValueOnce({
+      nguon: 'tai_lieu',
+      ketQua: 'khong_xac_minh_duoc',
+      traLoi: 'AI chưa tạo được câu trả lời có dẫn nguồn đầy đủ từ tài liệu.',
+      thamKhao: [{ ma: 'S1', idTaiLieu: 1, trang: 1, doan: 1, noiDung: 'Đoạn gốc' }],
+      canXacNhanKienThucChung: true,
+    });
+  const res = response();
+  await guiTinNhan({ user: { id: 42 }, body: { tinNhan: 'Chi tiết chưa có trong bài?', cheDo: 'auto', dungAI: true, dongYGuiAI: true } }, res);
+  expect(ai.hoiGemini).not.toHaveBeenCalled();
+  expect(res.json.mock.calls[0][0]).toMatchObject({
+    nguon: 'tai_lieu',
+    ketQua: 'khong_xac_minh_duoc',
+    canXacNhanKienThucChung: true,
+    thamKhao: [expect.objectContaining({ noiDung: 'Đoạn gốc' })],
+  });
+});

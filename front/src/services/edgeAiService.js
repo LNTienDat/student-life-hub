@@ -376,3 +376,46 @@ export function replaceEdgeModelFromSync(userId, serialized, storage = null) {
     return false;
   }
 }
+
+export function remapFinanceCategory(userId, loai, fromCode, toCode = 'khac', storage = null) {
+  if (!isValidUserId(userId) || !fromCode || !toCode || fromCode === toCode) return false;
+  const { model, store } = loadModel(userId, storage);
+  if (!store) return false;
+  const task = loai === 'thu' ? 'finance_thu' : 'finance_chi';
+  if (!model.remapLabel(task, fromCode, toCode)) return false;
+  const ok = saveModel(userId, model, store);
+  if (ok) notifyListeners(userId, { source: 'category_delete', loai, fromCode, toCode });
+  return ok;
+}
+
+export function reconcileFinanceCategories(userId, activeCategories = [], storage = null) {
+  if (!isValidUserId(userId) || !Array.isArray(activeCategories) || !activeCategories.length) return false;
+  const { model, store } = loadModel(userId, storage);
+  if (!store) return false;
+  const serialized = model.serialize(userId);
+  let changed = false;
+
+  for (const [loai, task] of [['chi', 'finance_chi'], ['thu', 'finance_thu']]) {
+    const activeCodes = new Set(
+      activeCategories.filter((c) => c && c.loai === loai && !c.daAn && c.ma).map((c) => c.ma)
+    );
+    activeCodes.add('khac');
+    const taskState = serialized.tasks?.[task];
+    if (!taskState) continue;
+    const labels = new Set([
+      ...Object.keys(taskState.classDocCounts || {}),
+      ...Object.keys(taskState.tokenCounts || {}),
+      ...Object.keys(taskState.classTokenTotals || {}),
+    ]);
+    for (const code of labels) {
+      if (!activeCodes.has(code) && model.remapLabel(task, code, 'khac')) {
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) return false;
+  const ok = saveModel(userId, model, store);
+  if (ok) notifyListeners(userId, { source: 'category_reconcile' });
+  return ok;
+}

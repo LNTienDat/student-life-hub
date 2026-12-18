@@ -13,11 +13,12 @@ function Profile() {
   useLanguage();
   const { dangNhap, user, capNhatUser } = useAuth();
   const saveLock = useRef(false);
+  const dirtyNameRef = useRef(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [ten, setTen] = useState('');
-  const [email, setEmail] = useState('');
+  const [ten, setTen] = useState(() => user?.ten || '');
+  const [email, setEmail] = useState(() => user?.email || '');
   const [thongBao, setThongBao] = useState(null);
 
   // Đổi email
@@ -38,7 +39,8 @@ function Profile() {
   const [dangTai, setDangTai] = useState(false);
   const [dangTaiMK, setDangTaiMK] = useState(false);
 
-  // Góp ý & Báo lỗi
+  // Trợ giúp / Góp ý & Báo lỗi
+  const [hienHopThoaiTroGiup, setHienHopThoaiTroGiup] = useState(false);
   const [loaiGopY, setLoaiGopY] = useState('gop_y');
   const [tieuDeGopY, setTieuDeGopY] = useState('');
   const [noiDungGopY, setNoiDungGopY] = useState('');
@@ -77,7 +79,7 @@ function Profile() {
         const res = await api.get('/auth/ho-so');
         if (!active) return;
         const u = res.data?.user || {};
-        setTen(u.ten || '');
+        if (!dirtyNameRef.current) setTen(u.ten || '');
         setEmail(u.email || '');
         if (u.id) capNhatUser(u);
       } catch (error) {
@@ -96,6 +98,7 @@ function Profile() {
     setDangTai(true);
     try {
       const res = await api.put('/auth/ho-so', { ten });
+      dirtyNameRef.current = false;
       const token = localStorage.getItem('token');
       dangNhap(res.data.user, token);
       setThongBao({ loai: 'success', text: 'Cập nhật họ tên thành công!' });
@@ -166,13 +169,13 @@ function Profile() {
     }
   }
 
-  if (profileLoading) return <p role="status" className="p-6">{tr("Đang tải hồ sơ…")}</p>;
+  if (profileLoading && !email) return <p role="status" className="p-6">{tr("Đang tải hồ sơ…")}</p>;
   if (profileError) return <div role="alert" className="p-6"><p>{tr(profileError)}</p><button type="button" className="mt-3 font-semibold text-ink-600" onClick={() => { setProfileError(''); setProfileLoading(true); setRetry(n => n + 1); }}>{tr("Thử tải lại")}</button></div>;
 
   return (
     <div className="w-full min-w-0 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
+        <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/80 dark:text-rose-300">
             <User className="w-5 h-5" />
           </span>
@@ -209,7 +212,10 @@ function Profile() {
                 <input
                   id="profile-name"
                   value={ten}
-                  onChange={(e) => setTen(e.target.value)}
+                  onChange={(e) => {
+                    dirtyNameRef.current = true;
+                    setTen(e.target.value);
+                  }}
                   maxLength={100}
                   placeholder={tr("Nhập họ và tên...")}
                   className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink-500/30 dark:focus:ring-ink-500/30 transition-shadow"
@@ -321,20 +327,31 @@ function Profile() {
 
       </div>
 
-      {/* Góp ý & Chính sách sản phẩm */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <form onSubmit={xuLyGuiGopY} className="bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 flex flex-col justify-between gap-4 h-full">
-          <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-xl">
-              <MessageSquarePlus className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-display font-semibold text-lg text-slate-800 dark:text-slate-200">{tr("Góp ý & Báo lỗi")}</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{tr("Giúp chúng tôi hoàn thiện độ chính xác OCR và trải nghiệm sản phẩm.")}</p>
-            </div>
-          </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 text-sm text-slate-600 dark:border-slate-700/70 dark:text-slate-300">
+        <button
+          type="button"
+          onClick={() => { setThongBaoGopY(null); setHienHopThoaiTroGiup(true); }}
+          className="inline-flex min-h-10 items-center gap-1.5 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+          <span>{tr('Trợ giúp & Góp ý')}</span>
+        </button>
+        <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+          <Link to="/chinh-sach#quyen-rieng-tu" className="inline-flex min-h-10 items-center gap-1 hover:text-slate-900 hover:underline dark:hover:text-white">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span>{tr('Quyền riêng tư')}</span>
+          </Link>
+          <Link to="/chinh-sach#dieu-khoan" className="inline-flex min-h-10 items-center hover:text-slate-900 hover:underline dark:hover:text-white">
+            {tr('Điều khoản')}
+          </Link>
+        </div>
+      </footer>
 
+      <ModalDialog open={hienHopThoaiTroGiup} onClose={() => setHienHopThoaiTroGiup(false)} busy={dangGuiGopY} title="Trợ giúp & Góp ý">
+        <form onSubmit={xuLyGuiGopY} className="space-y-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {tr("Giúp chúng tôi hoàn thiện độ chính xác OCR và trải nghiệm sản phẩm.")}
+          </p>
           {thongBaoGopY && (
             <div role={thongBaoGopY.loai === 'error' ? 'alert' : 'status'} className={`flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium ${thongBaoGopY.loai === 'success' ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400'}`}>
               {thongBaoGopY.loai === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
@@ -361,35 +378,13 @@ function Profile() {
             <label htmlFor="feedback-content" className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1.5">{tr("Chi tiết")}</label>
             <textarea id="feedback-content" rows={3} value={noiDungGopY} onChange={(e) => setNoiDungGopY(e.target.value)} disabled={dangGuiGopY} maxLength={2000} required placeholder={tr("Mô tả điều bạn gặp phải hoặc mong muốn cải thiện...")} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-sm" />
           </div>
-          </div>
 
           <button type="submit" disabled={dangGuiGopY} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-70">
             <Send className="w-4 h-4" aria-hidden="true" />
             {dangGuiGopY ? tr('Đang gửi...') : tr('Gửi phản hồi')}
           </button>
         </form>
-
-        <div className="bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-xl">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="font-display font-semibold text-lg text-slate-800 dark:text-slate-200">{tr("Quyền riêng tư & Điều khoản")}</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{tr("Minh bạch cách lưu trữ dữ liệu và xử lý AI/OCR")}</p>
-              </div>
-            </div>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              {tr("Mặc định quét ảnh chạy trên máy bạn. Ảnh hoặc nội dung tài liệu chỉ gửi tới AI khi bạn chủ động bấm nút đọc bằng AI hoặc bật Trợ lý AI.")}
-            </p>
-          </div>
-          <Link to="/chinh-sach" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-700">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            {tr("Xem Chính sách bảo mật & Điều khoản")}
-          </Link>
-        </div>
-      </div>
+      </ModalDialog>
 
       <ModalDialog open={hienFormEmail} onClose={() => datTrangThaiDoiEmail(false)} busy={dangTaiEmail} title="Đổi email">
         <form onSubmit={xuLyDoiEmail} autoComplete="off" className="space-y-4">

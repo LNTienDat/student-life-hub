@@ -2,7 +2,7 @@ import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import SemesterDeleteModal from './SemesterDeleteModal';
 import ModalDialog from './ModalDialog';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2, ChevronDown, GraduationCap } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { normalizeSemester } from '../utils/semester';
 import { useEffect, useState } from 'react';
@@ -13,7 +13,7 @@ import { academicService } from '../services/academicService';
 import { timetableService } from '../services/timetableService';
 import { useAuth } from '../context/AuthContext';
 
-export default function SemesterPicker({ className = '' }) {
+export default function SemesterPicker({ className = '', variant = 'card' }) {
   useLanguage();
   const [semester,setSemester]=useSemester();
   const {currentSemester,loading,saving,error,retry,saveCurrentSemester}=useCurrentSemester();
@@ -21,13 +21,14 @@ export default function SemesterPicker({ className = '' }) {
   const {hienToast}=useToast(),{user}=useAuth();
   const revision=useDataRevision();
   useEffect(()=>{
+    if(!changing)return undefined;
     let active=true;
     Promise.allSettled([academicService.layDanhSachMonHoc(),timetableService.layThoiKhoaBieu()]).then(([subjects,classes])=>{
       const values=[...(subjects.value?.data?.monHocs||[]),...(classes.value?.data?.thoiKhoaBieu||[])].map(item=>normalizeSemester(item.hocKy)).filter(Boolean);
       if(active)setSemesters([...new Set(values)].sort((a,b)=>b.localeCompare(a,'vi',{numeric:true})));
     });
     return()=>{active=false;};
-  },[revision,user.id]);
+  },[changing,revision,user.id]);
   const options=[...new Set([currentSemester,...(user.hocKyDaLuu||[]).map(normalizeSemester),...semesters].filter(Boolean))];
   useEffect(()=>{
     if(!loading&&!error&&semester!==currentSemester)setSemester(currentSemester);
@@ -39,18 +40,47 @@ export default function SemesterPicker({ className = '' }) {
     try{if(await saveCurrentSemester(draft)){setChanging(false);hienToast('success','Đã áp dụng học kỳ '+normalizeSemester(draft)+'.');}}
     catch(failure){setMessage(failure.response?.data?.message||failure.message||'Chưa lưu được học kỳ.');}
   }
-  return <section aria-label={tr("Thiết lập học kỳ")} className={"w-full min-w-0 text-sm " + className}>
-    <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700/60 dark:bg-slate-800 ">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{tr("Học kỳ")}</p>
-          <p className="mt-1 break-words font-semibold text-slate-900 dark:text-white">{currentSemester||tr('Chưa chọn học kỳ')}</p>
+  const isCompact = variant === 'compact' || variant === 'header';
+  const actionLabel = variant === 'header' ? tr('Chọn học kỳ') : (currentSemester ? tr('Đổi học kỳ') : tr('Chọn học kỳ'));
+  const titleText = currentSemester ? `${tr('Chọn học kỳ')}: ${currentSemester}` : tr('Chọn học kỳ');
+  return <section aria-label={tr("Thiết lập học kỳ")} className={(isCompact ? 'inline-flex min-w-0 max-w-full flex-col text-sm ' : 'w-full min-w-0 text-sm ') + className}>
+    {variant === 'header' ? (
+      <button
+        type="button"
+        disabled={loading || saving}
+        onClick={openChange}
+        aria-label={actionLabel}
+        title={titleText}
+        className="inline-flex h-10 max-w-[11rem] sm:max-w-[18rem] lg:max-w-[26rem] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 text-xs sm:text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:bg-slate-700 transition-colors"
+      >
+        <GraduationCap className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+        <span className="hidden min-[440px]:inline max-w-[7.5rem] sm:max-w-[14rem] lg:max-w-[22rem] truncate">{currentSemester || tr('Tất cả học kỳ')}</span>
+        <ChevronDown className="hidden min-[440px]:inline h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+      </button>
+    ) : variant === 'compact' ? (
+      <button
+        type="button"
+        disabled={loading || saving}
+        onClick={openChange}
+        aria-label={actionLabel}
+        title={actionLabel}
+        className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 shadow-sm hover:border-blue-300 hover:bg-blue-50/60 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 transition-colors"
+      >
+        <span className="truncate">{currentSemester || tr('Tất cả học kỳ')}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      </button>
+    ) : (
+      <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700/60 dark:bg-slate-800 ">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400">{tr("Học kỳ")}</p>
+            <p className="mt-1 break-words font-semibold text-slate-900 dark:text-white">{currentSemester||tr('Chưa chọn học kỳ')}</p>
+          </div>
         </div>
-
+        <button type="button" disabled={loading||saving} onClick={openChange} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 font-medium text-ink-600 hover:bg-ink-50 disabled:opacity-50 dark:text-ink-300 dark:hover:bg-slate-700"><Pencil className="h-4 w-4" aria-hidden="true"/>{actionLabel}</button>
       </div>
-        <button type="button" disabled={loading||saving} onClick={openChange} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 font-medium text-ink-600 hover:bg-ink-50 disabled:opacity-50 dark:text-ink-300 dark:hover:bg-slate-700"><Pencil className="h-4 w-4" aria-hidden="true"/>{currentSemester?tr('Đổi học kỳ'):tr('Chọn học kỳ')}</button>
-    </div>
-    {error&&<p role="alert" className="mt-2 text-rose-600">{tr(error)} <button type="button" onClick={retry} className="min-h-11 underline">{tr("Thử lại")}</button></p>}
+    )}
+    {error&&variant!=='header'&&<p role="alert" className="mt-2 text-rose-600">{tr(error)} <button type="button" onClick={retry} className="min-h-11 underline">{tr("Thử lại")}</button></p>}
     <ModalDialog wide open={changing} title={currentSemester?tr('Đổi học kỳ'):tr('Chọn học kỳ đang học')} busy={saving} onClose={()=>{if(!saving)setChanging(false);}}>
       <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{tr("Chọn học kỳ đã lưu hoặc nhập học kỳ mới. Áp dụng cho Học tập và Lịch học.")}</p>
       <form aria-label={tr("Chọn học kỳ đang học")} onSubmit={submit} className="space-y-4">

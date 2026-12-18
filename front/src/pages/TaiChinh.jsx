@@ -1,65 +1,89 @@
 import { t as tr, getLocale } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import useSessionDraft from '../hooks/useSessionDraft';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { getCache, setCache } from '../services/apiCache';
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
+import { getCache, peekCache, setCache, clearCache, clearCachePrefix } from '../services/apiCache';
 import useDataRevision from '../hooks/useDataRevision';
 import financeService from '../services/financeService';
 import ConfirmModal from '../components/ConfirmModal';
 import ReceiptImport from '../components/ReceiptImport';
+import SplitActionButton from '../components/SplitActionButton';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { useFinanceCategories } from '../context/FinanceCategoryContext';
-import { Plus, Download, Camera, Wallet, Sparkles } from 'lucide-react';
+import { Plus, Download, Camera, Wallet, Copy, Home, RotateCcw, List, BookmarkPlus } from 'lucide-react';
 import { scanReceiptWithAI } from '../services/visionOcr';
-import { predictFinanceCategory, trainFinanceSample, syncFinanceHistory } from '../services/edgeAiService';
+import { predictFinanceCategory, trainFinanceSample } from '../services/edgeAiService';
 import FinanceKpiCards from './taichinh/FinanceKpiCards';
 import BudgetSection from './taichinh/BudgetSection';
-import FinanceTrendChart from './taichinh/FinanceTrendChart';
+const FinanceTrendChart = lazy(() => import('./taichinh/FinanceTrendChart'));
 import FinancePeriodPicker from './taichinh/FinancePeriodPicker';
 import FinanceForecastCard from './taichinh/FinanceForecastCard';
-import TransactionForm from './taichinh/TransactionForm';
+import TransactionEditorModal from './taichinh/TransactionEditorModal';
 import TransactionTable from './taichinh/TransactionTable';
+import TransactionTemplateModal from './taichinh/TransactionTemplateModal';
+import TransactionTemplatesModal from './taichinh/TransactionTemplatesModal';
+import {
+  MAX_PINNED_TEMPLATES,
+  buildOrderedTemplates,
+  formatTemplateAmount,
+  formatTemplateLabel,
+  loadTemplatePrefs,
+  loadTransactionTemplates,
+  persistTemplatePrefs,
+  persistTransactionTemplates,
+  removeTransactionTemplate,
+  togglePinTemplate,
+  upsertTransactionTemplate,
+} from './taichinh/transactionTemplates';
 import { PageSkeleton } from '../components/Skeleton';
 import { transactionQuery, financeSummary, localDateInput, readFinancePeriod, transactionDraft, transactionPayload, updateTransactionFilters, shiftDateString, weekBounds } from './taichinh/financeUtils';
 
 export default function TaiChinh() {
   useLanguage();
+  const { user } = useAuth();
   const [period, setPeriod] = useSessionDraft('finance-period', () => localDateInput().slice(0, 7));
-  // A new period gets fresh form/list state; late reads cannot replace another month's view.
-  return <FinancePeriod key={period} period={period} onPeriodChange={setPeriod} />;
+  // Reset only when switching accounts so changing overview period never unmounts filters or modals.
+  return <FinancePeriod key={user?.id || 'guest'} period={period} onPeriodChange={setPeriod} />;
 }
 function FinancePeriod({ period, onPeriodChange }) {
   useLanguage();
   const { thang, nam } = readFinancePeriod(period) || readFinancePeriod(localDateInput().slice(0, 7));
   const label = thang + '/' + nam;
-  const cacheKey = 'finance_cache:' + period;
-  const [summary, setSummary] = useState(() => getCache(cacheKey));
-  const [forecast, setForecast] = useState(null);
+  const { user } = useAuth();
+  const accountId = user?.id || 'guest';
+  const cacheKey = `finance_cache:${accountId}:${period}`;
+  const forecastCacheKey = `finance_forecast_cache:${accountId}:${period}`;
+  const [summaryState, setSummaryState] = useState(() => ({
+    period,
+    data: getCache(cacheKey),
+    forecast: getCache(forecastCacheKey),
+  }));
+  const summary = summaryState.period === period ? summaryState.data : getCache(cacheKey);
+  const forecast = summaryState.period === period ? summaryState.forecast : getCache(forecastCacheKey);
   const [summaryError, setSummaryError] = useState('');
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const revision = useDataRevision();
-  const { user } = useAuth();
-  const { label: categoryLabel, categories } = useFinanceCategories();
+  const { label: categoryLabel, categories, loaded: categoriesLoaded } = useFinanceCategories();
   const [edgeRev, setEdgeRev] = useState(0);
   const [filters, setFilters] = useState({ timKiem: '', locLoai: '', locDanhMuc: '' });
+  const [debouncedQ, setDebouncedQ] = useState('');
+  const searchTimerRef = useRef(null);
   const [searchScope, setSearchScope] = useState('month');
   const [anchorDate, setAnchorDate] = useState(() => localDateInput());
-  const [customPeriod, setCustomPeriod] = useState(period);
+  const [customPeriodState, setCustomPeriodState] = useState(null);
+  const customPeriod = customPeriodState || period;
   const allTime = searchScope === 'all';
   const isDay = searchScope === 'day';
   const isWeek = searchScope === 'week';
-  const weekRange = isWeek ? weekBounds(anchorDate) : null;
-  const searchPeriod = allTime ? null : readFinancePeriod(customPeriod);
+  const weekRange = useMemo(() => (isWeek ? weekBounds(anchorDate) : null), [isWeek, anchorDate]);
+  const searchPeriod = allTime ? null : readFinancePeriod(searchScope === 'month' ? period : customPeriod);
   const searchMonth = searchPeriod?.thang, searchYear = searchPeriod?.nam;
   const searchLabel = searchPeriod ? searchMonth + '/' + searchYear : '';
   const fmtVN = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
   const fmtShort = (iso) => { const [, m, d] = iso.split('-'); return `${d}/${m}`; };
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [viewMode, setViewMode] = useState('group');
-  const [list, setList] = useState({ rows: [], pages: 1, total: 0, loading: true, error: '', key: '' });
+  const [groupList, setGroupList] = useState({ items: [], loading: true, refreshing: false, error: '', key: '' });
   const [draft, setDraft] = useSessionDraft('finance-draft:'+period, null);
   const [original, setOriginal] = useSessionDraft('finance-original:'+period, null);
   const [receiptOpen,setReceiptOpen] = useState(false);
@@ -98,20 +122,132 @@ function FinancePeriod({ period, onPeriodChange }) {
     }
   }
   const [formError, setFormError] = useState('');
+  const [categoryNotice, setCategoryNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const rentKey = `slh:rent-reminder:v1:${user?.id || 'guest'}`;
+  const [rentPrefs, setRentPrefs] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(rentKey) || '{}') || {}; }
+    catch { return {}; }
+  });
+  const [userTemplates, setUserTemplates] = useState(() => loadTransactionTemplates(user?.id));
+  const [templatePrefs, setTemplatePrefs] = useState(() => loadTemplatePrefs(user?.id));
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [allTemplatesOpen, setAllTemplatesOpen] = useState(false);
+  const [pinLimitError, setPinLimitError] = useState('');
+  const [deletedTemplateUndo, setDeletedTemplateUndo] = useState(null);
+  const [undoPaused, setUndoPaused] = useState(false);
+  const undoTokenSeqRef = useRef(0);
+  const undoActiveTokenRef = useRef(0);
+  const undoRemainingRef = useRef(6000);
+  const [templatePersistWarning, setTemplatePersistWarning] = useState(false);
   const [budgetSaving, setBudgetSaving] = useState(false);
   const [budgetDirty, setBudgetDirty] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [confirm, setConfirm] = useState({ isOpen: false, isLoading: false });
-  const formRef = useRef(null), returnFocus = useRef(null);
+  const returnFocus = useRef(null);
   const saveLock = useRef(false), deleteLock = useRef(false), exportLock = useRef(false);
   const { hienToast } = useToast();
   const busy = saving || budgetSaving || confirm.isLoading;
-  const listKey = JSON.stringify([period, searchScope, anchorDate, customPeriod, searchMonth, searchYear, filters, page, pageSize, viewMode, revision, retry]);
-  const listReady = list.key === listKey;
+  const effectiveCategory = useMemo(() => {
+    if (!filters.locDanhMuc || !categoriesLoaded) return filters.locDanhMuc;
+    return categories.some(
+      (c) => !c.daAn && c.ma === filters.locDanhMuc && (!filters.locLoai || c.loai === filters.locLoai)
+    )
+      ? filters.locDanhMuc
+      : '';
+  }, [filters.locDanhMuc, filters.locLoai, categoriesLoaded, categories]);
+  const effectiveFilters = useMemo(
+    () => (effectiveCategory === filters.locDanhMuc ? filters : { ...filters, locDanhMuc: effectiveCategory }),
+    [filters, effectiveCategory]
+  );
+  const effectiveQueryFilters = useMemo(
+    () => ({ ...effectiveFilters, timKiem: debouncedQ }),
+    [effectiveFilters, debouncedQ]
+  );
+  const queryBase = useMemo(
+    () => (isDay
+      ? { ...effectiveQueryFilters, tuNgay: anchorDate, denNgay: anchorDate }
+      : isWeek
+        ? { ...effectiveQueryFilters, tuNgay: weekRange.start, denNgay: weekRange.end }
+        : { ...effectiveQueryFilters, chiThangNay: !allTime, thang: searchMonth, nam: searchYear }),
+    [effectiveQueryFilters, isDay, anchorDate, isWeek, weekRange, allTime, searchMonth, searchYear]
+  );
+  const querySignature = JSON.stringify(queryBase);
+  const listKey = `${querySignature}:${revision}:${retry}`;
+  const groupCacheKey = `finance_groups:${accountId}:${querySignature}`;
+  const listReady = groupList.key === listKey;
+  const cachedEntry = peekCache(groupCacheKey);
+  const cachedValue = cachedEntry?.value ?? null;
+  const sameQueryRefresh = groupList.key.startsWith(`${querySignature}:`);
+  const displayedGroups = useMemo(
+    () => (listReady
+      ? groupList.items
+      : cachedValue
+        ? cachedValue
+        : sameQueryRefresh
+          ? groupList.items
+          : []),
+    [listReady, groupList.items, cachedValue, sameQueryRefresh]
+  );
+  const groupsLoading = !listReady && !cachedEntry && !sameQueryRefresh;
+  const groupsRefreshing = (!listReady && (Boolean(cachedEntry) || sameQueryRefresh)) || groupList.refreshing;
   const dirty = draft && JSON.stringify(draft) !== JSON.stringify(transactionDraft(original, period));
 
   const reload = useCallback(() => setRetry(value => value + 1), []);
+  useEffect(() => {
+    function handleCategoryDeleted(event) {
+      const detail = event?.detail;
+      if (!detail?.ma) return;
+      setUserTemplates(Array.isArray(detail.templates) ? detail.templates : loadTransactionTemplates(user?.id));
+      setFilters((current) => (current.locDanhMuc === detail.ma ? { ...current, locDanhMuc: '' } : current));
+      setDraft((current) => {
+        if (!current || current.danhMuc !== detail.ma) return current;
+        if (detail.loai && current.loai !== detail.loai) return current;
+        return { ...current, danhMuc: 'khac' };
+      });
+      clearCachePrefix(`finance_groups:${accountId}:`);
+      clearCache(cacheKey);
+      if (detail.loai === 'chi') {
+        setSummaryState((prev) => {
+          if (!prev?.data?.nganSachs?.some((b) => b.danhMuc === detail.ma)) return prev;
+          return {
+            ...prev,
+            data: {
+              ...prev.data,
+              nganSachs: prev.data.nganSachs.filter((b) => b.danhMuc !== detail.ma),
+            },
+          };
+        });
+      }
+      setEdgeRev((v) => v + 1);
+      reload();
+    }
+    window.addEventListener('slh:finance-category-deleted', handleCategoryDeleted);
+    function handleReconciled(event) {
+      if (Array.isArray(event?.detail?.templates)) {
+        setUserTemplates(event.detail.templates);
+      }
+      setEdgeRev((v) => v + 1);
+    }
+    window.addEventListener('slh:finance-categories-reconciled', handleReconciled);
+    return () => {
+      window.removeEventListener('slh:finance-category-deleted', handleCategoryDeleted);
+      window.removeEventListener('slh:finance-categories-reconciled', handleReconciled);
+    };
+  }, [user?.id, accountId, cacheKey, reload, setDraft]);
+  useEffect(() => () => clearTimeout(searchTimerRef.current), []);
+
+  const lastClearedRef = useRef({ revision, accountId });
+  useEffect(() => {
+    if (lastClearedRef.current.revision === revision && lastClearedRef.current.accountId === accountId) {
+      return;
+    }
+    lastClearedRef.current = { revision, accountId };
+    clearCachePrefix(`finance_groups:${accountId}:`);
+    clearCachePrefix(`finance_cache:${accountId}:`);
+    clearCachePrefix(`finance_forecast_cache:${accountId}:`);
+  }, [revision, accountId]);
+
   useEffect(() => {
     let active = true;
     const timer = setTimeout(async () => {
@@ -125,90 +261,61 @@ function FinancePeriod({ period, onPeriodChange }) {
         ]);
         if (!active) return;
         const value = financeSummary(stats.data, budgets.data, trend.data);
-        setSummary(value); setCache(cacheKey, value);
-        setForecast(forecastRes?.data || null);
+        const nextForecast = forecastRes?.data || null;
+        setSummaryState({ period, data: value, forecast: nextForecast });
+        setCache(cacheKey, value);
+        if (nextForecast) setCache(forecastCacheKey, nextForecast);
       } catch (error) {
         if (active) setSummaryError(error.response?.data?.message || 'Chưa tải được số liệu. Thông tin đang hiển thị có thể chưa cập nhật.');
       } finally { if (active) setSummaryLoading(false); }
     }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [thang, nam, cacheKey, revision, retry]);
+  }, [period, thang, nam, cacheKey, forecastCacheKey, revision, retry]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        const grouped = viewMode === 'group';
-        if (isDay || isWeek) {
-          const rangeStart = isDay ? anchorDate : weekRange.start;
-          const rangeEnd = isDay ? anchorDate : weekRange.end;
-          const months = [];
-          const m1 = readFinancePeriod(rangeStart.slice(0, 7));
-          const m2 = readFinancePeriod(rangeEnd.slice(0, 7));
-          if (m1) months.push(m1);
-          if (m2 && (m2.thang !== m1?.thang || m2.nam !== m1?.nam)) months.push(m2);
-          const allRows = [];
-          for (const m of months) {
-            const base = { ...filters, chiThangNay: true, thang: m.thang, nam: m.nam };
-            const first = await financeService.layDanhSachGiaoDich(transactionQuery(base, 1, 100));
-            allRows.push(...(first.data.giaoDichs || []));
-            const totalPages = Math.min(first.data.soTrang || 1, 10);
-            for (let p = 2; p <= totalPages; p += 1) {
-              const next = await financeService.layDanhSachGiaoDich(transactionQuery(base, p, 100));
-              allRows.push(...(next.data.giaoDichs || []));
-            }
-          }
-          const filtered = allRows.filter((gd) => {
-            const d = localDateInput(new Date(gd.ngayGiaoDich));
-            return d >= rangeStart && d <= rangeEnd;
-          });
-          if (!active) return;
-          if (grouped) {
-            setList({ rows: filtered, pages: 1, total: filtered.length, loading: false, error: '', key: listKey });
-          } else {
-            const pages = Math.max(Math.ceil(filtered.length / pageSize), 1);
-            if (page > pages) { setPage(pages); return; }
-            const sliced = filtered.slice((page - 1) * pageSize, page * pageSize);
-            setList({ rows: sliced, pages, total: filtered.length, loading: false, error: '', key: listKey });
-          }
-          return;
-        }
-        const base = { ...filters, chiThangNay: !allTime, thang: searchMonth, nam: searchYear };
-        let response = await financeService.layDanhSachGiaoDich(transactionQuery(base, grouped ? 1 : page, grouped ? 100 : pageSize));
-        if (grouped) {
-          // Group by category needs the whole period: load up to 10 pages x 100 transactions.
-          const rows = [...(response.data.giaoDichs || [])];
-          const totalPages = Math.min(response.data.soTrang || 1, 10);
-          for (let p = 2; p <= totalPages; p += 1) {
-            const next = await financeService.layDanhSachGiaoDich(transactionQuery(base, p, 100));
-            rows.push(...(next.data.giaoDichs || []));
-          }
-          if (!active) return;
-          setList({ rows, pages: 1, total: response.data.tongSo || rows.length, loading: false, error: '', key: listKey });
-          return;
-        }
+    const base = JSON.parse(querySignature);
+    const params = transactionQuery(base, 1, 10);
+    delete params.trang;
+    delete params.soLuong;
+
+    financeService
+      .layNhomGiaoDich(params, { signal: controller.signal })
+      .then((response) => {
         if (!active) return;
-        const pages = response.data.soTrang || 1;
-        if (page > pages) { setPage(pages); return; }
-        setList({ rows: response.data.giaoDichs || [], pages, total: response.data.tongSo || 0, loading: false, error: '', key: listKey });
-      } catch (error) {
-        if (active) setList({ rows: [], pages: 1, total: 0, loading: false, key: listKey, error: error.response?.data?.message || 'Chưa tải được giao dịch. Hãy thử lại.' });
-      }
-    }, 200);
-    return () => { active = false; clearTimeout(timer); };
-  }, [filters, page, pageSize, viewMode, searchScope, anchorDate, isDay, isWeek, weekRange?.start, weekRange?.end, searchMonth, searchYear, allTime, listKey]);
+        const items = response.data.nhoms || [];
+        setCache(groupCacheKey, items);
+        setGroupList({ items, loading: false, refreshing: false, error: '', key: listKey });
+      })
+      .catch((error) => {
+        if (!active || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return;
+        setGroupList((prev) => {
+          const isSameQuery = prev.key.startsWith(`${querySignature}:`);
+          return {
+            items: isSameQuery ? prev.items : [],
+            loading: false,
+            refreshing: false,
+            key: listKey,
+            error: error.response?.data?.message || 'Chưa tải được giao dịch. Hãy thử lại.',
+          };
+        });
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [querySignature, groupCacheKey, listKey]);
   const editingId = original?.id;
   useEffect(() => {
-    if (!draft) return;
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    formRef.current?.querySelector('input')?.focus({ preventScroll: true });
-  // Focus only when an editor opens or switches to a different transaction.
+    // Kept so linter tracks draft switches cleanly without inline scroll.
   }, [Boolean(draft), editingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function withDiscard(action, protectBudget = true) {
     if (busy) return;
     if (!dirty && !(protectBudget && budgetDirty)) { action(); return; }
-    setConfirm({ isOpen: true, type: 'warning', title: 'Bỏ thay đổi?', message: 'Nội dung đang nhập chưa được lưu.', confirmText: 'Bỏ thay đổi', cancelText: 'Nhập tiếp', onConfirm: () => { setConfirm({ isOpen: false }); action(); } });
+    setConfirm({ isOpen: true, type: 'warning', title: 'Bỏ thay đổi?', message: 'Nội dung đang nhập chưa được lưu.', confirmText: 'Bỏ thay đổi', cancelText: 'Tiếp tục nhập', onConfirm: () => { setConfirm({ isOpen: false }); action(); } });
   }
   function choosePeriod(value) {
     if (!busy && readFinancePeriod(value) && value !== period) onPeriodChange(value);
@@ -218,16 +325,239 @@ function FinancePeriod({ period, onPeriodChange }) {
       returnFocus.current = trigger;
       setReceiptInfo(null);
       setOriginal(transaction);
-      setDraft({ ...transactionDraft(transaction, period), ...(category ? { danhMuc: category } : {}) });
+      const baseDraft = transactionDraft(transaction, period);
+      if (!transaction && !category && baseDraft.loai === 'chi') {
+        const activeChi = categories.filter((c) => c.loai === 'chi' && !c.daAn);
+        if (activeChi.length && !activeChi.some((c) => c.ma === baseDraft.danhMuc)) {
+          baseDraft.danhMuc = activeChi[0].ma;
+        }
+      }
+      setDraft({ ...baseDraft, ...(category ? { danhMuc: category } : {}) });
+      setCategoryNotice('');
       setFormError('');
     };
     // A budget draft is independent of the transaction form and is not discarded here.
     if (dirty) withDiscard(open, false); else if (!busy) open();
   }
+
   useEffect(() => {
-    if (!user?.id || !list.rows.length) return;
-    syncFinanceHistory(user.id, list.rows);
-  }, [user?.id, list.rows]);
+    if (!deletedTemplateUndo) return undefined;
+    if (undoActiveTokenRef.current !== deletedTemplateUndo.token) {
+      undoActiveTokenRef.current = deletedTemplateUndo.token;
+      undoRemainingRef.current = 6000;
+    }
+    if (undoPaused) return undefined;
+    const startedAt = Date.now();
+    const timer = setTimeout(() => {
+      setDeletedTemplateUndo(null);
+      setUndoPaused(false);
+    }, undoRemainingRef.current);
+    return () => {
+      clearTimeout(timer);
+      undoRemainingRef.current = Math.max(0, undoRemainingRef.current - (Date.now() - startedAt));
+    };
+  }, [deletedTemplateUndo, undoPaused]);
+
+  function commitTemplatesAndPrefs({ nextTemplates = userTemplates, nextPrefs = templatePrefs } = {}) {
+    let allPersisted = true;
+    if (nextTemplates !== userTemplates) {
+      const res = persistTransactionTemplates(user?.id, nextTemplates);
+      setUserTemplates(res.templates);
+      if (!res.persisted) allPersisted = false;
+    }
+    if (nextPrefs !== templatePrefs) {
+      const res = persistTemplatePrefs(user?.id, nextPrefs);
+      setTemplatePrefs(res.prefs);
+      if (!res.persisted) allPersisted = false;
+    }
+    setTemplatePersistWarning(!allPersisted);
+    return allPersisted;
+  }
+
+  function applyQuickPreset(preset, trigger = null) {
+    const apply = () => {
+      if (trigger) returnFocus.current = trigger;
+      const presetType = preset.loai || 'chi';
+      const isActiveCategory = categories.some((c) => c.ma === preset.danhMuc && c.loai === presetType && !c.daAn);
+      setReceiptInfo(null);
+      setOriginal(null);
+      setDraft({
+        loai: presetType,
+        danhMuc: isActiveCategory ? preset.danhMuc : 'khac',
+        soTien: String(preset.soTien || ''),
+        moTa: preset.moTa || '',
+        ngayGiaoDich: localDateInput(),
+      });
+      setCategoryNotice('');
+      setFormError('');
+    };
+    if (dirty) withDiscard(apply, false); else if (!busy) apply();
+  }
+
+  function duplicateTransaction(gd, trigger) {
+    applyQuickPreset({
+      loai: gd.loai,
+      danhMuc: gd.danhMuc,
+      soTien: gd.soTien,
+      moTa: gd.moTa || categoryLabel(gd.danhMuc, gd.loai),
+    }, trigger);
+  }
+
+  const {
+    templates: quickPresets,
+    pinnedTemplates,
+    pinnedIds: effectivePinnedIds,
+  } = useMemo(
+    () => buildOrderedTemplates({ userTemplates, prefs: templatePrefs, locale: getLocale() }),
+    [userTemplates, templatePrefs]
+  );
+
+  function saveUserTemplate(tpl) {
+    const canAutoPin = !effectivePinnedIds.includes(tpl.id) && effectivePinnedIds.length < MAX_PINNED_TEMPLATES;
+    const nextPinnedIds = canAutoPin ? [tpl.id, ...effectivePinnedIds] : effectivePinnedIds;
+    const persisted = commitTemplatesAndPrefs({
+      nextTemplates: upsertTransactionTemplate(userTemplates, tpl),
+      nextPrefs: {
+        ...templatePrefs,
+        orderIds: [tpl.id, ...quickPresets.map((p) => p.id).filter((id) => id !== tpl.id)],
+        pinnedIds: nextPinnedIds,
+      },
+    });
+    setPinLimitError('');
+    setDeletedTemplateUndo(null);
+    setUndoPaused(false);
+    setTemplateModalOpen(false);
+    if (!persisted) {
+      hienToast('error', `Trình duyệt không lưu được bộ nhớ cục bộ — mẫu "${formatTemplateLabel(tpl, getLocale())}" chỉ giữ tạm trong phiên này.`);
+    } else if (canAutoPin || effectivePinnedIds.includes(tpl.id)) {
+      hienToast('success', `Đã lưu mẫu "${formatTemplateLabel(tpl, getLocale())}".`);
+    } else {
+      hienToast('success', `Đã lưu "${formatTemplateLabel(tpl, getLocale())}" vào Tất cả mẫu (hàng ghi nhanh đã ghim đủ ${MAX_PINNED_TEMPLATES}/${MAX_PINNED_TEMPLATES}).`);
+    }
+  }
+
+  function handleTogglePinTemplate(tpl) {
+    if (!tpl?.id) return;
+    const res = togglePinTemplate(effectivePinnedIds, tpl.id, MAX_PINNED_TEMPLATES);
+    if (!res.ok) {
+      const msg = tr('Bạn đã ghim {0} mẫu. Bỏ ghim một mẫu để thêm mẫu khác.', MAX_PINNED_TEMPLATES);
+      setPinLimitError(msg);
+      hienToast('info', msg);
+      return;
+    }
+    setPinLimitError('');
+    commitTemplatesAndPrefs({
+      nextPrefs: {
+        ...templatePrefs,
+        pinnedIds: res.pinnedIds,
+      },
+    });
+  }
+
+  function handleDeleteTemplate(tpl) {
+    if (!tpl?.id) return;
+    const index = quickPresets.findIndex((item) => item.id === tpl.id);
+    const pinIndex = effectivePinnedIds.indexOf(tpl.id);
+    const nextTemplates = tpl.saved
+      ? removeTransactionTemplate(userTemplates, tpl.id)
+      : userTemplates;
+    const nextDeletedBuiltins = tpl.builtin
+      ? [...new Set([...(templatePrefs.deletedBuiltinIds || []), tpl.id])]
+      : (templatePrefs.deletedBuiltinIds || []);
+    const persisted = commitTemplatesAndPrefs({
+      nextTemplates,
+      nextPrefs: {
+        ...templatePrefs,
+        deletedBuiltinIds: nextDeletedBuiltins,
+        hiddenBuiltinIds: nextDeletedBuiltins,
+        pinnedIds: effectivePinnedIds.filter((id) => id !== tpl.id),
+        orderIds: (templatePrefs.orderIds || []).filter((id) => id !== tpl.id),
+      },
+    });
+    setPinLimitError('');
+    setUndoPaused(false);
+    setDeletedTemplateUndo({
+      token: ++undoTokenSeqRef.current,
+      template: tpl,
+      index,
+      wasPinned: pinIndex >= 0,
+      pinIndex,
+    });
+    if (!persisted) {
+      hienToast('error', 'Trình duyệt không lưu được thay đổi mẫu — có thể bị khôi phục sau khi tải lại trang.');
+    }
+  }
+
+  function handleUndoDeleteTemplate() {
+    if (!deletedTemplateUndo?.template) return;
+    const { template, index, wasPinned, pinIndex } = deletedTemplateUndo;
+    const currentIds = quickPresets.map((p) => p.id).filter((id) => id !== template.id);
+    const safeIndex = Math.max(0, Math.min(index >= 0 ? index : 0, currentIds.length));
+    const orderIds = [...currentIds.slice(0, safeIndex), template.id, ...currentIds.slice(safeIndex)];
+    const nextTemplates = template.saved
+      ? upsertTransactionTemplate(userTemplates, template)
+      : userTemplates;
+    const nextDeletedBuiltins = template.builtin
+      ? (templatePrefs.deletedBuiltinIds || []).filter((id) => id !== template.id)
+      : (templatePrefs.deletedBuiltinIds || []);
+
+    let nextPinnedIds = effectivePinnedIds;
+    if (wasPinned && !effectivePinnedIds.includes(template.id) && effectivePinnedIds.length < MAX_PINNED_TEMPLATES) {
+      const safePinIdx = Math.max(0, Math.min(pinIndex >= 0 ? pinIndex : 0, effectivePinnedIds.length));
+      nextPinnedIds = [
+        ...effectivePinnedIds.slice(0, safePinIdx),
+        template.id,
+        ...effectivePinnedIds.slice(safePinIdx),
+      ];
+    }
+
+    const persisted = commitTemplatesAndPrefs({
+      nextTemplates,
+      nextPrefs: {
+        ...templatePrefs,
+        deletedBuiltinIds: nextDeletedBuiltins,
+        hiddenBuiltinIds: nextDeletedBuiltins,
+        orderIds,
+        pinnedIds: nextPinnedIds,
+      },
+    });
+    setDeletedTemplateUndo(null);
+    setUndoPaused(false);
+    if (!persisted) {
+      hienToast('error', 'Đã khôi phục trong phiên hiện tại nhưng không lưu được vào bộ nhớ cục bộ.');
+    }
+  }
+
+  function handleReorderTemplates(nextOrder) {
+    if (!Array.isArray(nextOrder) || !nextOrder.length) return;
+    const rankMap = new Map(nextOrder.map((tid, idx) => [tid, idx]));
+    const nextPinnedIds = [...effectivePinnedIds].sort(
+      (a, b) => (rankMap.get(a) ?? 999) - (rankMap.get(b) ?? 999)
+    );
+    commitTemplatesAndPrefs({
+      nextPrefs: {
+        ...templatePrefs,
+        orderIds: nextOrder,
+        pinnedIds: nextPinnedIds,
+      },
+    });
+  }
+
+  const currentMonthStr = localDateInput().slice(0, 7);
+  const canVerifyRentGroup = !allTime && !isDay && !isWeek && searchScope === 'month' && !filters.locLoai && !filters.locDanhMuc && !debouncedQ && listReady;
+  const hasRentThisMonth = useMemo(
+    () => (summary?.nganSachs || []).some((b) => b.danhMuc === 'tro' && Number(b.daChi) > 0)
+      || (canVerifyRentGroup && displayedGroups.some((g) => g.loai === 'chi' && g.danhMuc === 'tro' && Number(g.soGiaoDich) > 0)),
+    [summary, canVerifyRentGroup, displayedGroups]
+  );
+  const showRentReminder = period === currentMonthStr && canVerifyRentGroup && !hasRentThisMonth && rentPrefs.dismissedMonth !== currentMonthStr;
+  const suggestedRentAmount = Number(rentPrefs.amount) || 1500000;
+
+  function dismissRentThisMonth() {
+    const next = { ...rentPrefs, dismissedMonth: currentMonthStr };
+    setRentPrefs(next);
+    try { localStorage.setItem(rentKey, JSON.stringify(next)); } catch { /* ignore */ }
+  }
 
   const edgePrediction = useMemo(() => {
     if (edgeRev < 0 || !draft || String(draft.moTa || '').trim().length < 2) return null;
@@ -241,11 +571,12 @@ function FinancePeriod({ period, onPeriodChange }) {
   }, [user?.id, draft, categories, edgeRev]);
 
   function closeForm() {
-    const close = () => { setDraft(null); setOriginal(null); setReceiptInfo(null); setFormError(''); returnFocus.current?.isConnected && returnFocus.current.focus({ preventScroll: true }); };
+    const close = () => { setDraft(null); setOriginal(null); setReceiptInfo(null); setCategoryNotice(''); setFormError(''); returnFocus.current?.isConnected && returnFocus.current.focus({ preventScroll: true }); };
     if (dirty) withDiscard(close, false); else if (!busy) close();
   }
   function updateDraft(key, value) {
     setDraft(current => ({ ...current, [key]: value, ...(key === 'loai' ? { danhMuc: value === 'thu' ? 'khac' : 'an_uong' } : {}) }));
+    if (key === 'danhMuc' || key === 'loai') setCategoryNotice('');
     setFormError('');
   }
   async function saveTransaction(event,allowDuplicate=false) {
@@ -269,8 +600,12 @@ function FinancePeriod({ period, onPeriodChange }) {
         });
         setEdgeRev((v) => v + 1);
       }
-      setDraft(null); setOriginal(null); setReceiptInfo(null);
-      if (!original) setPage(1);
+      if (payload.loai === 'chi' && payload.danhMuc === 'tro' && Number(payload.soTien) > 0) {
+        const nextRent = { ...rentPrefs, amount: Number(payload.soTien) };
+        setRentPrefs(nextRent);
+        try { localStorage.setItem(rentKey, JSON.stringify(nextRent)); } catch { /* ignore */ }
+      }
+      setDraft(null); setOriginal(null); setReceiptInfo(null); setCategoryNotice('');
       hienToast('success', original ? 'Đã cập nhật giao dịch.' : 'Đã thêm giao dịch.');
       if (!localDateInput(new Date(payload.ngayGiaoDich)).startsWith(period + '-')) hienToast('info', 'Giao dịch được lưu vào tháng ' + localDateInput(new Date(payload.ngayGiaoDich)).slice(0, 7) + '.');
       returnFocus.current?.isConnected && returnFocus.current.focus({ preventScroll: true });
@@ -321,13 +656,23 @@ function FinancePeriod({ period, onPeriodChange }) {
       hienToast('error', message);
     } finally { if (url) URL.revokeObjectURL(url); exportLock.current = false; setExporting(false); }
   }
-  function changeFilter(key, value) { setFilters(current => updateTransactionFilters(current, key, value, categories)); setPage(1); }
+  function changeFilter(key, value) {
+    setFilters(current => updateTransactionFilters(current, key, value, categories));
+    if (key === 'timKiem') {
+      clearTimeout(searchTimerRef.current);
+      if (!value) {
+        setDebouncedQ('');
+      } else {
+        searchTimerRef.current = setTimeout(() => setDebouncedQ(value), 220);
+      }
+    }
+  }
 
   return <>
     <div className="w-full min-w-0 space-y-6 pb-12">
-      <div className="flex flex-col md:flex-row md:justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+          <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/80 dark:text-emerald-300">
               <Wallet className="w-5 h-5" />
             </span>
@@ -335,74 +680,218 @@ function FinancePeriod({ period, onPeriodChange }) {
           </h1>
           <p className="mt-1 text-slate-500 dark:text-slate-400">{tr("Tháng ")}{label}{tr(" · Thu trừ chi trong tháng")}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 md:flex md:flex-wrap md:items-center">
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
           <button type="button" onClick={exportExcel} disabled={exporting || summaryLoading || !!summaryError || !summary?.thongKe || (!summary.thongKe.tongThu && !summary.thongKe.tongChi)} className="flex min-h-11 justify-center items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap transition-colors"><Download className="h-4 w-4 shrink-0" />{exporting ? tr('Đang xuất…') : tr('Xuất Excel')}</button>
-          <button type="button" disabled={busy} onClick={()=>withDiscard(()=>{setDraft(null);setOriginal(null);setReceiptInfo(null);setReceiptOpen(true);},false)} className="inline-flex min-h-11 justify-center items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100/60 disabled:opacity-50 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 whitespace-nowrap transition-colors"><Camera className="h-4 w-4 shrink-0" />{tr("Quét hóa đơn")}</button>
-          <button type="button" disabled={busy} onClick={e => openForm(null, e.currentTarget)} className="col-span-2 md:col-auto flex min-h-11 justify-center items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-emerald-500/25 hover:shadow-lg hover:shadow-emerald-500/30 disabled:opacity-40 active:scale-[0.98] whitespace-nowrap transition-all"><Plus className="h-4 w-4 shrink-0" />{tr("Thêm giao dịch")}</button>
+          <SplitActionButton
+            mode="split"
+            label={tr('Thêm giao dịch')}
+            icon={Plus}
+            disabled={busy}
+            menuAriaLabel={tr('Tùy chọn thêm giao dịch')}
+            onPrimaryClick={() => openForm(null)}
+            buttonClassName="bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-500/25 hover:from-emerald-500 hover:to-teal-500"
+            menuItems={[
+              {
+                key: 'receipt',
+                label: tr('Quét hóa đơn'),
+                icon: Camera,
+                iconClassName: 'text-emerald-600',
+                onClick: () => withDiscard(() => { setDraft(null); setOriginal(null); setReceiptInfo(null); setReceiptOpen(true); }, false),
+              },
+            ]}
+          />
         </div>
       </div>
       <ReceiptImport open={receiptOpen} onClose={()=>setReceiptOpen(false)} onRecognized={(result,file)=>{setOriginal(null);setDraft({loai:result.loai||'chi',danhMuc:result.danhMuc,soTien:result.soTien,anhHoaDonHash:result.anhHoaDonHash,moTa:result.moTa,ngayGiaoDich:result.ngayGiaoDich});setFormError('');setReceiptInfo({imageURL:URL.createObjectURL(file),file,text:result.text,warnings:result.warnings,aiUsed:Boolean(result.aiUsed),aiError:''});}}/>
       <FinancePeriodPicker value={period} onChange={choosePeriod} disabled={busy} />
-      <div ref={formRef} className="scroll-mt-28">
-        {draft&&receiptInfo&&<section aria-label={tr("Hóa đơn đang kiểm tra")} className="mb-3 space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="font-medium text-slate-700 dark:text-slate-200">
-              {receiptInfo.aiUsed ? tr("Từ hóa đơn (đã quét bằng AI) · chưa lưu.") : tr("Từ hóa đơn · chưa lưu. Kiểm tra nội dung bên dưới trước khi lưu giao dịch.")}
-            </p>
-            {receiptInfo.file && (!receiptInfo.aiUsed || receiptInfo.aiError) && (
+      {summaryError && (
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+          {summaryError}
+          <button type="button" onClick={reload} className="ml-2 min-h-11 underline">{tr('Thử tải lại số liệu')}</button>
+        </div>
+      )}
+      {summaryLoading && !summary ? <PageSkeleton /> : summary && (
+        <div aria-busy={summaryLoading}>
+          <FinanceKpiCards thongKe={summary.thongKe} />
+        </div>
+      )}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:px-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-800 space-y-2 2xl:flex 2xl:flex-wrap 2xl:items-center 2xl:gap-x-5 2xl:gap-y-2 2xl:space-y-0">
+        <section aria-label={tr('Ghi nhanh hay dùng')} className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-1 items-center gap-2 sm:flex-initial">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                <Copy className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                {tr('Ghi nhanh')}
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-initial sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {pinnedTemplates.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={busy}
+                    title={preset.label}
+                    onClick={(e) => applyQuickPreset(preset, e.currentTarget)}
+                    className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-emerald-300"
+                  >
+                    <span className="max-w-[9.5rem] truncate">{preset.moTa}</span>
+                    <span className="shrink-0 whitespace-nowrap font-semibold">· {formatTemplateAmount(preset, getLocale())}</span>
+                  </button>
+                ))}
+                {pinnedTemplates.length === 0 && (
+                  <p className="truncate text-sm text-slate-500 dark:text-slate-400">
+                    {tr('Ghim mẫu trong Tất cả mẫu để ghi nhanh.')}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                disabled={aiScanning || busy}
-                onClick={rescanReceiptWithAI}
-                title={tr("Đọc lại ảnh bằng AI để chính xác hơn.")}
-                className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
+                disabled={busy}
+                onClick={() => { setPinLimitError(''); setAllTemplatesOpen(true); }}
+                aria-label={tr('Tất cả mẫu ({0})', quickPresets.length)}
+                title={tr('Tất cả mẫu ({0})', quickPresets.length)}
+                className="relative inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
               >
-                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {aiScanning ? tr("Đang đọc bằng AI…") : tr("Quét lại bằng AI")}
+                <List className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{tr('Mẫu ghi nhanh')}</span>
+                <span aria-hidden="true" className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-bold leading-none text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                  {quickPresets.length}
+                </span>
               </button>
-            )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setTemplateModalOpen(true)}
+                aria-label={tr('Thêm mẫu')}
+                title={tr('Thêm mẫu')}
+                className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+              >
+                <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          {receiptInfo.aiError && <p role="alert" className="text-rose-600 dark:text-rose-300">{tr(receiptInfo.aiError)}</p>}
-          {receiptInfo.warnings.filter(message => message.includes('đối chiếu') ? (!draft.ngayGiaoDich || !draft.soTien) : (message.includes('ngày') ? !draft.ngayGiaoDich : !draft.soTien)).map(message=><p key={tr(message)} className="text-amber-700 dark:text-amber-300">{tr(message)}</p>)}
-          <details><summary className="min-h-11 cursor-pointer py-2 text-ink-600 dark:text-ink-300">{tr("Xem ảnh hóa đơn")}</summary><img src={receiptInfo.imageURL} alt={tr("Hóa đơn đã chọn")} className="max-h-80 max-w-full rounded-xl object-contain"/></details>
-
-        </section>}
-
-        <TransactionForm hienFormGD={!!draft} {...(draft || {})} editing={!!original} error={formError} originalCategory={original?.loai === 'thu' ? original.danhMuc : null}
-          onLoaiChange={value => updateDraft('loai', value)} onDanhMucChange={value => updateDraft('danhMuc', value)}
-          onSoTienChange={value => updateDraft('soTien', value)} onMoTaChange={value => updateDraft('moTa', value)}
-          onNgayGiaoDichChange={value => updateDraft('ngayGiaoDich', value)} onSubmit={saveTransaction} onCancel={closeForm} dangLuu={saving}
-          edgePrediction={edgePrediction}
-          edgeCategoryLabel={edgePrediction ? categoryLabel(edgePrediction.label, draft?.loai) : ''}
-          onApplyEdgePrediction={() => edgePrediction && updateDraft('danhMuc', edgePrediction.label)} />
-      </div>
-      {summaryError && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{summaryError}<button type="button" onClick={reload} className="ml-2 min-h-11 underline">{tr("Thử tải lại số liệu")}</button></div>}
-      {summaryLoading && !summary ? <PageSkeleton /> : summary && <div aria-busy={summaryLoading}>
-        {summaryLoading && <p role="status" className="mb-3 text-sm text-slate-500">{tr("Đang cập nhật số liệu…")}</p>}
-        <FinanceKpiCards thongKe={summary.thongKe} />
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <BudgetSection nganSachs={summary.nganSachs} thongKe={summary.thongKe} periodLabel={label}
-            onQuickTransaction={category => openForm(null, null, category)} onSaveBudget={saveBudget}
-            onBusyChange={setBudgetSaving} onDirtyChange={setBudgetDirty} disabled={saving || confirm.isLoading} />
-          <FinanceTrendChart xuHuong={summary.xuHuong} periodLabel={label} />
-        </div>
+          {templatePersistWarning && !allTemplatesOpen && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              {tr('Trình duyệt đang chặn hoặc đầy bộ nhớ cục bộ. Thay đổi mẫu chỉ giữ tạm trong phiên này và có thể mất khi tải lại.')}
+            </div>
+          )}
+          {deletedTemplateUndo && !allTemplatesOpen && (
+            <div
+              role="status"
+              onMouseEnter={() => setUndoPaused(true)}
+              onMouseLeave={() => setUndoPaused(false)}
+              onFocus={() => setUndoPaused(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setUndoPaused(false);
+              }}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <span>
+                {tr('Đã xóa mẫu “{0}”', deletedTemplateUndo.template.moTa)}
+              </span>
+              <button
+                type="button"
+                onClick={handleUndoDeleteTemplate}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>{tr('Hoàn tác')}</span>
+              </button>
+            </div>
+          )}
+        </section>
         {forecast && (
-          <div className="mt-6">
-            <FinanceForecastCard duBao={forecast} thongKe={summary.thongKe} periodLabel={label} />
-          </div>
+          <FinanceForecastCard duBao={forecast} thongKe={summary?.thongKe} period={period} periodLabel={label} embedded />
         )}
-      </div>}
+      </div>
+      {showRentReminder && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm dark:border-amber-800/60 dark:bg-amber-950/30">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Home className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-100">
+              <strong>{tr('Nhắc tiền trọ tháng {0}/{1}:', thang, nam)}</strong>{' '}
+              {tr('Gợi ý {0} — kiểm tra lại số tiền thực tế trước khi lưu.', suggestedRentAmount.toLocaleString(getLocale()) + ' đ')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => applyQuickPreset({
+                loai: 'chi',
+                danhMuc: 'tro',
+                soTien: suggestedRentAmount,
+                moTa: `Tiền trọ tháng ${thang}/${nam}`,
+              }, e.currentTarget)}
+              className="min-h-9 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+            >
+              {tr('Kiểm tra & ghi chi')}
+            </button>
+            <button
+              type="button"
+              onClick={dismissRentThisMonth}
+              className="min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/40"
+            >
+              {tr('Bỏ qua')}
+            </button>
+          </div>
+        </div>
+      )}
+      <TransactionEditorModal
+        open={Boolean(draft)}
+        draft={draft}
+        editing={Boolean(original)}
+        dirty={Boolean(dirty)}
+        saving={saving}
+        aiScanning={aiScanning}
+        receiptInfo={receiptInfo}
+        formError={formError}
+        categoryNotice={categoryNotice}
+        edgePrediction={edgePrediction}
+        edgeCategoryLabel={edgePrediction ? categoryLabel(edgePrediction.label, draft?.loai) : ''}
+        onApplyEdgePrediction={() => edgePrediction && updateDraft('danhMuc', edgePrediction.label)}
+        onRescanWithAI={rescanReceiptWithAI}
+        onLoaiChange={(value) => updateDraft('loai', value)}
+        onDanhMucChange={(value) => updateDraft('danhMuc', value)}
+        onSoTienChange={(value) => updateDraft('soTien', value)}
+        onMoTaChange={(value) => updateDraft('moTa', value)}
+        onNgayGiaoDichChange={(value) => updateDraft('ngayGiaoDich', value)}
+        onSubmit={saveTransaction}
+        onClose={closeForm}
+      />
       <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 overflow-hidden">
-        <div className="space-y-3 px-4 pt-4 md:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-semibold text-slate-900 dark:text-white">
+        <div className="space-y-1.5 px-4 pt-4 md:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {allTime ? tr('Tất cả giao dịch')
                 : isDay ? tr('Giao dịch ngày {0}', fmtVN(anchorDate))
                 : isWeek ? tr('Giao dịch tuần {0} – {1}', fmtShort(weekRange.start), fmtShort(weekRange.end))
                 : tr('Giao dịch tháng ') + searchLabel}
             </h2>
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label={tr('Phạm vi thời gian')} className="inline-flex max-w-full flex-wrap sm:flex-nowrap rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs sm:text-sm dark:border-slate-700 dark:bg-slate-900/50">
+            {(groupsLoading || groupsRefreshing) && (
+              <span role="status" className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                {tr('Đang cập nhật…')}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-500">{searchScope==='month'?tr('Lọc theo tháng đang xem hoặc chọn mốc thời gian khác.'):tr('Bộ lọc chỉ áp dụng cho giao dịch. Tổng quan phía trên vẫn theo tháng ')+label+'.'}</p>
+        </div>
+        <TransactionTable
+          groups={displayedGroups}
+          queryBase={queryBase}
+          dangTaiGD={groupsLoading}
+          refreshingGD={groupsRefreshing}
+          refreshToken={revision + retry}
+          {...effectiveFilters}
+          timeControls={(
+            <div className="space-y-3">
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                {tr('Thời gian')}
+              </h3>
+              <div role="group" aria-label={tr('Phạm vi thời gian')} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs sm:text-sm dark:border-slate-700 dark:bg-slate-800/80">
                 {[
                   ['day', tr('Ngày')],
                   ['week', tr('Tuần')],
@@ -412,44 +901,86 @@ function FinancePeriod({ period, onPeriodChange }) {
                   const activeTab = scope === 'month' ? (searchScope === 'month' || searchScope === 'custom') : searchScope === scope;
                   return (
                     <button key={scope} type="button" aria-pressed={activeTab} disabled={busy}
-                      onClick={() => { setSearchScope(scope); setPage(1); }}
-                      className={'min-h-9 whitespace-nowrap rounded-lg px-2.5 sm:px-3 font-medium transition-colors ' + (activeTab ? 'bg-white text-ink-600 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400')}>
+                      onClick={() => setSearchScope(scope)}
+                      className={'min-h-9 whitespace-nowrap rounded-lg px-2.5 font-medium transition-colors ' + (activeTab ? 'bg-indigo-50 text-ink-600 shadow-xs dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700/40')}>
                       {text}
                     </button>
                   );
                 })}
               </div>
-              <div className="flex min-h-11 items-center">
-                {(isDay || isWeek) && (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-800">
-                    <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
-                      onClick={() => { setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7)); setPage(1); }}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">‹</button>
-                    <span className="min-w-[8.5rem] text-center text-xs font-medium text-slate-700 dark:text-slate-200">
-                      {isDay ? fmtVN(anchorDate) : `${fmtShort(weekRange.start)} – ${fmtShort(weekRange.end)}`}
-                    </span>
-                    <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày sau') : tr('Tuần sau')}
-                      onClick={() => { setAnchorDate(d => shiftDateString(d, isDay ? 1 : 7)); setPage(1); }}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">›</button>
-                  </div>
-                )}
-                {!isDay && !isWeek && (
-                  <div className={searchScope === 'all' ? 'opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100' : ''}>
-                    <FinancePeriodPicker value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriod(value);setSearchScope('custom');setPage(1);}}}/>
-                  </div>
-                )}
-              </div>
+              {(isDay || isWeek) && (
+                <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
+                  <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
+                    onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7))}
+                    className="inline-flex h-9 w-full items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">‹</button>
+                  <span className="truncate text-center text-xs font-medium text-slate-700 dark:text-slate-200">
+                    {isDay ? fmtVN(anchorDate) : `${fmtShort(weekRange.start)} – ${fmtShort(weekRange.end)}`}
+                  </span>
+                  <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày sau') : tr('Tuần sau')}
+                    onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? 1 : 7))}
+                    className="inline-flex h-9 w-full items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">›</button>
+                </div>
+              )}
+              {!isDay && !isWeek && !allTime && (
+                <FinancePeriodPicker compact value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriodState(value);setSearchScope('custom');}}}/>
+              )}
             </div>
-          </div>
-          <p className="text-xs text-slate-500">{searchScope==='month'?tr('Lọc theo tháng đang xem hoặc chọn mốc thời gian khác.'):tr('Bộ lọc chỉ áp dụng cho giao dịch. Tổng quan phía trên vẫn theo tháng ')+label+'.'}</p>
-        </div>
-        <TransactionTable giaoDichs={listReady ? list.rows : []} dangTaiGD={!listReady || list.loading} {...filters}
-          viewMode={viewMode} onViewModeChange={mode => { setViewMode(mode); setPage(1); }} trangHienTai={page} soTrang={listReady ? list.pages : 1} tongSo={listReady ? list.total : 0} soLuongMoiTrang={pageSize} onPageSizeChange={size => { setPageSize(size); setPage(1); }} error={listReady ? list.error : ''} onRetry={reload}
-          onTimKiemChange={value => changeFilter('timKiem', value)} onLocLoaiChange={value => changeFilter('locLoai', value)}
-          onLocDanhMucChange={value => changeFilter('locDanhMuc', value)} onChonTrang={setPage}
-          onResetFilters={()=>{setFilters({timKiem:'',locLoai:'',locDanhMuc:''});setPage(1);}} allTime={allTime} onSearchAllTime={()=>{setSearchScope('all');setPage(1);}} onYeuCauXoa={requestDelete} onEdit={openForm} disabled={busy} />
+          )}
+          error={listReady ? groupList.error : ''}
+          onRetry={reload}
+          onTimKiemChange={value => changeFilter('timKiem', value)}
+          onLocLoaiChange={value => changeFilter('locLoai', value)}
+          onLocDanhMucChange={value => changeFilter('locDanhMuc', value)}
+          onResetFilters={()=>{clearTimeout(searchTimerRef.current);setFilters({timKiem:'',locLoai:'',locDanhMuc:''});setDebouncedQ('');}}
+          allTime={allTime}
+          onSearchAllTime={()=>setSearchScope('all')}
+          onYeuCauXoa={requestDelete}
+          onEdit={openForm}
+          onDuplicate={duplicateTransaction}
+          disabled={busy}
+        />
       </div>
+      {summary && (
+        <div aria-busy={summaryLoading} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="min-w-0 lg:col-span-5 xl:col-span-4">
+            <BudgetSection nganSachs={summary.nganSachs} thongKe={summary.thongKe} periodLabel={label}
+              onQuickTransaction={category => openForm(null, null, category)} onSaveBudget={saveBudget}
+              onBusyChange={setBudgetSaving} onDirtyChange={setBudgetDirty} disabled={saving || confirm.isLoading} />
+          </div>
+          <div className="min-w-0 lg:col-span-7 xl:col-span-8">
+            <Suspense fallback={<div className="h-[348px] rounded-2xl border border-slate-200 bg-white dark:border-slate-700/60 dark:bg-slate-800 animate-pulse" />}>
+              <FinanceTrendChart xuHuong={summary.xuHuong} periodLabel={label} />
+            </Suspense>
+          </div>
+        </div>
+      )}
     </div>
+    <TransactionTemplatesModal
+      key={allTemplatesOpen ? 'all-tpl-open' : 'all-tpl-closed'}
+      open={allTemplatesOpen}
+      templates={quickPresets}
+      pinLimitError={pinLimitError}
+      deletedUndo={deletedTemplateUndo}
+      persistWarning={templatePersistWarning}
+      onClose={() => { setPinLimitError(''); setAllTemplatesOpen(false); }}
+      onUseTemplate={(tpl) => {
+        setPinLimitError('');
+        setAllTemplatesOpen(false);
+        applyQuickPreset(tpl);
+      }}
+      onTogglePin={handleTogglePinTemplate}
+      onDeleteTemplate={handleDeleteTemplate}
+      onUndoDelete={handleUndoDeleteTemplate}
+      onUndoPauseChange={setUndoPaused}
+      onReorderTemplates={handleReorderTemplates}
+    />
+    <TransactionTemplateModal
+      key={templateModalOpen ? 'tpl-open' : 'tpl-closed'}
+      open={templateModalOpen}
+      initialValue={draft}
+      onClose={() => setTemplateModalOpen(false)}
+      onSave={saveUserTemplate}
+    />
     <ConfirmModal {...confirm} onClose={() => { if (!confirm.isLoading) setConfirm({ isOpen: false }); }} />
   </>;
 }

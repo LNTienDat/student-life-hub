@@ -19,7 +19,7 @@ export default function DashboardRecentLists({ deadlinesSapToi = [], thongKeTaiC
           <div className="flex justify-between items-center pb-4 border-b border-slate-100 mb-4">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-amber-500" />
-              <h2 className="font-semibold text-slate-800 text-base">{tr("Deadline cần nộp")}</h2>
+              <h2 className="font-display font-semibold text-slate-800 dark:text-slate-100 text-lg">{tr("Deadline cần nộp")}</h2>
             </div>
             <Link
               to="/deadline"
@@ -72,7 +72,7 @@ export default function DashboardRecentLists({ deadlinesSapToi = [], thongKeTaiC
           <div className="flex justify-between items-center pb-4 border-b border-slate-100 mb-4">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-emerald-500" />
-              <h2 className="font-semibold text-slate-800 text-base">{tr("Chi tiêu tháng này")}</h2>
+              <h2 className="font-display font-semibold text-slate-800 dark:text-slate-100 text-lg">{tr("Chi tiêu tháng này")}</h2>
             </div>
             <Link
               to="/tai-chinh"

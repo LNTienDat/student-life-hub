@@ -15,9 +15,9 @@ function FinanceTrendChart({ xuHuong = [], periodLabel }) {
       <div className="w-full h-[280px] min-w-0 overflow-hidden">
         {xuHuong.length > 0 ? (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={xuHuong} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <LineChart data={xuHuong} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.2} />
-              <XAxis dataKey="thang" fontSize={12} tickLine={false} axisLine={false} tick={{ fill: '#64748b' }} />
+              <XAxis dataKey="thang" fontSize={12} tickLine={false} axisLine={false} minTickGap={12} tick={{ fill: '#64748b' }} />
               <YAxis
                 domain={[0, xuHuong.some(item => Number(item.thu) > 0 || Number(item.chi) > 0) ? 'auto' : 100000]}
                 fontSize={12}

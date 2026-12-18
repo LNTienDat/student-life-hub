@@ -6,7 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'rea
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
-import Layout from './components/Layout';
+import { PageSkeleton } from './components/Skeleton';
 import { FinanceCategoryProvider } from './context/FinanceCategoryContext';
 import { SemesterProvider } from './context/SemesterContext';
 import { TimetableImportProvider } from './context/TimetableImportContext';
@@ -25,6 +25,8 @@ const Deadline = lazy(() => import('./pages/Deadline'));
 const TaiChinh = lazy(() => import('./pages/TaiChinh'));
 const ThoiKhoaBieu = lazy(() => import('./pages/ThoiKhoaBieu'));
 const TaiLieu = lazy(() => import('./pages/TaiLieu'));
+const TaiLieuDoc = lazy(() => import('./pages/TaiLieuDoc'));
+const OnTap = lazy(() => import('./pages/OnTap'));
 const Profile = lazy(() => import('./pages/Profile'));
 
 
@@ -32,6 +34,7 @@ const ChiaSeTKB = lazy(() => import('./pages/ChiaSeTKB'));
 const RandomPicker = lazy(() => import('./pages/RandomPicker'));
 const ChinhSach = lazy(() => import('./pages/ChinhSach'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const Layout = lazy(() => import('./components/Layout'));
 
 function PageLoader() {
   useLanguage();
@@ -54,9 +57,11 @@ function AuthenticatedLayout() {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" />;
   return (
-    <SemesterProvider key={user.id}><FinanceCategoryProvider><TimetableImportProvider><Layout key={user.id}>
-      <Outlet />
-    </Layout></TimetableImportProvider></FinanceCategoryProvider></SemesterProvider>
+    <SemesterProvider key={user.id}><FinanceCategoryProvider><TimetableImportProvider><Suspense fallback={<PageLoader />}><Layout key={user.id}>
+      <Suspense fallback={<PageSkeleton />}>
+        <Outlet />
+      </Suspense>
+    </Layout></Suspense></TimetableImportProvider></FinanceCategoryProvider></SemesterProvider>
   );
 }
 
@@ -99,6 +104,8 @@ function App() {
 
 
                       <Route path="/tai-lieu" element={<TaiLieu />} />
+                      <Route path="/tai-lieu/:docId" element={<TaiLieuDoc />} />
+                      <Route path="/on-tap" element={<OnTap />} />
                       <Route path="/ho-so" element={<Profile />} />
                     </Route>
                     <Route path="/" element={<Navigate to="/dashboard" />} />

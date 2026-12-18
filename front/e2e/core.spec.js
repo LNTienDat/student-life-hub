@@ -24,13 +24,13 @@ test('register, sign in, reload, sign out and browser Back protect private pages
 test('saved empty semester survives changes and explicit deletion',async({session:page,account})=>{
  await account.api('PUT','/auth/ho-so',{hocKyHienTai:'HK1 E2E'});
  await account.api('PUT','/auth/ho-so',{hocKyHienTai:'HK2 E2E'});
- await page.goto('/mon-hoc');await page.getByRole('button',{name:'Đổi học kỳ',exact:true}).click();
+ await page.goto('/ho-so');await page.locator('header').getByRole('button',{name:'Chọn học kỳ',exact:true}).click();
  await page.getByLabel('Chọn học kỳ đã lưu',{exact:true}).selectOption('HK1 E2E');
  await page.getByRole('button',{name:'Áp dụng học kỳ',exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.reload();
- await expect(page.getByRole('region',{name:'Thiết lập học kỳ'})).toContainText('HK1 E2E');
- await page.getByRole('button',{name:'Đổi học kỳ',exact:true}).click();
+ await expect(page.locator('header').getByRole('region',{name:'Thiết lập học kỳ'})).toContainText('HK1 E2E');
+ await page.locator('header').getByRole('button',{name:'Chọn học kỳ',exact:true}).click();
  await page.getByRole('button',{name:'Xóa học kỳ đã chọn',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Xóa học kỳ?',exact:true});
  await dialog.getByLabel('Tên học kỳ xác nhận xóa').fill('HK1 E2E');
@@ -43,11 +43,12 @@ test('saved empty semester survives changes and explicit deletion',async({sessio
 
 test('grades reject 110 percent and accept 100 percent with GPA 9.20',async({session:page})=>{
  await page.goto('/mon-hoc');
- await page.getByRole('button',{name:'Thêm môn học',exact:true}).first().click();
+ await page.getByRole('button',{name:'Thêm môn',exact:true}).first().click();
  await page.getByLabel('Tên môn học',{exact:true}).fill('Kiểm thử E2E');
  await page.getByLabel('Tín chỉ',{exact:true}).fill('3');
  await page.getByLabel('Học kỳ',{exact:true}).fill('HK1 E2E');
  await page.getByRole('button',{name:'Lưu môn học',exact:true}).click();
+ await page.getByRole('button',{name:/Kiểm thử E2E/}).click();
  await page.getByRole('button',{name:'Thêm điểm cho môn Kiểm thử E2E',exact:true}).click();
  await page.getByLabel('Loại đánh giá').fill('Giữa kỳ');
  await page.getByLabel('Điểm số',{exact:true}).fill('8');
@@ -92,7 +93,7 @@ test('timetable blocks overlapping classes and accepts a touching boundary',asyn
 
 test('deadline completion and reopening stay consistent with Today',async({session:page})=>{
  await page.goto('/deadline');
- await page.getByRole('button',{name:'Thêm deadline',exact:true}).click();
+ await page.getByRole('button',{name:'Tạo deadline',exact:true}).click();
  await page.getByLabel('Tên công việc',{exact:true}).fill('Nộp bài E2E');
  const tomorrow=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});});
  await page.getByLabel('Ngày hạn chót',{exact:true}).fill(tomorrow);
@@ -113,24 +114,54 @@ test('finance creates, edits and deletes exact dong amounts',async({session:page
  async function add(type,amount,desc){
   await page.getByRole('button',{name:'Thêm giao dịch',exact:true}).click();
   await page.getByLabel('Loại',{exact:true}).selectOption(type);
-  await page.getByLabel('Số tiền (đồng)',{exact:true}).fill(amount);
-  await page.getByLabel('Mô tả (Không bắt buộc)',{exact:true}).fill(desc);
+  await page.getByLabel('Số tiền',{exact:true}).fill(amount);
+  await page.getByLabel('Mô tả',{exact:true}).fill(desc);
   await page.getByRole('button',{name:'Lưu',exact:true}).click();
-  await expect(page.getByLabel('Số tiền (đồng)',{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Số tiền',{exact:true})).toHaveCount(0);
  }
  await add('thu','100000','Thu E2E');await add('chi','20000','Chi E2E');
  let stats=await account.api('GET','/finance/thong-ke');
  expect(Number(stats.tongThu)).toBe(100000);expect(Number(stats.tongChi)).toBe(20000);
- await page.getByRole('button',{name:'Từng giao dịch',exact:true}).click();
+ await page.locator('[data-category-group="chi:an_uong"] > button').click();
  await page.getByRole('button',{name:/Sửa giao dịch.*20.000/}).click();
- await page.getByLabel('Số tiền (đồng)',{exact:true}).fill('30000');
+ await page.getByLabel('Số tiền',{exact:true}).fill('30000');
  await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
- await expect(page.getByLabel('Số tiền (đồng)',{exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('Số tiền',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:/Xóa giao dịch.*30.000/}).click();
  await page.getByRole('alertdialog').getByRole('button',{name:'Xác nhận xóa',exact:true}).click();
  await expect(page.getByRole('alertdialog')).toHaveCount(0);
  stats=await account.api('GET','/finance/thong-ke');expect(Number(stats.tongChi)).toBe(0);
  await page.reload();await expect(page.locator('main')).toContainText('100.000');
+});
+
+test('deleting an income category moves its transactions to income Khác', async ({ session: page, account }) => {
+  await account.api('POST', '/finance/giao-dich', {
+    loai: 'thu', danhMuc: 'hoc_bong', soTien: 700000, moTa: 'Học bổng E2E',
+  });
+  await account.api('POST', '/finance/giao-dich', {
+    loai: 'chi', danhMuc: 'khac', soTien: 25000, moTa: 'Chi khác E2E',
+  });
+
+  await page.goto('/tai-chinh');
+  await page.getByRole('button', { name: 'Quản lý danh mục', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Thu nhập', exact: true }).click();
+  const deleteScholarship = dialog.getByRole('button', { name: 'Xóa danh mục Học bổng', exact: true });
+  await deleteScholarship.click();
+  await expect(dialog).toContainText('1 giao dịch sẽ được chuyển sang Khác trong nhóm Thu nhập.');
+  await dialog.getByRole('button', { name: 'Xóa danh mục', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Quản lý danh mục' })).toBeVisible();
+  await expect(deleteScholarship).toHaveCount(0);
+  await expect(dialog.getByText('Khác', { exact: true })).toBeVisible();
+
+  const { giaoDichs } = await account.api('GET', '/finance/giao-dich');
+  expect(giaoDichs).toEqual(expect.arrayContaining([
+    expect.objectContaining({ loai: 'thu', danhMuc: 'khac', soTien: 700000, moTa: 'Học bổng E2E' }),
+    expect.objectContaining({ loai: 'chi', danhMuc: 'khac', soTien: 25000, moTa: 'Chi khác E2E' }),
+  ]));
+  const { tongThu, tongChi } = await account.api('GET', '/finance/thong-ke');
+  expect(tongThu).toBe(700000);
+  expect(tongChi).toBe(25000);
 });
 
 test('optional OCR failure preserves a reviewable unsaved draft',async({session:page,account})=>{
@@ -141,13 +172,17 @@ test('optional OCR failure preserves a reviewable unsaved draft',async({session:
   contentType:'application/javascript',body:`export const PSM={SINGLE_COLUMN:4,SINGLE_BLOCK:6};
 export async function createWorker(languages){if(languages[0]==='eng')throw Error('simulated secondary download failure');return{setParameters:async()=>{},recognize:async()=>({data:{text:'CƠM SINH VIÊN\\nTổng tiền 20000'}}),terminate:async()=>{}};} export default {createWorker,PSM};`
  }));
- await page.goto('/tai-chinh');await page.getByRole('button',{name:'Quét hóa đơn',exact:true}).click();
- await expect(page.getByRole('checkbox',{name:'Gửi ảnh này đến Google Gemini để nhận diện'})).not.toBeChecked();
+ await page.goto('/tai-chinh');await page.getByRole('button',{name:'Tùy chọn thêm giao dịch',exact:true}).click();await page.getByRole('menuitem',{name:'Quét hóa đơn'}).click();
+ await expect(page.getByRole('checkbox',{name:'Dùng AI đọc hóa đơn. Ảnh sẽ được gửi đến Google Gemini để trích xuất thông tin'})).not.toBeChecked();
  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,300,200);return canvas.toDataURL().split(',')[1];});
  await page.getByLabel('Chọn ảnh hóa đơn',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
- await expect(page.getByLabel('Số tiền (đồng)',{exact:true})).toHaveValue('20 000');
- await expect(page.getByText(/Chưa đọc đối chiếu được/)).toBeVisible();
- await expect(page.getByText(/Chưa xác định chắc ngày giao dịch/)).toBeVisible();
+ const reviewDialog = page.getByRole('dialog', { name: 'Kiểm tra giao dịch từ hóa đơn' });
+ await expect(reviewDialog).toBeVisible();
+ await expect(reviewDialog).toContainText('Chưa lưu');
+ await expect(reviewDialog.getByLabel('Số tiền',{exact:true})).toHaveValue('20 000');
+ await expect(reviewDialog.getByText(/Chưa đọc đối chiếu được/)).toBeVisible();
+ await expect(reviewDialog.getByText(/Chưa xác định chắc ngày giao dịch/)).toBeVisible();
+ await expect(reviewDialog.getByRole('button', { name: 'Lưu giao dịch', exact: true })).toBeVisible();
  const list=await account.api('GET','/finance/giao-dich');expect(list.giaoDichs).toHaveLength(0);
  expect(cloudCalls).toBe(0);
 });

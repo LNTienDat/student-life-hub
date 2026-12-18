@@ -78,7 +78,7 @@ export function createApiClient({ baseURL = '/api', connection } = {}) {
     }
     connection?.enabled && connection.confirmReady();
     if (['post', 'put', 'patch', 'delete'].includes(response.config.method)
-      && /^\/(academic|deadline|finance|thoi-khoa-bieu|imports|hoc-ky|planner\/apply-deadlines)(\/|$)/.test(response.config.url)
+      && /^\/(academic|deadline|finance|thoi-khoa-bieu|imports|hoc-ky|tai-lieu|planner\/apply-deadlines)(\/|$)/.test(response.config.url)
       && !response.config.url.includes('/ocr-ai') && !response.config.url.includes('/preview') && !response.config.url.endsWith('/du-doan')) notifyDataChanged();
     return response;
   }, handleError);

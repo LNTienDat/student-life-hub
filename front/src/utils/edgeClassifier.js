@@ -548,6 +548,35 @@ export function createEdgeModel(savedState = null) {
     };
   }
 
+  function remapLabel(task, fromLabel, toLabel = 'khac') {
+    if (!TASKS.includes(task) || !fromLabel || !toLabel || fromLabel === toLabel) return false;
+    const taskState = tasks[task];
+    let changed = false;
+
+    if (taskState.classDocCounts[fromLabel]) {
+      taskState.classDocCounts[toLabel] = (taskState.classDocCounts[toLabel] || 0) + taskState.classDocCounts[fromLabel];
+      delete taskState.classDocCounts[fromLabel];
+      changed = true;
+    }
+
+    if (taskState.tokenCounts[fromLabel]) {
+      if (!taskState.tokenCounts[toLabel]) taskState.tokenCounts[toLabel] = {};
+      for (const [feat, val] of Object.entries(taskState.tokenCounts[fromLabel])) {
+        taskState.tokenCounts[toLabel][feat] = (taskState.tokenCounts[toLabel][feat] || 0) + val;
+      }
+      delete taskState.tokenCounts[fromLabel];
+      changed = true;
+    }
+
+    if (taskState.classTokenTotals[fromLabel]) {
+      taskState.classTokenTotals[toLabel] = (taskState.classTokenTotals[toLabel] || 0) + taskState.classTokenTotals[fromLabel];
+      delete taskState.classTokenTotals[fromLabel];
+      changed = true;
+    }
+
+    return changed;
+  }
+
   function reset(task = null) {
     if (task && TASKS.includes(task)) {
       tasks[task] = emptyTaskState();
@@ -570,6 +599,7 @@ export function createEdgeModel(savedState = null) {
   return {
     train,
     predict,
+    remapLabel,
     getStats,
     reset,
     serialize,

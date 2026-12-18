@@ -1,17 +1,21 @@
 import { t as tr } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
-import { AlertTriangle, CheckCircle2, Circle, Clock, Edit2, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Clock, Edit2, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { badgeUuTien } from './deadlineUtils';
 import { useEffect, useState } from 'react';
 import { formatDeadlineDate, deadlineCountdown } from './deadlineDate';
 import { completionCountdown } from './completionTime';
 import { getDeadlineAlert } from '../dashboard/todayUtils';
+import { decodeDeadlineMeta } from '../../utils/deadlineMeta';
 
 const actionStyle = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-400 transition-colors disabled:opacity-50';
 
-function DeadlineRow({ item, completed = false, onHoanThanh, onSua, onXoa, disabled, now, autoDelete }) {
+function DeadlineRow({ item, completed = false, onHoanThanh, onOpenDetail, onSua, onXoa, disabled, now, autoDelete }) {
   useLanguage();
   const countdownWarning = !completed && Boolean(getDeadlineAlert(item, now));
+  const meta = decodeDeadlineMeta(item.moTa);
+  const checklist = Array.isArray(item.checklist) ? item.checklist : [];
+  const doneSteps = checklist.filter((s) => s.done).length;
   if (completed) return <article className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
     <button type="button" disabled={disabled} onClick={()=>onHoanThanh(item.id,true)} aria-label={tr("Đánh dấu chưa hoàn thành: {0}", item.tieuDe)} title={tr("Hoàn tác")} className={actionStyle+' shrink-0 text-emerald-500 hover:bg-emerald-50 dark:hover:bg-slate-700'}><CheckCircle2 className="h-5 w-5"/></button>
     <h3 className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-sm font-semibold text-slate-500 line-through dark:text-slate-400">{item.tieuDe}</h3>
@@ -21,7 +25,7 @@ function DeadlineRow({ item, completed = false, onHoanThanh, onSua, onXoa, disab
       <button type="button" disabled={disabled} onClick={()=>onXoa(item)} title={tr("Xóa")} aria-label={tr("Xóa deadline: {0}", item.tieuDe)} className={actionStyle+' shrink-0 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-900/20'}><Trash2 className="h-4 w-4"/></button>
     </div>
   </article>;
-  return <article className={`grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 rounded-xl border p-3 sm:flex sm:items-center sm:gap-3 ${completed
+  return <article className={`grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-xl border px-3 py-2 sm:flex sm:items-center sm:gap-3 ${completed
     ? 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/50'
     : 'border-slate-200 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-800'}`}>
     <button type="button" disabled={disabled} onClick={() => onHoanThanh(item.id, completed)}
@@ -32,7 +36,56 @@ function DeadlineRow({ item, completed = false, onHoanThanh, onSua, onXoa, disab
         : <Circle className="h-6 w-6 text-slate-300 hover:text-emerald-500 dark:text-slate-500" />}
     </button>
     <div className="min-w-0 flex-1">
-      <h3 className={'min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold ' + (completed ? 'text-slate-500 line-through dark:text-slate-400' : 'text-slate-900 dark:text-white')}>{item.tieuDe}</h3>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {meta.isExam && (
+          <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-200">
+            {tr('Lịch thi')}
+          </span>
+        )}
+        {meta.isExam && meta.examRoom && (
+          <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">
+            {tr('Phòng')} {meta.examRoom}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onOpenDetail?.(item)}
+          className={'min-w-0 text-left break-words [overflow-wrap:anywhere] text-sm font-semibold hover:text-violet-600 dark:hover:text-violet-300 ' + (completed ? 'text-slate-500 line-through dark:text-slate-400' : 'text-slate-900 dark:text-white')}
+        >
+          {item.tieuDe}
+        </button>
+      </div>
+      {(checklist.length > 0 || meta.briefUrl || meta.submitUrl) && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+          {checklist.length > 0 && (
+            <span className="text-slate-500 dark:text-slate-400">
+              {tr('{0}/{1} bước', doneSteps, checklist.length)}
+            </span>
+          )}
+          {meta.briefUrl && (
+            <a
+              href={meta.briefUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline dark:text-blue-400"
+            >
+              <FileText className="h-3 w-3" aria-hidden="true" />
+              {tr('Đề bài')}
+            </a>
+          )}
+          {meta.submitUrl && (
+            <a
+              href={meta.submitUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              {tr('Nộp bài')}
+            </a>
+          )}
+        </div>
+      )}
     </div>
     <div className="col-span-2 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 sm:ml-2">
       <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300"><Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />{formatDeadlineDate(item.hanChot)}</span>
@@ -47,14 +100,14 @@ function DeadlineRow({ item, completed = false, onHoanThanh, onSua, onXoa, disab
   </article>;
 }
 
-export default function DeadlineListView({ dangDienHanh = [], daHoanThanh = [], onHoanThanh, onSua, onXoa, autoDelete = false, disabled = false, emptyMessage = 'Không còn công việc cần hoàn thành.' }) {
+export default function DeadlineListView({ dangDienHanh = [], daHoanThanh = [], onHoanThanh, onOpenDetail, onSua, onXoa, autoDelete = false, disabled = false, emptyMessage = 'Không còn công việc cần hoàn thành.' }) {
   useLanguage();
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const refresh=()=>setNow(Date.now());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[]);
-  const actions = { onHoanThanh, onSua, onXoa, disabled, now, autoDelete };
-  return <div className="space-y-6">
+  const actions = { onHoanThanh, onOpenDetail, onSua, onXoa, disabled, now, autoDelete };
+  return <div className="space-y-3.5">
     <section aria-label={tr("Công việc cần hoàn thành")}>
-      <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-slate-800 dark:text-slate-200"><AlertTriangle className="h-5 w-5 text-amber-500" />{tr("Cần hoàn thành (")}{dangDienHanh.length})</h2>
+      <h2 className="mb-2.5 flex items-center gap-2 font-display text-lg font-semibold text-slate-800 dark:text-slate-200"><AlertTriangle className="h-5 w-5 text-amber-500" />{tr("Cần hoàn thành (")}{dangDienHanh.length})</h2>
       {dangDienHanh.length ? <div className="grid gap-2">{dangDienHanh.map(item => <DeadlineRow key={item.id} item={item} {...actions} />)}</div>
         : <p className="rounded-xl border border-slate-200 bg-white px-4 py-5 text-sm text-slate-500 dark:border-slate-700/60 dark:bg-slate-800">{tr(emptyMessage)}</p>}
     </section>

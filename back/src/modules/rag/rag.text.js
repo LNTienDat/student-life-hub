@@ -7,24 +7,31 @@ function normalize(text) { return text.normalize('NFKD').replace(/\p{M}/gu, '').
 const aliases = [
   [/\b(?:thoi khoa bieu|lich hoc|tkb)\b/g, 'tkb'],
   [/\b(?:diem trung binh tich luy|diem trung binh|gpa)\b/g, 'gpa'],
-  [/\b(?:han nop|han chot|deadline)\b/g, 'deadline'],
+  [/\b(?:han nop|han chot|nop bai|deadline)\b/g, 'deadline'],
   [/\b(?:hoa don|bill)\b/g, 'hoadon'],
+  [/\b(?:phan biet|khac nhau|khac gi|so sanh)\b/g, 'khac nhau'],
+  [/\b(?:cong thuc tinh|cach tinh|tinh sao|tinh kieu gi)\b/g, 'cach tinh'],
+  [/\b(?:pass mon|qua mon|dat mon)\b/g, 'qua mon'],
+  [/\b(?:rot mon|truot mon|khong qua mon|no mon)\b/g, 'rot mon'],
+  [/\b(?:hoc bu|bao nghi|xin nghi|doi lich|thay doi lich)\b/g, 'nghi hoc doi lich'],
+  [/\b(?:trinh bien dich|bien dich)\b/g, 'bien dich'],
+  [/\b(?:trinh thong dich|thong dich)\b/g, 'thong dich'],
 ];
 const CONCEPTS = [
   /\b(?:diem chuan|diem trung tuyen|diem xet tuyen|diem san|tuyen sinh|xet tuyen|chi tieu|nguyen vong|to hop|khoi thi)\b/g,
-  /\b(?:gpa|diem trung binh|diem tich luy|bang diem|diem thanh phan|trong so|thang diem)\b/g,
+  /\b(?:gpa|diem trung binh|diem tich luy|bang diem|diem thanh phan|trong so|thang diem|cach tinh)\b/g,
   /\b(?:tin chi|hoc phan|mon hoc|chuyen nganh|dai cuong|tu chon|bat buoc|de cuong)\b/g,
-  /\b(?:canh bao hoc vu|mon nguy co|no mon|rot mon|hoc lai|thi lai|buoc thoi hoc|dinh chi)\b/g,
+  /\b(?:canh bao hoc vu|mon nguy co|no mon|rot mon|qua mon|hoc lai|thi lai|buoc thoi hoc|dinh chi)\b/g,
   /\b(?:hoc bong|tro cap|khen thuong|khuyen khich|mien giam|ho tro tai chinh)\b/g,
   /\b(?:hoc phi|le phi|dong tien hoc|cong no|hoan phi)\b/g,
   /\b(?:tot nghiep|ra truong|chuan dau ra|chung chi|khoa luan|do an tot nghiep|xet tot nghiep)\b/g,
   /\b(?:bao luu|tam ngung|tam nghi|rut mon|huy hoc phan|chuyen truong)\b/g,
-  /\b(?:tkb|thoi khoa bieu|lich hoc|buoi hoc|tiet hoc|phong hoc|giang vien|nghi hoc|doi lich|lich thi)\b/g,
-  /\b(?:deadline|han chot|han nop|qua han|cong viec|bai tap|nhiem vu|do uu tien)\b/g,
+  /\b(?:tkb|thoi khoa bieu|lich hoc|buoi hoc|tiet hoc|phong hoc|giang vien|nghi hoc|doi lich|hoc bu|lich thi)\b/g,
+  /\b(?:deadline|han chot|han nop|thoi han|tre han|qua han|cong viec|bai tap|nhiem vu|do uu tien)\b/g,
   /\b(?:thu chi|chi tieu|thu nhap|so du|giao dich|so tien|tai chinh)\b/g,
   /\b(?:ngan sach|han muc|vuot ngan sach|canh bao chi tieu|tiet kiem)\b/g,
   /\b(?:hoadon|hoa don|bill|bien lai|phieu thu|quet hoa don)\b/g,
-  /\b(?:thu vien|muon sach|tra sach|gia han sach|giao trinh)\b/g,
+  /\b(?:thu vien|muon sach|tra sach|gia han sach|giao trinh|chuong|bien dich|thong dich|python|vong lap|cu phap)\b/g,
   /\b(?:tai khoan|dang nhap|dang xuat|mat khau|xac thuc|bao mat|nhieu tab)\b/g,
   /\b(?:pwa|ung dung web|ket noi mang|xuat excel|xuat pdf|chia se)\b/g,
 ];
@@ -70,7 +77,17 @@ function cosineSimilarity(a, b) {
   const denom = Math.sqrt(ma * mb);
   return denom > 0 ? dot / denom : 0;
 }
-function clean(text) { return text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); }
+function clean(text) {
+  return text
+    .normalize('NFC')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^([ \t]*)(.*)$/, (_, indent, body) => indent.replace(/\t/g, '    ') + body.replace(/[ \t]+/g, ' ').trimEnd()))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 function chunkPages(pages) {
   const chunks = [];
   for (const page of pages) {
@@ -93,7 +110,17 @@ function chunkPages(pages) {
   return chunks;
 }
 function contentHash(pages) { return createHash('sha256').update(pages.map(p => clean(p.text)).join('\n')).digest('hex'); }
-function retrieve(documents, question, limit = 4) {
+function isFollowUpQuery(question) {
+  const norm = normalize(String(question || ''));
+  if (!norm) return false;
+  if (/\b(?:cach thu|cai thu|y thu|muc thu|phan thu|cau thu)\s*(?:nhat|mot|hai|ba|bon|1|2|3|4|nay|do|tren|sau)\b/.test(norm)) return true;
+  if (/\b(?:cho vi du|vi du|giai thich them|noi ro hon|cu the hon|vi sao vay|the con|vay con|tiep theo|phan do|noi dung do|y tren|cau tren|van de nay)\b/.test(norm)) return true;
+  const toks = terms(question);
+  return toks.length > 0 && toks.length <= 4 && /\b(?:vi du|cu the|them|ro hon|tai sao|vi sao|nhu the nao|the nao)\b/.test(norm);
+}
+
+function retrieve(documents, question, limit = 4, options = {}) {
+  const { trang = 0, doan = 0 } = options || {};
   const query = [...new Set(terms(question))].slice(0, 50);
   if (!query.length) return [];
   const normQuestion = normalize(question);
@@ -140,7 +167,11 @@ function retrieve(documents, question, limit = 4) {
     }
     const semantic = Math.max(0, cosineSimilarity(qVec, c.vector));
     const conceptMatches = [...qConcepts].filter(id => c.concepts.has(id)).length;
-    if (matches > 0 || conceptMatches > 0) score += semantic * 1.8 + conceptMatches * 0.9;
+    if (matches > 0 || conceptMatches > 0) {
+      score += semantic * 1.8 + conceptMatches * 0.9;
+      if (doan > 0 && Number(c.chunk.thuTu) === Number(doan)) score += 1.2;
+      else if (trang > 0 && Number(c.chunk.trang) === Number(trang)) score += 0.6;
+    }
     const coverage = matches / query.length;
     const lexicalPass = matches >= (query.length >= 6 ? 3 : Math.min(2, query.length)) && coverage >= (query.length >= 6 ? 0.5 : 0.65);
     const hybridPass = conceptMatches >= 1 && semantic >= 0.35 && ((matches >= 1 && (matches + conceptMatches * 2) / query.length >= 0.5) || (semantic >= 0.5 && conceptMatches * 2 >= query.length));
@@ -214,6 +245,11 @@ function verifiedAnswer(raw, sources) {
     part.nguon.forEach(id => used.add(id));
     lines.push(part.noiDung.trim() + ' ' + [...new Set(part.nguon)].map(id => '[' + id + ']').join(' '));
   }
-  return { duThongTin: true, traLoi: lines.join('\n\n'), thamKhao: sources.filter(s => used.has(s.ma)) };
+  const result = { duThongTin: true, traLoi: lines.join('\n\n'), thamKhao: sources.filter(s => used.has(s.ma)) };
+  if (typeof parsed.viDuMinhHoa === 'string' && parsed.viDuMinhHoa.trim()) {
+    result.traLoi += '\n\n💡 **Ví dụ minh họa (do AI tạo thêm để giải thích, không nằm nguyên văn trong tài liệu):**\n' + parsed.viDuMinhHoa.trim().slice(0, 800);
+    result.coViDuAI = true;
+  }
+  return result;
 }
-module.exports = { LIMITS, VECTOR_DIM, terms, embedText, cosineSimilarity, clean, chunkPages, contentHash, retrieve, verifiedAnswer };
+module.exports = { LIMITS, VECTOR_DIM, terms, embedText, cosineSimilarity, clean, chunkPages, contentHash, retrieve, verifiedAnswer, isFollowUpQuery };

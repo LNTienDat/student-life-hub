@@ -22,7 +22,7 @@ export function SemesterProvider({ children }) {
       if (data.user?.id === user.id) capNhatUser(data.user);
       try {
         const key = `slh:semester:${user.id}`;
-        if (current && localStorage.getItem(key) === null) {
+        if (localStorage.getItem(key) !== current) {
           localStorage.setItem(key, current); window.dispatchEvent(new Event('slh:semester'));
         }
       } catch { /* Selection still applies to new entries without browser storage. */ }

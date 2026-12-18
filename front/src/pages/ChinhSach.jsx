@@ -33,7 +33,7 @@ export default function ChinhSach() {
           </p>
         </header>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <section id="quyen-rieng-tu" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <h2 className="text-lg font-semibold">{tr('1. Dữ liệu cá nhân & Quyền riêng tư')}</h2>
@@ -52,12 +52,13 @@ export default function ChinhSach() {
           </div>
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <li>{tr('Chế độ quét mặc định bằng Tesseract chạy trực tiếp trên trình duyệt của bạn; ảnh hóa đơn và ảnh thời khóa biểu không rời khỏi thiết bị khi dùng chế độ này.')}</li>
-            <li>{tr('Google Gemini nhận ảnh khi bạn chọn quét bằng AI, gồm cả quét bảng điểm. Khi bật AI trong trợ lý, câu hỏi và các trích đoạn liên quan có thể được gửi đến Google.')}</li>
+            <li>{tr('Khi bạn chủ động tích chọn dùng AI đọc hóa đơn, bấm Đọc lại bằng AI hoặc quét bảng điểm bằng AI, ảnh được gửi qua máy chủ LifeHub đến Google Gemini để trích xuất thông tin; ứng dụng không tự lưu tệp ảnh gốc hóa đơn lên máy chủ ngoài mã băm chống trùng lặp.')}</li>
+            <li>{tr('Khi bật AI trong Trợ lý LifeHub, câu hỏi hiện tại, lịch sử hội thoại trợ lý và các trích đoạn tài liệu/dữ liệu liên quan theo mức đồng ý của bạn sẽ được gửi đến Google Gemini.')}</li>
             <li>{tr('Kết quả AI và OCR chỉ mang tính hỗ trợ nhập liệu và tham khảo; bạn luôn được xem trước và chỉnh sửa trước khi lưu chính thức.')}</li>
           </ul>
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <section id="dieu-khoan" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="flex items-center gap-2.5">
             <FileText className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <h2 className="text-lg font-semibold">{tr('3. Điều khoản sử dụng & Chia sẻ lịch')}</h2>
@@ -65,7 +66,7 @@ export default function ChinhSach() {
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <li>{tr('Không tải lên tài liệu vi phạm pháp luật, chứa mã độc hoặc lạm dụng API AI/Email gây ảnh hưởng đến người dùng khác.')}</li>
             <li>{tr('Liên kết chia sẻ Thời khóa biểu chỉ công khai đúng phạm vi học kỳ bạn đã chọn và có thể tắt hoặc tạo mã mới bất kỳ lúc nào.')}</li>
-            <li>{tr('Khi phát hiện lỗi hoặc cần hỗ trợ, bạn có thể gửi trực tiếp trong mục Góp ý & Báo lỗi tại trang Hồ sơ.')}</li>
+            <li>{tr('Khi phát hiện lỗi hoặc cần hỗ trợ, bạn có thể gửi trực tiếp trong mục Trợ giúp & Góp ý tại cuối trang Hồ sơ.')}</li>
           </ul>
         </section>
 

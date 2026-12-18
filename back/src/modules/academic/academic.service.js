@@ -5,87 +5,124 @@
  */
 
 const { normalizeSemester } = require('../../utils/semester.util');
-const { tinhDiemMon, quyDoiHe4 } = require('../../utils/grade.util');
+const { resolveSubjectGrade } = require('../../utils/grade.util');
 const { ACADEMIC } = require('../../constants');
 
 /**
  * Tính điểm trung bình tích lũy GPA tổng thể từ danh sách môn học (cả hệ 10 và hệ 4)
- * @param {Array} monHocs - Danh sách môn học kèm mảng diems
- * @returns {{ gpa: string, gpaHe4: string, chiTiet: Array, hasGrades: boolean }}
+ * Hỗ trợ riêng từng hệ, tách điểm trường công bố và điểm thành phần.
+ * @param {Array} monHocs - Danh sách môn học kèm mảng diems và dữ liệu tổng kết
+ * @returns {{ gpa: string, gpaHe4: string, chiTiet: Array, hasGrades: boolean, credits10: number, credits4: number, gpaEligibleCredits: number }}
  */
-function tinhGPAService(monHocs, scaleId = '5_level') {
-  let tongDiemTinChi = 0;
-  let tongDiemHe4TinChi = 0;
-  let tongTinChi = 0;
+function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
+  let tongDiem10TinChi = 0;
+  let tongTinChi10 = 0;
+  let tongDiem4TinChi = 0;
+  let tongTinChi4 = 0;
+  let gpaEligibleCredits = 0;
 
   const chiTiet = monHocs.map((mon) => {
-    const { diemTrungBinh: diemMon, tongTrongSo } = tinhDiemMon(mon.diems);
-    const diemHe4 = quyDoiHe4(diemMon, scaleId);
+    const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
+    const credits = Number(mon.tinChi) || 0;
 
-    if (tongTrongSo > 0) {
-      tongDiemTinChi += diemMon * mon.tinChi;
-      tongDiemHe4TinChi += diemHe4 * mon.tinChi;
-      tongTinChi += mon.tinChi;
+    if (resolved.sourceMode !== 'none' && resolved.includedInGpa && credits > 0) {
+      gpaEligibleCredits += credits;
+      if (resolved.diem10 !== null) {
+        tongDiem10TinChi += resolved.diem10 * credits;
+        tongTinChi10 += credits;
+      }
+      if (resolved.diem4 !== null) {
+        tongDiem4TinChi += resolved.diem4 * credits;
+        tongTinChi4 += credits;
+      }
     }
 
     return {
       ten: mon.ten,
       tinChi: mon.tinChi,
-      diemMon: diemMon.toFixed(2),
-      diemHe4: diemHe4.toFixed(1),
+      diemMon: resolved.diem10 !== null ? resolved.diem10.toFixed(2) : '0.00',
+      diemHe4: resolved.diem4 !== null ? resolved.diem4.toFixed(1) : '0.0',
+      diem10: resolved.diem10,
+      diem4: resolved.diem4,
+      diemChu: resolved.diemChu,
+      sourceMode: resolved.sourceMode,
+      includedInGpa: resolved.includedInGpa,
     };
   });
 
-  const gpa = tongTinChi > 0 ? (tongDiemTinChi / tongTinChi).toFixed(2) : '0';
-  const gpaHe4 = tongTinChi > 0 ? (tongDiemHe4TinChi / tongTinChi).toFixed(2) : '0';
-  return { gpa, gpaHe4, chiTiet, hasGrades: tongTinChi > 0 };
+  const gpa = tongTinChi10 > 0 ? (tongDiem10TinChi / tongTinChi10).toFixed(2) : '0';
+  const gpaHe4 = tongTinChi4 > 0 ? (tongDiem4TinChi / tongTinChi4).toFixed(2) : '0';
+  return {
+    gpa,
+    gpaHe4,
+    chiTiet,
+    hasGrades: tongTinChi10 > 0 || tongTinChi4 > 0,
+    hasScale10Grades: tongTinChi10 > 0,
+    hasScale4Grades: tongTinChi4 > 0,
+    credits10: tongTinChi10,
+    credits4: tongTinChi4,
+    gpaEligibleCredits,
+  };
 }
 
 /**
  * Lọc danh sách các môn có nguy cơ điểm thấp dưới ngưỡng cảnh báo
- * @param {Array} monHocs - Danh sách môn học kèm mảng diems
+ * @param {Array} monHocs - Danh sách môn học
  * @param {number} nguong - Ngưỡng điểm cảnh báo (mặc định 5.0)
  * @returns {Array} Danh sách môn có nguy cơ
  */
 function canhBaoMonNguyCoService(monHocs, nguong = ACADEMIC.DEFAULT_NGUONG_CANH_BAO) {
   return monHocs
     .map((mon) => {
-      const { diemTrungBinh: diemHienTai, tongTrongSo: tongTrongSoDaCham } = tinhDiemMon(mon.diems);
+      const resolved = resolveSubjectGrade(mon, '8_level');
       return {
         id: mon.id,
         ten: mon.ten,
-        diemHienTai: diemHienTai.toFixed(2),
-        tongTrongSoDaCham,
+        diem10: resolved.diem10,
+        diem4: resolved.diem4,
+        sourceMode: resolved.sourceMode,
+        diemHienTai: resolved.diem10 !== null ? resolved.diem10.toFixed(2) : null,
+        tongTrongSoDaCham: resolved.totalWeight,
       };
     })
-    .filter((mon) => mon.tongTrongSoDaCham > 0 && parseFloat(mon.diemHienTai) < nguong);
+    .filter((mon) => mon.sourceMode !== 'none' && (
+      (mon.diem10 !== null && mon.diem10 < nguong) ||
+      (mon.diem10 === null && mon.diem4 !== null && mon.diem4 <= 1.0)
+    ));
 }
 
 /**
- * Tính điểm GPA theo từng học kỳ
- * @param {Array} monHocs - Danh sách môn học kèm mảng diems
- * @returns {Array} Mảng các { hocKy, gpa }
+ * Tính điểm GPA theo từng học kỳ (hỗ trợ cả tổng kết và thành phần, từng hệ độc lập)
+ * @param {Array} monHocs - Danh sách môn học
+ * @returns {Array} Mảng các { hocKy, gpa, gpaHe4 }
  */
-function gpaTheoKyService(monHocs, scaleId = '5_level') {
+function gpaTheoKyService(monHocs, scaleId = '5_level', customTiers = null) {
   const theoKy = {};
 
   monHocs.forEach((source) => {
     const mon = { ...source, hocKy: normalizeSemester(source.hocKy) };
-    const { diemTrungBinh: diemMon, tongTrongSo } = tinhDiemMon(mon.diems);
-    if (tongTrongSo === 0) return;
+    const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
+    const credits = Number(mon.tinChi) || 0;
+    if (resolved.sourceMode === 'none' || !resolved.includedInGpa || credits <= 0) return;
+    if (resolved.diem10 === null && resolved.diem4 === null) return;
 
     if (!theoKy[mon.hocKy]) {
-      theoKy[mon.hocKy] = { tongDiemTinChi: 0, tongDiemHe4TinChi: 0, tongTinChi: 0 };
+      theoKy[mon.hocKy] = { tongDiem10: 0, tinChi10: 0, tongDiem4: 0, tinChi4: 0 };
     }
-    theoKy[mon.hocKy].tongDiemTinChi += diemMon * mon.tinChi;
-    theoKy[mon.hocKy].tongDiemHe4TinChi += quyDoiHe4(diemMon, scaleId) * mon.tinChi;
-    theoKy[mon.hocKy].tongTinChi += mon.tinChi;
+    if (resolved.diem10 !== null) {
+      theoKy[mon.hocKy].tongDiem10 += resolved.diem10 * credits;
+      theoKy[mon.hocKy].tinChi10 += credits;
+    }
+    if (resolved.diem4 !== null) {
+      theoKy[mon.hocKy].tongDiem4 += resolved.diem4 * credits;
+      theoKy[mon.hocKy].tinChi4 += credits;
+    }
   });
 
   return Object.entries(theoKy).map(([hocKy, data]) => ({
     hocKy,
-    gpa: (data.tongDiemTinChi / data.tongTinChi).toFixed(2),
-    gpaHe4: (data.tongDiemHe4TinChi / data.tongTinChi).toFixed(2),
+    gpa: data.tinChi10 > 0 ? (data.tongDiem10 / data.tinChi10).toFixed(2) : null,
+    gpaHe4: data.tinChi4 > 0 ? (data.tongDiem4 / data.tinChi4).toFixed(2) : null,
   }));
 }
 

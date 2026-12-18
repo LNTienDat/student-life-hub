@@ -27,6 +27,7 @@ expect((await call(a,'get','/finance/giao-dich?q=giao%20trinh')).body.tongSo).to
 expect((await prisma.giaoDich.findUnique({where:{id:gd.body.giaoDich.id}})).danhMuc).toBe(made.ma);
 expect((await call(a,'put','/finance/danh-muc/'+made.ma,{ten:'Ăn uống'})).status).toBe(409);
 expect((await call(a,'put','/finance/danh-muc/an_uong',{ten:'ABC'})).status).toBe(200);
+expect((await call(a,'put','/finance/danh-muc/khac',{ten:'Khác mới'})).status).toBe(400);
 });
 test('remove budget only for owner and selected month; transactions remain',async()=>{
 const one=(await call(a,'post','/finance/ngan-sach',{danhMuc:'an_uong',soTienToiDa:10000,thang:10,nam:2026})).body.nganSach;

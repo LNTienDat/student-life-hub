@@ -5,7 +5,7 @@ import useLanguage from '../hooks/useLanguage';
 import { t as tr } from '../i18n/language';
 import { fetchVisionOcrStatus, scanTranscriptWithAI } from '../services/visionOcr';
 import academicService from '../services/academicService';
-import { convertInputTo10, LETTER_GRADE_OPTIONS } from '../utils/gradeScale';
+import { convertInputTo10, LETTER_GRADE_OPTIONS, SUMMARY_LETTER_OPTIONS, validateSummaryInputs } from '../utils/gradeScale';
 import { useToast } from '../context/ToastContext';
 
 function normalizeKey(ten, hocKy) {
@@ -28,6 +28,7 @@ export default function TranscriptImportModal({
   const imageUrlRef = useRef('');
 
   const [aiAvailable, setAiAvailable] = useState(false);
+  const [allowAI, setAllowAI] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -56,6 +57,7 @@ export default function TranscriptImportModal({
     if (imageUrlRef.current) { URL.revokeObjectURL(imageUrlRef.current); imageUrlRef.current = ''; }
     setBusy(false);
     setError('');
+    setAllowAI(false);
     setImagePreview('');
     setRows([]);
     setCustomSemester(null);
@@ -66,6 +68,10 @@ export default function TranscriptImportModal({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (!allowAI) {
+      setError('Vui lòng xác nhận đồng ý gửi ảnh đến Google Gemini trước khi quét.');
+      return;
+    }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -100,6 +106,28 @@ export default function TranscriptImportModal({
 
   function updateRow(id, patch) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }
+
+  function addManualSummaryRow() {
+    const sem = (fallbackSemester || defaultSemester || '').trim();
+    setRows((prev) => [
+      ...prev,
+      {
+        id: globalThis.crypto?.randomUUID ? crypto.randomUUID() : `tr-manual-${Date.now()}-${prev.length}`,
+        selected: true,
+        ten: '',
+        tinChi: 3,
+        tinChiMacDinh: false,
+        hocKy: sem,
+        mode: 'tong_ket',
+        tongKetDiem10: '',
+        tongKetDiem4: '',
+        tongKetDiemChu: '',
+        tichLuy: null,
+        diems: [],
+      },
+    ]);
+    setError('');
   }
 
   function removeRow(id) {
@@ -158,6 +186,13 @@ export default function TranscriptImportModal({
     if (!tenTrim || tenTrim.length > 100 || !hocKyTrim || hocKyTrim.length > 100 || !Number.isInteger(credits) || credits < 1 || credits > 20) {
       return true;
     }
+    if (r.mode === 'tong_ket') {
+      const check = validateSummaryInputs(
+        { diem10: r.tongKetDiem10, diem4: r.tongKetDiem4, diemChu: r.tongKetDiemChu },
+        scaleId
+      );
+      return !check.valid;
+    }
     let totalW = 0;
     for (const g of (r.diems || [])) {
       const converted = convertInputTo10(g.rawValue, g.inputScale, scaleId);
@@ -173,16 +208,35 @@ export default function TranscriptImportModal({
     setSaving(true);
     setError('');
     try {
-      const payload = selectedRows.map((r) => ({
-        ten: r.ten.trim(),
-        tinChi: Number(r.tinChi),
-        hocKy: (r.hocKy || fallbackSemester).trim(),
-        diems: (r.diems || []).map((g) => ({
-          loaiDanhGia: g.loaiDanhGia.trim(),
-          diem: convertInputTo10(g.rawValue, g.inputScale, scaleId),
-          trongSo: Number(g.trongSo),
-        })),
-      }));
+      const payload = selectedRows.map((r) => {
+        if (r.mode === 'tong_ket') {
+          const check = validateSummaryInputs(
+            { diem10: r.tongKetDiem10, diem4: r.tongKetDiem4, diemChu: r.tongKetDiemChu },
+            scaleId
+          );
+          return {
+            ten: r.ten.trim(),
+            tinChi: Number(r.tinChi),
+            hocKy: (r.hocKy || fallbackSemester).trim(),
+            tongKetDiem10: check.tongKetDiem10,
+            tongKetDiem4: check.tongKetDiem4,
+            tongKetDiemChu: check.tongKetDiemChu,
+            tichLuy: r.tichLuy ?? null,
+            nguonDiem: 'tong_ket',
+            diems: [],
+          };
+        }
+        return {
+          ten: r.ten.trim(),
+          tinChi: Number(r.tinChi),
+          hocKy: (r.hocKy || fallbackSemester).trim(),
+          diems: (r.diems || []).map((g) => ({
+            loaiDanhGia: g.loaiDanhGia.trim(),
+            diem: convertInputTo10(g.rawValue, g.inputScale, scaleId),
+            trongSo: Number(g.trongSo),
+          })),
+        };
+      });
       const { data } = await academicService.nhapHangLoat(payload);
       hienToast('success', `Đã lưu ${data.createdSubjects} môn mới, cập nhật ${data.updatedSubjects} môn và thêm ${data.createdGrades} cột điểm!`);
       onImported?.();
@@ -192,6 +246,7 @@ export default function TranscriptImportModal({
       setImagePreview('');
       setRows([]);
       setCustomSemester(null);
+      setAllowAI(false);
       onClose?.();
     } catch (err) {
       setError(err?.response?.data?.message || 'Chưa lưu được bảng điểm. Hãy kiểm tra lại dữ liệu.');
@@ -203,14 +258,28 @@ export default function TranscriptImportModal({
   return (
     <ModalDialog open={open} onClose={resetAndClose} busy={saving} wide title="Quét bảng điểm từ ảnh">
       <div className="space-y-4 text-sm">
-        <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs leading-relaxed text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            {tr("Khi bạn chọn hoặc chụp ảnh bảng điểm, ảnh sẽ được gửi đến Google Gemini. Bạn có thể kiểm tra và sửa điểm trước khi lưu.")}
-          </span>
+        <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs leading-relaxed text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {tr("Khi bạn chọn hoặc chụp ảnh bảng điểm, ảnh sẽ được gửi đến Google Gemini. Bạn có thể kiểm tra và sửa điểm trước khi lưu.")}
+            </span>
+          </div>
+          {aiAvailable && (
+            <label className="flex cursor-pointer items-start gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={allowAI}
+                onChange={(e) => { setAllowAI(e.target.checked); setError(''); }}
+                disabled={busy || saving}
+                className="mt-0.5 h-4 w-4 shrink-0"
+              />
+              <span>{tr("Tôi đồng ý gửi ảnh bảng điểm đến Google Gemini để trích xuất môn học và điểm")}</span>
+            </label>
+          )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
             {tr("Học kỳ mặc định (nếu ảnh không ghi)")}
             <input
@@ -224,7 +293,7 @@ export default function TranscriptImportModal({
           </label>
           <button
             type="button"
-            disabled={busy || saving || !aiAvailable}
+            disabled={busy || saving || !aiAvailable || !allowAI}
             onClick={() => fileRef.current?.click()}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
           >
@@ -232,11 +301,19 @@ export default function TranscriptImportModal({
           </button>
           <button
             type="button"
-            disabled={busy || saving || !aiAvailable}
+            disabled={busy || saving || !aiAvailable || !allowAI}
             onClick={() => cameraRef.current?.click()}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white whitespace-nowrap"
           >
             <Camera className="h-4 w-4 shrink-0" />{tr("Chụp ảnh")}
+          </button>
+          <button
+            type="button"
+            disabled={busy || saving}
+            onClick={addManualSummaryRow}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4 shrink-0" />{tr("Nhập nhiều dòng")}
           </button>
         </div>
 
@@ -311,13 +388,68 @@ export default function TranscriptImportModal({
                         className="w-32 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                       />
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${isExisting ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'}`}>
-                        {isExisting ? tr('Bổ sung điểm') : tr('Môn mới')}
+                        {isExisting ? tr('Cập nhật môn') : tr('Môn mới')}
                       </span>
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => updateRow(row.id, { mode: 'tong_ket' })}
+                          className={`rounded-md px-2 py-0.5 font-semibold ${row.mode === 'tong_ket' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                        >
+                          {tr('Tổng kết')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateRow(row.id, { mode: 'thanh_phan' })}
+                          className={`rounded-md px-2 py-0.5 font-semibold ${row.mode !== 'tong_ket' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                        >
+                          {tr('Thành phần')}
+                        </button>
+                      </div>
                       <button type="button" onClick={() => removeRow(row.id)} aria-label={tr("Bỏ môn này")} className="p-1.5 text-slate-400 hover:text-rose-500">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
 
+                    {row.mode === 'tong_ket' ? (
+                      <div className="grid grid-cols-3 gap-2 pl-6 text-xs">
+                        <label className="space-y-1">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm hệ 10')}</span>
+                          <input
+                            type="text"
+                            value={row.tongKetDiem10 ?? ''}
+                            onChange={(e) => updateRow(row.id, { tongKetDiem10: e.target.value })}
+                            placeholder="0–10"
+                            aria-label={`${tr('Điểm hệ 10')} ${row.ten}`}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm hệ 4')}</span>
+                          <input
+                            type="text"
+                            value={row.tongKetDiem4 ?? ''}
+                            onChange={(e) => updateRow(row.id, { tongKetDiem4: e.target.value })}
+                            placeholder="0–4"
+                            aria-label={`${tr('Điểm hệ 4')} ${row.ten}`}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm chữ')}</span>
+                          <input
+                            type="text"
+                            list="import-summary-letters"
+                            maxLength={4}
+                            value={row.tongKetDiemChu ?? ''}
+                            onChange={(e) => updateRow(row.id, { tongKetDiemChu: e.target.value.toUpperCase() })}
+                            placeholder="A, B+, C..."
+                            aria-label={`${tr('Điểm chữ')} ${row.ten}`}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 uppercase dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          />
+                        </label>
+                      </div>
+                    ) : (
                     <div className="space-y-1.5 pl-6">
                       {(row.diems || []).map((g) => {
                         const converted = convertInputTo10(g.rawValue, g.inputScale, scaleId);
@@ -388,10 +520,23 @@ export default function TranscriptImportModal({
                         <Plus className="h-3.5 w-3.5" />{tr("Thêm cột điểm")}
                       </button>
                     </div>
+                    )}
                   </div>
                 );
               })}
             </div>
+
+            <datalist id="import-summary-letters">
+              {SUMMARY_LETTER_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
+            </datalist>
+
+            <button
+              type="button"
+              onClick={addManualSummaryRow}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+            >
+              <Plus className="h-3.5 w-3.5" />{tr("Thêm dòng tổng kết mới")}
+            </button>
 
             {hasInvalidSelected && (
               <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">

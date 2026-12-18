@@ -1,4 +1,4 @@
-const { tinhDiemMon } = require('../../utils/grade.util');
+const { resolveSubjectGrade } = require('../../utils/grade.util');
 const { parseVietnamDate } = require('../../utils/date.util');
 const { dateKey, plusDays, weekday, weekStart } = require('../thoikhoabieu/adjustments.service');
 
@@ -185,19 +185,22 @@ function buildWeightedTasks({
   // 2. Academic subjects (prioritize at-risk or unfinished weight subjects)
   for (const sub of subjects) {
     if (!sub?.ten) continue;
-    const { diemTrungBinh, tongTrongSo } = tinhDiemMon(sub.diems || []);
+    const resolved = resolveSubjectGrade(sub, '8_level');
     let score = 12;
     const reasons = [];
 
-    if (tongTrongSo > 0 && diemTrungBinh < 5.0) {
+    if (resolved.sourceMode !== 'none' && resolved.diem10 !== null && resolved.diem10 < 5.0) {
       score += 35;
-      reasons.push(`Môn nguy cơ điểm thấp (${diemTrungBinh.toFixed(2)}/10)`);
-    } else if (tongTrongSo > 0 && diemTrungBinh < 6.5) {
+      reasons.push(`Môn nguy cơ điểm thấp (${resolved.diem10.toFixed(2)}/10)`);
+    } else if (resolved.sourceMode !== 'none' && resolved.diem10 !== null && resolved.diem10 < 6.5) {
       score += 18;
-      reasons.push(`Môn cần củng cố điểm (${diemTrungBinh.toFixed(2)}/10)`);
-    } else if (tongTrongSo < 100 - 1e-8) {
+      reasons.push(`Môn cần củng cố điểm (${resolved.diem10.toFixed(2)}/10)`);
+    } else if (resolved.sourceMode !== 'none' && resolved.diem10 === null && resolved.diem4 !== null && resolved.diem4 <= 1.0) {
+      score += 35;
+      reasons.push(`Môn nguy cơ điểm thấp (${resolved.diem4.toFixed(1)}/4)`);
+    } else if (resolved.sourceMode !== 'tong_ket' && resolved.totalWeight < 100 - 1e-8) {
       score += 10;
-      reasons.push(`Đang học (${tongTrongSo}% trọng số)`);
+      reasons.push(`Đang học (${resolved.totalWeight}% trọng số)`);
     } else {
       reasons.push(`Ôn tập môn ${sub.ten}`);
     }
@@ -587,8 +590,11 @@ function solveStudySchedule({
   });
 
   const riskSubjectCount = subjects.filter((sub) => {
-    const { diemTrungBinh, tongTrongSo } = tinhDiemMon(sub.diems || []);
-    return tongTrongSo > 0 && diemTrungBinh < 5.0;
+    const resolved = resolveSubjectGrade(sub, '8_level');
+    return resolved.sourceMode !== 'none' && (
+      (resolved.diem10 !== null && resolved.diem10 < 5.0) ||
+      (resolved.diem10 === null && resolved.diem4 !== null && resolved.diem4 <= 1.0)
+    );
   }).length;
 
   return {

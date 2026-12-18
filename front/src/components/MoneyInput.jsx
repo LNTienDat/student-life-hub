@@ -3,7 +3,7 @@ import useLanguage from '../hooks/useLanguage';
 import { useRef, useState } from 'react';
 import { formatMoneyInput, moneyDigits, moneyCaret } from '../utils/moneyInput';
 
-export default function MoneyInput({ value, onValueChange, name, ...props }) {
+export default function MoneyInput({ value, onValueChange, name, suffix = '', className = '', ...props }) {
   useLanguage();
   const [internal, setInternal] = useState('');
   const inputRef = useRef(null);
@@ -32,8 +32,30 @@ export default function MoneyInput({ value, onValueChange, name, ...props }) {
     if (event.key === 'Backspace' && input.value[start - 1] === ' ') input.setSelectionRange(start - 2, start);
     if (event.key === 'Delete' && input.value[start] === ' ') input.setSelectionRange(start, start + 2);
   }
+  const inputEl = (
+    <input
+      {...props}
+      ref={inputRef}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      pattern="[0-9 ]*[1-9][0-9 ]*"
+      title={tr("Nhập số tiền nguyên lớn hơn 0 đồng")}
+      value={formatted}
+      onChange={change}
+      onKeyDown={keyDown}
+      className={suffix ? `${className} pr-9`.trim() : className}
+    />
+  );
   return <>
-    <input {...props} ref={inputRef} type="text" inputMode="numeric" autoComplete="off" pattern="[0-9 ]*[1-9][0-9 ]*" title={tr("Nhập số tiền nguyên lớn hơn 0 đồng")} value={formatted} onChange={change} onKeyDown={keyDown} />
+    {suffix ? (
+      <div className="relative flex w-full items-center">
+        {inputEl}
+        <span aria-hidden="true" className="pointer-events-none absolute right-3.5 text-sm font-medium text-slate-400 dark:text-slate-500">
+          {suffix}
+        </span>
+      </div>
+    ) : inputEl}
     {name && <input type="hidden" name={name} value={raw} disabled={props.disabled} />}
   </>;
 }

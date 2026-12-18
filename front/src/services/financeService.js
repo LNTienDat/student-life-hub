@@ -1,9 +1,13 @@
 import api from './api';
 
 export const financeService = {
-  layDanhSachGiaoDich: (params = {}) => {
+  layDanhSachGiaoDich: (params = {}, config = {}) => {
     const q = new URLSearchParams(params).toString();
-    return api.get(`/finance/giao-dich?${q}`);
+    return api.get(`/finance/giao-dich?${q}`, config);
+  },
+  layNhomGiaoDich: (params = {}, config = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return api.get(`/finance/giao-dich-nhom?${q}`, config);
   },
   themGiaoDich: (data) => api.post('/finance/giao-dich', data),
   suaGiaoDich: (id, data) => api.put(`/finance/giao-dich/${id}`, data),

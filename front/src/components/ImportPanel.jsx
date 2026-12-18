@@ -42,10 +42,14 @@ export default function ImportPanel({ kind, onImported }) {
     } catch (error) { if (current === version.current) setMessage(error.response?.data?.message || 'Không đọc được tệp. Kiểm tra định dạng và thử lại.'); }
     finally { if (current === version.current) setBusy(false); }
   }
-  function template() {
-    const sample = kind === 'subjects' ? ['Cơ sở dữ liệu', '3', semester || currentSemester || 'HK1 2026–2027'] : ['Cơ sở dữ liệu', '2', '07:00', '09:00', 'A201', 'Nguyễn Văn An', 'HK1 2026–2027'];
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + headers[kind].join(',') + '\r\n' + sample.join(',')], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `${kind}-mau.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function template(withSummary = false) {
+    const sem = semester || currentSemester || 'HK1 2026–2027';
+    const cols = kind === 'subjects' && withSummary ? ['ten', 'tinChi', 'hocKy', 'diem10', 'diem4', 'diemChu'] : headers[kind];
+    const sample = kind === 'subjects'
+      ? (withSummary ? ['Nguyên lý hệ điều hành', '2', sem, '5.6', '2', 'C'] : ['Cơ sở dữ liệu', '3', sem])
+      : ['Cơ sở dữ liệu', '2', '07:00', '09:00', 'A201', 'Nguyễn Văn An', sem];
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + cols.join(',') + '\r\n' + sample.join(',')], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `${kind}${withSummary ? '-tong-ket' : ''}-mau.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function commit() {
     if (commitLock.current || busy || !upload) return;
@@ -65,7 +69,7 @@ export default function ImportPanel({ kind, onImported }) {
     <button type="button" disabled={committing} onClick={toggle} aria-expanded={open} className="font-semibold text-ink-600 dark:text-ink-300">{open ? tr('Ẩn nhập tệp') : tr('Nhập từ Excel / CSV')}</button>
     {open && <div className="mt-4 space-y-3">
       <p className="text-slate-500 dark:text-slate-400">{tr("Tối đa 500 dòng, 1 MB. Dùng đúng cột trong mẫu; Excel chỉ có một trang tính. Các dòng đã tồn tại sẽ được bỏ qua.")}</p>
-      <div className="flex flex-wrap gap-3 items-center"><button type="button" onClick={template} className="rounded-lg border px-3 py-2 dark:border-slate-600 dark:hover:bg-slate-700">{tr("Tải mẫu CSV")}</button><label className="min-w-0">{tr("Chọn tệp")}<input ref={fileRef} type="file" accept=".csv,.xlsx" disabled={busy} onChange={read} className="block mt-1 max-w-full"/></label></div>
+      <div className="flex flex-wrap gap-3 items-center"><button type="button" onClick={() => template(false)} className="rounded-lg border px-3 py-2 dark:border-slate-600 dark:hover:bg-slate-700">{tr("Tải mẫu CSV")}</button>{kind === 'subjects' && <button type="button" onClick={() => template(true)} className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200">{tr("Tải mẫu kèm điểm tổng kết")}</button>}<label className="min-w-0">{tr("Chọn tệp")}<input ref={fileRef} type="file" accept=".csv,.xlsx" disabled={busy} onChange={read} className="block mt-1 max-w-full"/></label></div>
       {busy && <p role="status">{tr("Đang xử lý…")}</p>}
       {message && <p role="status" className="text-slate-700 dark:text-slate-300">{tr(message)}</p>}
       {preview && <>

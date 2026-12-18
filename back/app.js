@@ -131,6 +131,7 @@ app.use('/api/imports', require('./src/modules/imports/import.routes'));
 app.use('/api/feedback', require('./src/modules/feedback/feedback.routes'));
 app.use('/api/planner', require('./src/modules/planner/planner.routes'));
 app.use('/api/sync', require('./src/modules/sync/sync.routes'));
+app.use('/api/holidays', require('./src/modules/holidays/holidays.routes'));
 
 // 404 handler cho các route API không tồn tại
 app.use((req, res, next) => {

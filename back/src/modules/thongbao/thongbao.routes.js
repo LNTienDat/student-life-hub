@@ -6,8 +6,16 @@ const { layThongBao, testCronDeadline, testCronNganSach } = require('./thongbao.
 
 router.use(xacThuc);
 
+function blockTestCronInProduction(req, res, next) {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_TEST_CRON !== 'true') {
+    return res.status(404).json({ message: 'Endpoint không khả dụng trên môi trường production.' });
+  }
+  return next();
+}
+
 router.get('/', layThongBao);
-router.post('/test-cron/deadline', gioiHanTestCron, testCronDeadline);
-router.post('/test-cron/ngan-sach', gioiHanTestCron, testCronNganSach);
+router.post('/test-cron/deadline', blockTestCronInProduction, gioiHanTestCron, testCronDeadline);
+router.post('/test-cron/ngan-sach', blockTestCronInProduction, gioiHanTestCron, testCronNganSach);
 
 module.exports = router;
+module.exports.blockTestCronInProduction = blockTestCronInProduction;

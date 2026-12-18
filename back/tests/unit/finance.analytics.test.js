@@ -116,4 +116,21 @@ describe('Finance Predictive Analytics (Burn Rate + Z-score/IQR Anomaly Detectio
 
     expect(res.insights.some((line) => line.includes('"Mua sắm"'))).toBe(true);
   });
+
+  test('detectSpendingAnomalies handles hundreds of transactions fast and flags uniform baseline spikes cleanly', () => {
+    const historyExpenses = Array.from({ length: 400 }, (_, i) => ({
+      id: i + 1,
+      danhMuc: i % 2 === 0 ? 'an_uong' : 'di_lai',
+      soTien: 50000,
+      ngayGiaoDich: '2026-10-10T10:00:00+07:00',
+    }));
+    const monthExpenses = [
+      { id: 1001, danhMuc: 'an_uong', moTa: 'Bữa trưa bình thường', soTien: 120000, ngayGiaoDich: '2026-11-05T10:00:00+07:00' },
+      { id: 1002, danhMuc: 'an_uong', moTa: 'Mua thiết bị lớn', soTien: 500000, ngayGiaoDich: '2026-11-12T10:00:00+07:00' },
+    ];
+    const t0 = Date.now();
+    const res = detectSpendingAnomalies({ monthExpenses, historyExpenses, thang: 11, nam: 2026 });
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(res.transactions.map((t) => t.id)).toContain(1002);
+  });
 });

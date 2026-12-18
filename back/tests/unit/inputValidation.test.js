@@ -6,6 +6,7 @@ jest.mock('../../src/prismaClient', () => ({
   monHoc: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() },
   diem: { create: jest.fn() },
   thoiKhoaBieu: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn() },
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
 }));
 
@@ -23,6 +24,7 @@ const request = (body) => ({ user: { id: 42 }, params: { id: '7' }, body });
 beforeEach(() => {
   jest.resetAllMocks();
   prisma.$transaction.mockImplementation(callback => callback(prisma));
+  prisma.$queryRaw.mockResolvedValue([]);
   prisma.thoiKhoaBieu.findMany.mockResolvedValue([]);
   prisma.thoiKhoaBieu.create.mockResolvedValue({id:7});
   prisma.dieuChinhLich.findMany.mockResolvedValue([]);

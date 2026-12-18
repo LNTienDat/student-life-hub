@@ -35,6 +35,80 @@ function quantile(sorted, p) {
     : sorted[base];
 }
 
+function buildStatsGroup(items) {
+  const amounts = [];
+  const idCounts = new Map();
+  let sum = 0;
+  let sumSq = 0;
+  for (const item of items) {
+    const val = Number(item.soTien);
+    amounts.push(val);
+    sum += val;
+    sumSq += val * val;
+    if (item.id !== undefined) {
+      idCounts.set(item.id, (idCounts.get(item.id) || 0) + 1);
+    }
+  }
+  const sorted = amounts.slice().sort((a, b) => a - b);
+  return { items, sorted, count: amounts.length, sum, sumSq, idCounts };
+}
+
+function findFirstIndex(sorted, target) {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] < target) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return lo < sorted.length && sorted[lo] === target ? lo : -1;
+}
+
+function quantileExcludingOne(sorted, p, skipIdx) {
+  const len = skipIdx >= 0 ? sorted.length - 1 : sorted.length;
+  if (!len) return 0;
+  const at = (i) => (skipIdx >= 0 && i >= skipIdx ? sorted[i + 1] : sorted[i]);
+  const pos = (len - 1) * p;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  return base + 1 < len ? at(base) + rest * (at(base + 1) - at(base)) : at(base);
+}
+
+function computeLeaveOneOutStats(group, tx) {
+  const excludeCount = tx.id !== undefined
+    ? (group.idCounts.get(tx.id) || 0)
+    : group.items.reduce((acc, item) => acc + (item === tx ? 1 : 0), 0);
+  if (excludeCount === 1) {
+    const n = group.count - 1;
+    if (n < 4) return null;
+    const exclVal = Number(tx.soTien);
+    const skipIdx = findFirstIndex(group.sorted, exclVal);
+    const minVal = skipIdx === 0 ? group.sorted[1] : group.sorted[0];
+    const maxVal = skipIdx === group.sorted.length - 1 ? group.sorted[group.sorted.length - 2] : group.sorted[group.sorted.length - 1];
+    const sum = group.sum - exclVal;
+    const sumSq = group.sumSq - exclVal * exclVal;
+    const baselineMean = sum / n;
+    const variance = minVal === maxVal ? 0 : Math.max(0, (sumSq - n * baselineMean * baselineMean) / (n - 1));
+    const stdDev = Math.sqrt(variance);
+    const q1 = quantileExcludingOne(group.sorted, 0.25, skipIdx);
+    const baselineMedian = quantileExcludingOne(group.sorted, 0.5, skipIdx);
+    const q3 = quantileExcludingOne(group.sorted, 0.75, skipIdx);
+    return { baselineMean, stdDev, q1, baselineMedian, q3 };
+  }
+  const filtered = group.items
+    .filter((other) => (tx.id !== undefined ? other.id !== tx.id : other !== tx))
+    .map((o) => Number(o.soTien));
+  if (filtered.length < 4) return null;
+  const sorted = filtered.slice().sort((a, b) => a - b);
+  return {
+    baselineMean: mean(filtered),
+    stdDev: sampleStdDev(filtered),
+    q1: quantile(sorted, 0.25),
+    baselineMedian: quantile(sorted, 0.5),
+    q3: quantile(sorted, 0.75),
+  };
+}
+
 function computeBurnRateForecast({ monthExpenses = [], budgets = [], thang, nam, now = new Date() }) {
   const vnNow = vietnamParts(now);
   const daysInMonth = new Date(Date.UTC(nam, thang, 0)).getUTCDate();
@@ -154,26 +228,28 @@ function computeBurnRateForecast({ monthExpenses = [], budgets = [], thang, nam,
 
 function detectSpendingAnomalies({ monthExpenses = [], historyExpenses = [], thang, nam }) {
   const allPool = [...historyExpenses, ...monthExpenses].filter((tx) => Number(tx?.soTien) > 0);
+  const overallGroup = buildStatsGroup(allPool);
+  const catGroups = new Map();
+  for (const item of allPool) {
+    if (!catGroups.has(item.danhMuc)) catGroups.set(item.danhMuc, []);
+    catGroups.get(item.danhMuc).push(item);
+  }
+  for (const [cat, items] of catGroups.entries()) {
+    catGroups.set(cat, buildStatsGroup(items));
+  }
   const transactions = [];
 
   for (const tx of monthExpenses) {
     const amount = Number(tx?.soTien) || 0;
     if (amount < 100000) continue;
 
-    const others = allPool.filter((other) => (tx.id !== undefined ? other.id !== tx.id : other !== tx));
-    const catBaseline = others.filter((other) => other.danhMuc === tx.danhMuc).map((o) => Number(o.soTien));
-    const globalBaseline = others.map((o) => Number(o.soTien));
-    const baseline = catBaseline.length >= 4 ? catBaseline : globalBaseline;
-    const scope = catBaseline.length >= 4 ? 'category' : 'overall';
+    const catGroup = catGroups.get(tx.danhMuc);
+    const catStats = catGroup ? computeLeaveOneOutStats(catGroup, tx) : null;
+    const scope = catStats ? 'category' : 'overall';
+    const stats = catStats || computeLeaveOneOutStats(overallGroup, tx);
+    if (!stats) continue;
 
-    if (baseline.length < 4) continue;
-
-    const baselineMean = mean(baseline);
-    const stdDev = sampleStdDev(baseline);
-    const sorted = [...baseline].sort((a, b) => a - b);
-    const q1 = quantile(sorted, 0.25);
-    const baselineMedian = quantile(sorted, 0.5);
-    const q3 = quantile(sorted, 0.75);
+    const { baselineMean, stdDev, q1, baselineMedian, q3 } = stats;
     const iqr = q3 - q1;
     const iqrFence = q3 + 1.5 * iqr;
 

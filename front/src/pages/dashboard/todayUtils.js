@@ -1,3 +1,8 @@
+import { decodeDeadlineMeta } from '../../utils/deadlineMeta.js';
+import { addDays, vietnamDate } from '../thoikhoabieu/weekUtils.js';
+
+const vietnamDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 export function localDayKey(date) {
   const parts = Object.fromEntries(vietnamDay.formatToParts(date).map((part) => [part.type, part.value]));
   return `${parts.year}-${Number(parts.month)}-${Number(parts.day)}`;
@@ -47,7 +52,6 @@ export function getDailyBudget(budgets, now) {
     exceeded: budgets.filter((item) => item.daChi > item.soTienToiDa).length };
 }
 
-const vietnamDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 function dayNumber(date) {
   const parts = Object.fromEntries(vietnamDay.formatToParts(date).map(part => [part.type, part.value]));
   return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / 86400000;
@@ -58,8 +62,88 @@ export function getDeadlineAlert(deadline, now = new Date()) {
   if (!deadline || deadline.trangThai === 'hoan_thanh') return null;
   const due = new Date(deadline.hanChot), current = new Date(now);
   if (!Number.isFinite(due.getTime()) || !Number.isFinite(current.getTime())) return null;
+
+  const meta = decodeDeadlineMeta(deadline.moTa);
+  if (meta.snoozeUntil && new Date(meta.snoozeUntil) > current) return null;
+
   if (due < current) return { kind: 'overdue', label: 'Quá hạn' };
+
+  if (meta.remindMinutes) {
+    const diffMinutes = (due.getTime() - current.getTime()) / 60000;
+    if (diffMinutes > meta.remindMinutes) return null;
+  }
+
   const days = dayNumber(due) - dayNumber(current);
-  if (days > 3) return null;
+  if (!meta.remindMinutes && days > 3) return null;
   return { kind: 'soon', label: days === 0 ? 'Đến hạn hôm nay' : days === 1 ? 'Đến hạn ngày mai' : 'Còn ' + days + ' ngày' };
+}
+
+/**
+ * Build a unified 7-day rolling schedule combining classes, exams, deadlines, and due flashcards.
+ */
+export function buildSevenDaySchedule({
+  classesThisWeek = [],
+  classesNextWeek = [],
+  deadlines = [],
+  dueCardsCount = 0,
+  now = new Date(),
+} = {}) {
+  const todayIso = vietnamDate(now);
+  const combinedClasses = [...(classesThisWeek || []), ...(classesNextWeek || [])];
+  const pendingDeadlines = (deadlines || []).filter(
+    (d) => d && d.trangThai !== 'hoan_thanh' && Number.isFinite(new Date(d.hanChot).getTime())
+  );
+
+  const days = [];
+  for (let offset = 0; offset < 7; offset++) {
+    const isoDate = addDays(todayIso, offset);
+    const dateObj = new Date(`${isoDate}T12:00:00+07:00`);
+    const weekday = dateObj.getUTCDay() === 0 ? 8 : dateObj.getUTCDay() + 1;
+    const dayKeyStr = localDayKey(dateObj);
+
+    const dayClasses = combinedClasses
+      .filter((c) => (c.ngayHoc ? c.ngayHoc === isoDate : Number(c.thu) === weekday && offset < 7))
+      .sort((a, b) => String(a.gioBatDau || '').localeCompare(String(b.gioBatDau || '')));
+
+    // Deduplicate if both weeks were passed without ngayHoc
+    const seenClassKeys = new Set();
+    const uniqueClasses = [];
+    for (const c of dayClasses) {
+      const k = c.occurrenceId || `${c.id}:${c.gioBatDau}:${isoDate}`;
+      if (seenClassKeys.has(k)) continue;
+      seenClassKeys.add(k);
+      uniqueClasses.push(c);
+    }
+
+    const dayTasks = pendingDeadlines
+      .filter((d) => localDayKey(new Date(d.hanChot)) === dayKeyStr)
+      .sort((a, b) => new Date(a.hanChot) - new Date(b.hanChot));
+
+    const exams = [];
+    const tasks = [];
+    for (const d of dayTasks) {
+      const meta = decodeDeadlineMeta(d.moTa);
+      const enriched = { ...d, meta };
+      if (meta.isExam) exams.push(enriched);
+      else tasks.push(enriched);
+    }
+
+    const reviewCount = offset === 0 && dueCardsCount > 0 ? dueCardsCount : 0;
+    const totalItems = uniqueClasses.length + exams.length + tasks.length + (reviewCount > 0 ? 1 : 0);
+
+    days.push({
+      offset,
+      isoDate,
+      weekday,
+      isToday: offset === 0,
+      isTomorrow: offset === 1,
+      classes: uniqueClasses,
+      exams,
+      deadlines: tasks,
+      reviewCount,
+      totalItems,
+    });
+  }
+
+  return days;
 }

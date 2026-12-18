@@ -149,4 +149,21 @@ describe('Academic Service Unit Tests', () => {
       expect(ketQua.khaThi).toBe(false);
     });
   });
+
+  describe('tinhGPAService() với điểm tổng kết & loại trừ GPA', () => {
+    test('tính riêng từng hệ 10/4, giữ đúng nguồn điểm và bỏ qua môn không tính GPA', () => {
+      const monHocs = [
+        { ten: 'Toán', tinChi: 10, nguonDiem: 'thanh_phan', diems: [{ diem: 8.0, trongSo: 100 }] },
+        { ten: 'Lập trình', tinChi: 3, nguonDiem: 'tong_ket', tongKetDiem4: 3.0, diems: [] },
+        { ten: 'Giáo dục thể chất', tinChi: 2, nguonDiem: 'tong_ket', tongKetDiemChu: 'P', tichLuy: true, tinhVaoGpa: false, diems: [] },
+      ];
+      const res = tinhGPAService(monHocs, '8_level');
+      expect(res.credits10).toBe(10);
+      expect(res.credits4).toBe(13);
+      expect(res.gpaEligibleCredits).toBe(13);
+      expect(res.gpa).toBe('8.00');
+      // (3.5 * 10 + 3.0 * 3) / 13 = 44 / 13 = 3.38
+      expect(res.gpaHe4).toBe('3.38');
+    });
+  });
 });

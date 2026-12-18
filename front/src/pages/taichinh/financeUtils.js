@@ -4,7 +4,12 @@ export function transactionQuery(filters = {}, page = 1, pageSize = 10) {
   if (filters.timKiem?.trim()) query.q = filters.timKiem.trim();
   if (filters.locLoai) query.loai = filters.locLoai;
   if (filters.locDanhMuc) query.danhMuc = filters.locDanhMuc;
-  if (filters.chiThangNay) { query.thang = filters.thang; query.nam = filters.nam; }
+  if (filters.tuNgay) query.tuNgay = filters.tuNgay;
+  if (filters.denNgay) query.denNgay = filters.denNgay;
+  if (filters.chiThangNay && !filters.tuNgay && !filters.denNgay) {
+    query.thang = filters.thang;
+    query.nam = filters.nam;
+  }
   return query;
 }
 export function financeSummary(thongKe, budgetResponse, trendResponse) {

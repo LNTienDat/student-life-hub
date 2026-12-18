@@ -1,6 +1,6 @@
 # 📌 STUDENT LIFE HUB - TRẠNG THÁI DỰ ÁN
 
-> **Nâng cấp công nghệ & rà soát toàn diện 12/12/2026:** Hoàn thiện 7 nhóm công nghệ thông minh (Neuro-Symbolic Study Planner, EdgeAI phân loại ngoại tuyến + đồng bộ đa thiết bị qua PostgreSQL, AI Agent Tool-Calling & nhận diện giọng nói, Hybrid RAG BM25 + Vector 64D & sinh Quiz/Flashcard, lặp lại ngắt quãng SuperMemo-2 đồng bộ tài khoản, dự báo tài chính WLS/Z-score/IQR & giả lập GPA tương lai, AI Vision Multimodal OCR). Nâng cấp các thư viện lên bản tương thích mới nhất (`React 19.3.1`, `Vite 8.4.2`, `Framer Motion 15.0.2`, `Express 5.3.0`, `Prisma 5.22.0`, `Helmet 9.0.0`, `Dotenv 18.0.10`, `PDFKit 0.17.2`, `Playwright 1.66.0`), chuẩn hóa kiểm tra đầu vào bằng Zod, nâng Docker lên `node:24-alpine`, cập nhật OpenAPI `1.2.0` (`42` đường dẫn API), gỡ bỏ hoàn toàn 4 bảng nhóm học tập (`12` bảng nghiệp vụ, `17` bản migration) và hoàn thiện từ điển song ngữ Việt/Anh (`1.410` khóa). Kiểm thử tự động local trên CSDL kiểm thử cô lập: **45/45 bộ kiểm thử backend (386 bài)**, **140/140 unit test frontend**, **9/9 test PWA & bundle**, **19/19 kịch bản E2E tự động + 1 opt-in (`TEST_TIMETABLE_IMAGE`) bỏ qua**, `0` lỗi ESLint, `0` lỗ hổng `npm audit` (cả backend lẫn frontend).
+> **Nâng cấp công nghệ & rà soát toàn diện 16/12/2026 (cập nhật cục bộ):** Hoàn thiện 7 nhóm công nghệ thông minh (Neuro-Symbolic Study Planner, EdgeAI phân loại ngoại tuyến + đồng bộ đa thiết bị qua PostgreSQL, AI Agent Tool-Calling & nhận diện giọng nói, Hybrid RAG BM25 + Vector 64D & sinh Quiz/Flashcard, lặp lại ngắt quãng SuperMemo-2 đồng bộ tài khoản, dự báo tài chính WLS/Z-score/IQR & giả lập GPA tương lai, AI Vision Multimodal OCR). Nâng cấp các thư viện lên bản tương thích mới (`React 19.3.1`, `Vite 8.4.2`, `Framer Motion 15.0.2`, `Express 5.3.0`, `Prisma 7.10.1` + `@prisma/adapter-pg`, `Helmet 9.0.0`, `Dotenv 18.0.10`, `PDFKit 0.17.2`, `Playwright 1.66.0`), chuẩn hóa kiểm tra đầu vào bằng Zod, nâng Docker lên `node:24-alpine` (`USER node`), cập nhật OpenAPI `1.2.0` (`43` đường dẫn API, gồm `/api/holidays`), gỡ bỏ hoàn toàn 4 bảng nhóm học tập (`12` bảng nghiệp vụ, `21` bản migration kèm composite indexes) và hoàn thiện từ điển song ngữ Việt/Anh (`1.814` khóa). Kiểm thử tự động trên CSDL kiểm thử cô lập `mobile_1793371189715_test` xem chi tiết tại `BAO_CAO_TONG_QUAN_VA_CONG_NGHE_LIFEHUB.md`.
 
 > **Online 30/10:** Đã push nhánh riêng tư và triển khai commit 3801331; backend/frontend cùng phiên bản, health tốt. Sao lưu Neon trước 9 migration mới. 8 nhóm API online, đăng nhập/đăng xuất/Quay lại và OCR bill mẫu đạt; sửa banner cập nhật PWA. CI GitHub thành công. Email online, AI thật và điện thoại thật còn cần nghiệm thu. [Báo cáo](docs/reports/ONLINE_RELEASE_2026_10_30.md). Các ghi chú “chỉ local” bên dưới là lịch sử trước đợt triển khai này.
 
@@ -10,9 +10,9 @@
 
 > **Rà soát tổng thể 28/10 — chưa sửa phát hiện:** 265 backend + 73 frontend + 8 PWA/bản dựng và lint/build đạt; 13 nhóm API/giao diện/CSDL thử bổ sung phát hiện 5 điểm ở chatbot lịch theo ngày, bộ lọc thu/chi, ngân sách danh mục đã ẩn, phạm vi chia sẻ TKB và hướng dẫn RAG. Không push/deploy, không dùng dữ liệu thật. [Kết quả và thứ tự sửa](docs/reports/FULL_AUDIT_2026_10_28.md).
 
-> **Bố cục học kỳ và thêm việc 27/10 — chỉ local:** Hôm nay bỏ đổi/xóa học kỳ; Học tập/TKB dùng thanh học kỳ gọn và hộp đổi riêng. Form Thêm việc căn lại tên/ngày/giờ/ưu tiên, bỏ khoảng trống khi bật giờ. Lint/build, 73 frontend + 8 PWA/bản dựng và 8 nhóm trình duyệt đạt. [Minh chứng](docs/reports/COMPACT_SEMESTER_2026_10_27.md).
+> **Bố cục học kỳ và thêm việc 27/10 — chỉ local:** Hôm nay bỏ đổi/xóa học kỳ; Học tập/TKB dùng thanh học kỳ gọn và hộp đổi riêng. Form Thêm việc căn lại tên/ngày/giờ/ưu tiên, bỏ khoảng trống khi bật giờ. Lint/build, 73 frontend + 8 PWA/bản dựng và 8 nhóm trình duyệt đạt.
 
-> **Điều hướng và bộ lọc 27/10 — chỉ local:** Đưa Mức quan trọng xuống dưới biểu mẫu deadline, ngay trước kết quả; thứ tự menu Hôm nay → Học tập → Thời khóa biểu → Deadline → Tài chính → Hồ sơ. Xác minh trang 404 đã có và nút quay về cho khách/người đăng nhập. Lint/build và 6 nhóm trình duyệt đạt. [Minh chứng](docs/reports/NAVIGATION_FILTER_2026_10_27.md).
+> **Điều hướng và bộ lọc 27/10 — chỉ local:** Đưa Mức quan trọng xuống dưới biểu mẫu deadline, ngay trước kết quả; thứ tự menu Hôm nay → Học tập → Thời khóa biểu → Deadline → Tài chính → Hồ sơ. Xác minh trang 404 đã có và nút quay về cho khách/người đăng nhập. Lint/build và 6 nhóm trình duyệt đạt.
 
 > **Thêm nhanh và học kỳ 27/10 — chỉ local:** Thêm việc trên Hôm nay có đủ ba mức ưu tiên, giữ nháp và lưu thống nhất với Deadline. Thêm Xóa học kỳ: xem trước số lượng, nhập tên xác nhận, chặn phạm vi vừa thay đổi; giữ thu/chi, deadline, kỳ khác và tài khoản khác. 265 backend + 73 frontend + 8 PWA/bản dựng và 6 nhóm trình duyệt đạt. Hồ sơ mới chỉ đề xuất. [Phạm vi và minh chứng](docs/reports/SEMESTER_QUICK_2026_10_27.md).
 
@@ -26,21 +26,21 @@
 
 > **Danh mục riêng và quét hóa đơn 26/10 — chỉ local:** Chi tiêu mới có Ăn uống/Đi lại/Khác và nút + thêm danh mục theo tài khoản. Quét hóa đơn trên thiết bị, sửa trước khi xác nhận lưu; căn nhãn ưu tiên deadline bên phải. Migration local đã áp dụng, 222 backend + 64 frontend + 8 PWA/bản dựng và 13 nhóm trình duyệt đạt. [Cách dùng, minh chứng và giới hạn](docs/reports/FINANCE_RECEIPT_2026_10_26.md).
 
-> **Học kỳ theo tài khoản và icon cài 26/10 — chỉ local:** Chọn học kỳ đang học một lần, tự điền Học tập/TKB/quét ảnh/thêm nhanh; tách xem kỳ cũ khỏi kỳ hiện tại, không bắt ngày kết thúc. Thay thanh mời cài bằng icon mở lại được. Đã thêm cột bằng migration local, 209 backend + 59 frontend + 8 PWA/bản dựng và 13 nhóm trình duyệt/API/CSDL thử đạt. [Cách dùng và minh chứng](docs/reports/SEMESTER_INSTALL_2026_10_26.md).
+> **Học kỳ theo tài khoản và icon cài 26/10 — chỉ local:** Chọn học kỳ đang học một lần, tự điền Học tập/TKB/quét ảnh/thêm nhanh; tách xem kỳ cũ khỏi kỳ hiện tại, không bắt ngày kết thúc. Thay thanh mời cài bằng icon mở lại được. Đã thêm cột bằng migration local, 209 backend + 59 frontend + 8 PWA/bản dựng và 13 nhóm trình duyệt/API/CSDL thử đạt.
 
-> **Deadline theo mức quan trọng 26/10 — chỉ local:** Chuông rút gọn thành “Deadline: tên việc” và ngày; danh sách xếp Khẩn cấp → Bình thường → Thấp, cùng mức theo hạn sớm. Thêm lọc mức cho cả danh sách và lịch. 59 frontend + 8 PWA/bản dựng, lint/build và 10 nhóm trình duyệt đạt. [Minh chứng/điều kiện thông báo](docs/reports/DEADLINE_PRIORITY_2026_10_26.md).
+> **Deadline theo mức quan trọng 26/10 — chỉ local:** Chuông rút gọn thành “Deadline: tên việc” và ngày; danh sách xếp Khẩn cấp → Bình thường → Thấp, cùng mức theo hạn sớm. Thêm lọc mức cho cả danh sách và lịch. 59 frontend + 8 PWA/bản dựng, lint/build và 10 nhóm trình duyệt đạt.
 
-> **Gọn thông báo và khung lịch 26/10 — chỉ local:** Bỏ thanh cảnh báo lặp, hiển thị ngày trong chuông, bỏ nhập Excel/CSV ở TKB; đưa ô Thứ lên đầu mỗi khung thay vị trí Buổi cũ. 55 frontend + 8 PWA/bản dựng, lint/build và 11 nhóm trình duyệt/OCR thật đạt. [Minh chứng](docs/reports/UI_CLEANUP_2026_10_26.md).
+> **Gọn thông báo và khung lịch 26/10 — chỉ local:** Bỏ thanh cảnh báo lặp, hiển thị ngày trong chuông, bỏ nhập Excel/CSV ở TKB; đưa ô Thứ lên đầu mỗi khung thay vị trí Buổi cũ. 55 frontend + 8 PWA/bản dựng, lint/build và 11 nhóm trình duyệt/OCR thật đạt.
 
-> **Sửa nhập ảnh thời khóa biểu 26/10 — chỉ local:** Đọc riêng cột ngày, gợi ý sửa dấu tên môn, đối chiếu giờ và để trống giờ chưa rõ; bỏ dòng đánh số buổi. 55 frontend + 8 PWA/bản dựng, lint/build và 10 nhóm trình duyệt với OCR thật đạt. Ảnh mới còn một khoảng giờ bị đường đỏ che cần nhập tay; phòng và giảng viên vẫn cần đối chiếu. [Minh chứng và giới hạn](docs/reports/TIMETABLE_OCR_FIX_2026_10_26.md).
+> **Sửa nhập ảnh thời khóa biểu 26/10 — chỉ local:** Đọc riêng cột ngày, gợi ý sửa dấu tên môn, đối chiếu giờ và để trống giờ chưa rõ; bỏ dòng đánh số buổi. 55 frontend + 8 PWA/bản dựng, lint/build và 10 nhóm trình duyệt với OCR thật đạt. Ảnh mới còn một khoảng giờ bị đường đỏ che cần nhập tay; phòng và giảng viên vẫn cần đối chiếu.
 
-> **Hôm nay bỏ biểu đồ, cảnh báo 3 ngày 25/10 — chỉ local:** Bỏ biểu đồ và truy vấn GPA theo kỳ khỏi Hôm nay. Thêm icon chấm than đỏ có vòng sáng động cho deadline quá hạn hoặc đến hạn từ hôm nay đến hết ngày thứ ba tới theo giờ Việt Nam, tôn trọng giảm chuyển động. 51 frontend + 8 PWA/bản dựng, lint/build và 16 nhóm trình duyệt với API/CSDL thử đạt. [Minh chứng](docs/reports/DASHBOARD_ALERT_2026_10_25.md).
+> **Hôm nay bỏ biểu đồ, cảnh báo 3 ngày 25/10 — chỉ local:** Bỏ biểu đồ và truy vấn GPA theo kỳ khỏi Hôm nay. Thêm icon chấm than đỏ có vòng sáng động cho deadline quá hạn hoặc đến hạn từ hôm nay đến hết ngày thứ ba tới theo giờ Việt Nam, tôn trọng giảm chuyển động. 51 frontend + 8 PWA/bản dựng, lint/build và 16 nhóm trình duyệt với API/CSDL thử đạt.
 
-> **Hôm nay chỉ tóm tắt deadline 25/10 — chỉ local:** Theo yêu cầu mới, bỏ nút hoàn thành khỏi khối Deadline trên Hôm nay, chỉ giữ tên/hạn chót và liên kết mở Deadline để xử lý. 12 nhóm trình duyệt với API/CSDL thử đạt, 48 frontend + 8 PWA/bản dựng, lint/build đạt. [Minh chứng](docs/reports/TODAY_DEADLINE_SUMMARY_2026_10_25.md).
+> **Hôm nay chỉ tóm tắt deadline 25/10 — chỉ local:** Theo yêu cầu mới, bỏ nút hoàn thành khỏi khối Deadline trên Hôm nay, chỉ giữ tên/hạn chót và liên kết mở Deadline để xử lý. 12 nhóm trình duyệt với API/CSDL thử đạt, 48 frontend + 8 PWA/bản dựng, lint/build đạt.
 
-> **Deadline gọn và rõ thao tác 25/10 — chỉ local:** Thu gọn thẻ deadline (thẻ ngắn 70px ở 1440px), nút sửa/xóa nằm ngang; đổi nút Hôm nay thành “Đánh dấu xong”. 12 nhóm trình duyệt thực API/CSDL thử đạt, xác minh hoàn thành/hoàn tác, hai tab và F5 đồng bộ đúng. 48 frontend + 8 PWA/bản dựng, lint/build đạt. [Minh chứng](docs/reports/DEADLINE_COMPACT_2026_10_25.md).
+> **Deadline gọn và rõ thao tác 25/10 — chỉ local:** Thu gọn thẻ deadline (thẻ ngắn 70px ở 1440px), nút sửa/xóa nằm ngang; đổi nút Hôm nay thành “Đánh dấu xong”. 12 nhóm trình duyệt thực API/CSDL thử đạt, xác minh hoàn thành/hoàn tác, hai tab và F5 đồng bộ đúng. 48 frontend + 8 PWA/bản dựng, lint/build đạt.
 
-> **Sửa HTTP 429 khi kiểm thử 25/10 — chỉ local:** Điều chỉnh quota chung, tách health check và giữ giới hạn đăng nhập/AI. 200 backend đạt; phép thử 614 yêu cầu gồm 12 lần tải lại Vite development không bị 429. Đã khởi động lại backend local, giữ phiên và dữ liệu người dùng. [Minh chứng](docs/reports/RATE_LIMIT_FIX_2026_10_25.md).
+> **Sửa HTTP 429 khi kiểm thử 25/10 — chỉ local:** Điều chỉnh quota chung, tách health check và giữ giới hạn đăng nhập/AI. 200 backend đạt; phép thử 614 yêu cầu gồm 12 lần tải lại Vite development không bị 429. Đã khởi động lại backend local, giữ phiên và dữ liệu người dùng.
 
 > **Giao diện/thiết bị 25/10 — chỉ local:** 60 tình huống Chrome với API/CSDL thử thật đạt, gồm 7 trang ở 320–1.280px, biểu mẫu hẹp, chat ở cửa sổ thấp, giao diện tối và thao tác cảm ứng mô phỏng. Sửa nút chat bị che, trả vị trí bàn phím, thông báo quá hẹp/bị lớp nền che, lịch có tên dài và giới hạn ô nhập. 48 logic frontend + 8 PWA/bản dựng, lint/build đạt. Chưa thử thiết bị vật lý hoặc AI/email thật; chưa push/deploy. [Minh chứng và cách chạy lại](docs/reports/DEVICE_CHECK_2026_10_25.md).
 
@@ -81,9 +81,9 @@
 
 - **Tiến độ tổng thể**: Đã hoàn thiện toàn bộ chức năng cốt lõi, 7 mô-đun công nghệ thông minh, đồng bộ đa thiết bị và bộ kiểm thử tự động (Unit, PWA, Build, Integration).
 - **Danh mục chức năng**: 37 chức năng nền tảng + 7 mô-đun công nghệ thông minh nâng cao.
-- **Database**: 12 Model Prisma (`NguoiDung`, `MonHoc`, `Diem`, `Deadline`, `GiaoDich`, `NganSach`, `DanhMucTaiChinh`, `ThoiKhoaBieu`, `DieuChinhLich`, `TaiLieuRag`, `BoTheOnTap`, `MoHinhEdgeAi` — 12 bảng nghiệp vụ, 17 bản migration; đã gỡ bỏ module nhóm học tập `Nhom*`).
-- **Backend API**: 42 đường dẫn OpenAPI 3.0 (`/api-docs`, phiên bản `1.2.0`).
-- **Frontend**: 15 màn hình định tuyến (16 tệp JSX trong `front/src/pages/`, gồm `PickerCanvas.jsx`) chuẩn Responsive + Dark Mode + Song ngữ Tiếng Việt / English (`1.409` khóa trong `en.json`) + PWA Offline.
+- **Database**: 12 Model Prisma (`NguoiDung`, `MonHoc`, `Diem`, `Deadline`, `GiaoDich`, `NganSach`, `DanhMucTaiChinh`, `ThoiKhoaBieu`, `DieuChinhLich`, `TaiLieuRag`, `BoTheOnTap`, `MoHinhEdgeAi` — 12 bảng nghiệp vụ, 21 bản migration; đã gỡ bỏ module nhóm học tập `Nhom*`).
+- **Backend API**: 43 đường dẫn OpenAPI 3.0 (`/api-docs`, phiên bản `1.2.0`).
+- **Frontend**: 16 tệp JSX trong `front/src/pages/` chuẩn Responsive + Dark Mode + Song ngữ Tiếng Việt / English (`1.814` khóa trong `en.json`) + PWA Offline.
 
 ---
 
@@ -120,7 +120,7 @@
 - [x] CN22: Phân loại danh mục
 - [x] CN23: Đặt hạn mức ngân sách tháng
 - [x] CN24: Cảnh báo vượt chi tiêu
-- [x] CN25: Biểu đồ tròn cơ cấu chi tiêu
+- [x] CN25: Phân bổ chi tiêu theo nhóm danh mục & hạn mức ngân sách tháng
 - [x] CN26: Biểu đồ xu hướng theo tháng
 - [x] CN27: Lịch sử giao dịch & tìm kiếm
 

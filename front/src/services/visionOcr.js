@@ -102,6 +102,11 @@ export async function scanTranscriptWithAI(file, { signal } = {}) {
     tinChi: row.tinChi || 3,
     tinChiMacDinh: Boolean(row.tinChiMacDinh),
     hocKy: row.hocKy || '',
+    mode: row.mode || ((row.tongKetDiem10 != null || row.tongKetDiem4 != null || row.tongKetDiemChu) && !(row.diems || []).length ? 'tong_ket' : 'thanh_phan'),
+    tongKetDiem10: row.tongKetDiem10 ?? '',
+    tongKetDiem4: row.tongKetDiem4 ?? '',
+    tongKetDiemChu: row.tongKetDiemChu ?? '',
+    tichLuy: row.tichLuy ?? null,
     diems: (row.diems || []).map((g, gi) => ({
       id: globalThis.crypto?.randomUUID ? crypto.randomUUID() : `gr-${Date.now()}-${idx}-${gi}`,
       loaiDanhGia: g.loaiDanhGia || 'Tổng kết',

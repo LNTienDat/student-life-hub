@@ -61,3 +61,64 @@ test('budget updates target only the selected month and account', async () => {
 test.each(['/xu-huong?thang=13&nam=2026', '/xu-huong?thang=1', '/xu-huong?nam=2026', '/xu-huong?thang=1&nam=abc'])('invalid or incomplete selected periods are rejected: %s', async route => {
   expect((await call(owner, 'get', route)).status).toBe(400);
 });
+
+test('giao-dich date range (tuNgay/denNgay) validates bounds and returns full-filter tongKet across pages', async () => {
+  const createdIds = [];
+  const seed = [
+    { loai: 'thu', danhMuc: 'khac', soTien: 1200000, moTa: 'Luong cuoi thang 11', ngayGiaoDich: '2026-11-30T10:00:00+07:00' },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 150000, moTa: 'Com ngay 30/11', ngayGiaoDich: '2026-11-30T19:00:00+07:00' },
+    { loai: 'chi', danhMuc: 'di_lai', soTien: 350000, moTa: 'Ve xe dau thang 12', ngayGiaoDich: '2026-12-01T08:00:00+07:00' },
+    { loai: 'chi', danhMuc: 'an_uong', soTien: 120000, moTa: 'An trua 02/12', ngayGiaoDich: '2026-12-02T12:00:00+07:00' },
+    { loai: 'chi', danhMuc: 'khac', soTien: 900000, moTa: 'Ngoai khoang ngay', ngayGiaoDich: '2026-12-05T12:00:00+07:00' },
+  ];
+  for (const body of seed) {
+    const res = await call(owner, 'post', '/giao-dich', body);
+    expect(res.status).toBe(201);
+    createdIds.push(res.body.giaoDich.id);
+  }
+  try {
+    expect((await call(owner, 'get', '/giao-dich?tuNgay=2026-02-30')).status).toBe(400);
+    expect((await call(owner, 'get', '/giao-dich?tuNgay=2026-12-05&denNgay=2026-12-01')).status).toBe(400);
+
+    const page1 = await call(owner, 'get', '/giao-dich?tuNgay=2026-11-30&denNgay=2026-12-02&trang=1&soLuong=2');
+    expect(page1.status).toBe(200);
+    expect(page1.body.giaoDichs).toHaveLength(2);
+    expect(page1.body.tongSo).toBe(4);
+    expect(page1.body.soTrang).toBe(2);
+    expect(page1.body.tongKet).toEqual({
+      tongThu: 1200000,
+      tongChi: 620000,
+      chenhLech: 580000,
+      tongSo: 4,
+      topChiDanhMuc: { danhMuc: 'di_lai', soTien: 350000 },
+    });
+
+    const page2 = await call(owner, 'get', '/giao-dich?tuNgay=2026-11-30&denNgay=2026-12-02&trang=2&soLuong=2');
+    expect(page2.status).toBe(200);
+    expect(page2.body.giaoDichs).toHaveLength(2);
+    expect(page2.body.tongKet).toEqual(page1.body.tongKet);
+
+    const onlyExpense = await call(owner, 'get', '/giao-dich?tuNgay=2026-11-30&denNgay=2026-12-02&loai=chi');
+    expect(onlyExpense.status).toBe(200);
+    expect(onlyExpense.body.tongKet).toEqual({
+      tongThu: 0,
+      tongChi: 620000,
+      chenhLech: -620000,
+      tongSo: 3,
+      topChiDanhMuc: { danhMuc: 'di_lai', soTien: 350000 },
+    });
+
+    const groupsAll = await call(owner, 'get', '/giao-dich-nhom?tuNgay=2026-11-30&denNgay=2026-12-02');
+    expect(groupsAll.status).toBe(200);
+    expect(groupsAll.body.tongSo).toBe(4);
+    expect(groupsAll.body.tongThu).toBe(1200000);
+    expect(groupsAll.body.tongChi).toBe(620000);
+    expect(groupsAll.body.nhoms).toEqual([
+      { key: 'chi:di_lai', loai: 'chi', danhMuc: 'di_lai', soGiaoDich: 1, tongTien: 350000, percent: 56 },
+      { key: 'chi:an_uong', loai: 'chi', danhMuc: 'an_uong', soGiaoDich: 2, tongTien: 270000, percent: 44 },
+      { key: 'thu:khac', loai: 'thu', danhMuc: 'khac', soGiaoDich: 1, tongTien: 1200000, percent: 100 },
+    ]);
+  } finally {
+    await prisma.giaoDich.deleteMany({ where: { id: { in: createdIds } } });
+  }
+});

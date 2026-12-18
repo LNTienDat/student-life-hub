@@ -160,3 +160,15 @@ test('manifest icons exist at declared PNG sizes; production bundle contains a v
   assert.ok(existsSync(dist), 'Run npm run build before this test.');
   assert.ok(!readFileSync(dist, 'utf8').includes('__BUILD_VERSION__'));
 });
+
+test('service worker serves offline fallback for /on-tap and dynamic app routes', async () => {
+  const offline = workerHarness({ networkFails: true });
+  await offline.dispatch('install');
+  for (const path of ['/on-tap', '/tai-lieu/42', '/chia-se-tkb/share-token-abc']) {
+    const request = { url: `https://lifehub.test${path}`, method: 'GET', headers: new Headers(), mode: 'navigate' };
+    const response = await offline.dispatch('fetch', { request });
+    assert.equal(await response.clone().text(), 'offline-fallback');
+  }
+  const previewReq = { url: 'https://lifehub.test/tests/ui-preview.html', method: 'GET', headers: new Headers(), mode: 'navigate' };
+  assert.equal(await offline.dispatch('fetch', { request: previewReq }), undefined);
+});

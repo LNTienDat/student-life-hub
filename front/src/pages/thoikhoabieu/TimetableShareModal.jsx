@@ -51,8 +51,8 @@ export default function TimetableShareModal({ isOpen, onClose, semester = '' }) 
   return <ModalDialog open={isOpen} onClose={onClose} title={tr("Chia sẻ thời khóa biểu")} busy={busy}>
     {!status && !error && <p role="status" className="text-sm text-slate-500">{tr("Đang tải trạng thái chia sẻ…")}</p>}
     {error && <p role="alert" className="mb-3 text-sm text-rose-600">{tr(error)}</p>}
-    {status && <div className="space-y-4 text-sm">
-      <p className="text-slate-500 dark:text-slate-300">{tr("Chọn phạm vi trước khi bật. Người có liên kết chỉ xem được lịch của phạm vi này.")}</p>
+    {status && <div className="space-y-3 text-sm">
+      <p className="text-slate-500 dark:text-slate-300">{tr("Người có liên kết có thể xem lịch được chọn.")}</p>
       {status.canTaoLaiLienKet && <p className="text-amber-700 dark:text-amber-300">{tr("Liên kết cũ chưa có phạm vi học kỳ. Chọn học kỳ và bật lại để tạo liên kết mới.")}</p>}
       <label className="block font-medium">{tr("Học kỳ chia sẻ")}<select aria-label={tr("Học kỳ chia sẻ")} value={scope ?? '__choose__'} disabled={busy} onChange={event => setScope(event.target.value)} className="mt-2 min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
           {scope === null && <option value="__choose__" disabled>{tr("Chọn học kỳ")}</option>}
@@ -60,7 +60,7 @@ export default function TimetableShareModal({ isOpen, onClose, semester = '' }) 
           <option value="">{tr("Lịch dùng chung (chưa gắn học kỳ)")}</option>
         </select>
       </label>
-      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{tr("Khi chọn học kỳ, lịch dùng chung cũng được hiển thị. Nghỉ/đổi riêng từng ngày vẫn được áp dụng. Đổi phạm vi tạo liên kết mới và vô hiệu hóa liên kết trước.")}</p>
+      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{tr("Bao gồm lịch dùng chung. Đổi phạm vi sẽ thay liên kết cũ.")}</p>
       <div className="flex flex-wrap gap-2">
         {(!status.shareEnabled || scope !== status.hocKyChiaSe) && <button type="button" onClick={enable} disabled={busy || scope === null} className="min-h-11 rounded-xl bg-ink-600 px-4 font-semibold text-white disabled:opacity-50">{busy ? tr('Đang lưu…') : status.shareEnabled ? tr('Đổi phạm vi chia sẻ') : tr('Bật chia sẻ')}</button>}
         {status.shareEnabled && <button type="button" onClick={disable} disabled={busy} className="min-h-11 rounded-xl border border-rose-200 px-4 font-semibold text-rose-600 disabled:opacity-50">{tr("Tắt chia sẻ")}</button>}

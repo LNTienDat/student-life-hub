@@ -42,7 +42,10 @@ function Register() {
     setDangTai(true);
 
     try {
-      await api.post('/auth/dang-ky', { ten, email, matKhau });
+      await Promise.all([
+        api.post('/auth/dang-ky', { ten, email, matKhau }),
+        import('./Login').catch(() => {}),
+      ]);
       navigate('/login');
     } catch (error) {
       setLoi(error.response?.data?.message || 'Đã có lỗi xảy ra');

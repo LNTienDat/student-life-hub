@@ -5,10 +5,9 @@ import useSessionDraft from '../../hooks/useSessionDraft';
 import { validDong, moneyError } from '../../utils/money';
 import ConfirmModal from '../../components/ConfirmModal';
 import financeService from '../../services/financeService';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Plus, PieChart as PieChartIcon } from 'lucide-react';
 import MoneyInput from '../../components/MoneyInput';
 import { useState, useRef, useEffect } from 'react';
-import { PieChart as PieChartIcon } from 'lucide-react';
 import { useFinanceCategories } from '../../context/FinanceCategoryContext';
 import CategorySelect from '../../components/CategorySelect';
 import { dinhDangTien } from '../../utils/formatters';
@@ -26,6 +25,21 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
   const lock = useRef(false);
   const originalAmount = String(nganSachs.find(item => item.danhMuc === category)?.soTienToiDa ?? '');
   useEffect(() => { onDirtyChange?.(editing && String(amount) !== originalAmount); }, [editing, amount, originalAmount, onDirtyChange]);
+  useEffect(() => {
+    function handleDeleted(event) {
+      const ma = event?.detail?.ma;
+      if (!ma || category !== ma) return;
+      setCategory('khac');
+      setAmount('');
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[ma];
+        return next;
+      });
+    }
+    window.addEventListener('slh:finance-category-deleted', handleDeleted);
+    return () => window.removeEventListener('slh:finance-category-deleted', handleDeleted);
+  }, [category, setCategory, setAmount, setDrafts]);
 
   function selectCategory(value) {
     const saved={...drafts,[category]:amount};
@@ -56,12 +70,30 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
   }
 
   return (
-    <><div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 flex flex-col h-full">
-      <div className="flex flex-wrap gap-3 justify-between items-center mb-6">
-        <h2 className="font-display font-semibold text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
-          <PieChartIcon className="w-5 h-5 text-amber-500" />{tr("Ngân sách ")}{periodLabel ? tr('tháng ') + periodLabel : tr('tháng này')}
+    <><div className="bg-white dark:bg-slate-800 p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 flex flex-col h-full">
+      <div className="flex items-center justify-between gap-2 mb-5">
+        <h2 className="min-w-0 flex-1 font-display font-semibold text-base sm:text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
+          <PieChartIcon className="w-5 h-5 shrink-0 text-amber-500" />
+          <span className="break-words">{tr("Ngân sách ")}{periodLabel ? tr('tháng ') + periodLabel : tr('tháng này')}</span>
         </h2>
-        {editing ? <CloseButton onClick={()=>setEditing(false)} disabled={saving||disabled} label={tr("Đóng ngân sách")} aria-expanded="true"/> : <button type="button" disabled={saving || disabled} aria-expanded={editing} onClick={() => { if(!editing)setAmount(drafts[category] ?? nganSachs.find(item=>item.danhMuc===category)?.soTienToiDa ?? '');setEditing(!editing); }} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-ink-700 dark:border-slate-600 dark:text-ink-200">{tr("Đặt ngân sách")}</button>}
+        {editing ? (
+          <CloseButton onClick={() => setEditing(false)} disabled={saving || disabled} label={tr("Đóng ngân sách")} aria-expanded="true" />
+        ) : (
+          <button
+            type="button"
+            disabled={saving || disabled}
+            aria-expanded={editing}
+            aria-label={tr("Đặt ngân sách")}
+            title={tr("Đặt ngân sách")}
+            onClick={() => {
+              if (!editing) setAmount(drafts[category] ?? nganSachs.find((item) => item.danhMuc === category)?.soTienToiDa ?? '');
+              setEditing(!editing);
+            }}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-ink-700 shadow-xs transition-colors hover:border-ink-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-ink-200 dark:hover:bg-slate-700"
+          >
+            <Plus className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {editing && (
@@ -69,7 +101,7 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
           <fieldset disabled={saving || disabled} className="space-y-3">
             <label className="block text-sm text-slate-700 dark:text-slate-200">{tr("Danh mục chi tiêu")}<CategorySelect loai="chi" value={category} onChange={selectCategory} label={tr("Danh mục chi tiêu")} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-800"/>
             </label>
-            <label className="block text-sm text-slate-700 dark:text-slate-200">{tr("Hạn mức tháng đang chọn (đồng)")}<MoneyInput required value={amount} onValueChange={value=>{setAmount(value);setDrafts(current=>({...current,[category]:value}));}} placeholder={tr("Ví dụ: 1 500 000")} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-800" />
+            <label className="block text-sm text-slate-700 dark:text-slate-200">{tr("Hạn mức tháng đang chọn")}<span aria-hidden="true" className="ml-0.5 text-rose-500 after:content-['*']" /><MoneyInput required suffix={tr("đ")} value={amount} onValueChange={value=>{setAmount(value);setDrafts(current=>({...current,[category]:value}));}} placeholder={tr("Ví dụ: 1 500 000")} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-800" />
             </label>
             <p className="text-xs text-slate-500 dark:text-slate-400">{tr("Nếu danh mục đã có ngân sách, số tiền này sẽ thay hạn mức hiện tại.")}</p>
             {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{tr(error)}</p>}
@@ -122,7 +154,7 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
                     style={{ width: `${Math.min(phanTram, 100)}%` }}
                   ></div>
                 </div>
-              </button><button type="button" disabled={saving||disabled} aria-label={tr('Gỡ ngân sách ')+label(ns.danhMuc)} title={tr("Gỡ hạn mức")} onClick={()=>{setError('');setConfirm(ns);}} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4"/></button></div>{archived && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{tr("Danh mục đã bỏ khỏi danh sách. Khôi phục trong Quản lý danh mục để ghi khoản chi mới.")}</p>}</div>
+              </button><button type="button" disabled={saving||disabled} aria-label={tr('Gỡ ngân sách ')+label(ns.danhMuc)} title={tr("Gỡ hạn mức")} onClick={()=>{setError('');setConfirm(ns);}} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4"/></button></div></div>
             );
           })
         )}

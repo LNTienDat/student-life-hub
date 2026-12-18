@@ -12,7 +12,7 @@
 
   body {
     font-family: 'Be Vietnam Pro', sans-serif;
-    background-color: #F6F7FB; /* paper */
+    background-color: #F1F5F9; /* slate-100 canvas for clear card separation in light mode */
     color: #0f172a; /* slate-900 */
     -webkit-font-smoothing: antialiased;
     line-height: 1.6;
@@ -134,7 +134,7 @@
    WCAG 2.1 Accessibility: Focus Visible & Reduced Motion
    ============================================================ */
 :focus-visible {
-  outline: 2px solid #3D3F72;
+  outline: 2px solid #4F46E5;
   outline-offset: 2px;
 }
 
@@ -164,6 +164,24 @@
   .shell-icon {
     @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100;
   }
+}
+
+/* Light mode: crisp surface hierarchy, 1px #CBD5E1 borders on primary cards & inputs, subtle elevation, and readable secondary labels */
+html:not(.dark) .app-shell {
+  background-color: #F1F5F9;
+}
+html:not(.dark) .app-shell :is(header, aside) {
+  border-color: #CBD5E1;
+}
+html:not(.dark) main .bg-white.rounded-2xl {
+  border-color: #CBD5E1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+html:not(.dark) main :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  border-color: #CBD5E1;
+}
+html:not(.dark) .app-shell .text-slate-500 {
+  color: #475569;
 }
 
 /* Keep small labels readable in both themes. */

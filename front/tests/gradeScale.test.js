@@ -10,6 +10,8 @@ import {
   validateCustomTiers,
   loadGradePrefs,
   saveGradePrefs,
+  resolveSubjectGrade,
+  validateSummaryInputs,
 } from '../src/utils/gradeScale.js';
 
 test('toGpa4 and toLetterGrade respect 8-level and 9-level university grading scales', () => {
@@ -79,6 +81,53 @@ test('validateCustomTiers and custom university scale work with localStorage per
     assert.equal(toGpa4(8.1, 'custom'), 4.0);
     assert.equal(toLetterGrade(8.1, 'custom'), 'A');
     assert.equal(toGpa4(4.5, 'custom'), 0);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('resolveSubjectGrade, validateSummaryInputs, and calcOverallGpa handle official summary grades', () => {
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: '' }).valid, false);
+  assert.equal(validateSummaryInputs({ diem10: '11', diem4: '', diemChu: '' }).valid, false);
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '4.5', diemChu: '' }).valid, false);
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'A+' }, '8_level').valid, false);
+  assert.equal(validateSummaryInputs({ diem10: '5.6', diem4: '2', diemChu: 'c' }, '8_level').valid, true);
+
+  const mixed = [
+    { ten: 'CSDL', tinChi: 10, nguonDiem: 'thanh_phan', diems: [{ diem: 8.5, trongSo: 100 }] },
+    { ten: 'Web', tinChi: 3, nguonDiem: 'tong_ket', tongKetDiem4: 3.0, diems: [] },
+    { ten: 'TD', tinChi: 2, nguonDiem: 'tong_ket', tongKetDiemChu: 'P', tichLuy: true, tinhVaoGpa: false, diems: [] },
+  ];
+  const ov = calcOverallGpa(mixed, '8_level');
+  assert.equal(ov.credits10, 10);
+  assert.equal(ov.credits4, 13);
+  assert.equal(ov.gpaEligibleCredits, 13);
+  assert.equal(ov.accumulatedCredits, 15);
+  assert.equal(ov.gpa10, 8.5);
+  // (4.0 * 10 + 3.0 * 3) / 13 = 49 / 13 = 3.77
+  assert.equal(ov.gpa4, 3.77);
+
+  const only4 = resolveSubjectGrade(mixed[1], '8_level');
+  assert.equal(only4.diem10, null);
+  assert.equal(only4.source10, 'missing');
+  assert.equal(only4.diem4, 3.0);
+});
+
+test('grade preferences stay isolated per account in localStorage', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+  try {
+    store.set('user', JSON.stringify({ id: 101 }));
+    saveGradePrefs({ scaleId: '9_level', displayMode: '4', inputScale: '10', customTiers: validateCustomTiers([{ letter: 'A', min10: 8.5, gpa4: 4 }, { letter: 'F', min10: 0, gpa4: 0 }]).tiers });
+    assert.equal(loadGradePrefs().scaleId, '9_level');
+    assert.equal(loadGradePrefs().displayMode, '4');
+
+    store.set('user', JSON.stringify({ id: 202 }));
+    assert.equal(loadGradePrefs().scaleId, '8_level');
+    assert.equal(loadGradePrefs().displayMode, '10');
   } finally {
     delete globalThis.localStorage;
   }

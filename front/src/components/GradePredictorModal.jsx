@@ -101,12 +101,18 @@ export default function GradePredictorModal({ mon, open, onClose, scaleId = '8_l
             </label>
             <button
               type="submit"
-              disabled={busy || remainingWeight <= 0}
+              disabled={busy || remainingWeight <= 0 || mon?.nguonDiem === 'tong_ket'}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               <Calculator className="h-4 w-4" />{tr("Tính")}
             </button>
           </form>
+
+          {mon?.nguonDiem === 'tong_ket' && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {tr("Môn học đã chốt theo kết quả tổng kết trường công bố. Hãy chuyển nguồn điểm sang thành phần nếu muốn dự đoán cột điểm còn thiếu.")}
+            </p>
+          )}
 
           {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{tr(error)}</p>}
 

@@ -116,11 +116,28 @@ async function layDuLieuSinhVien(userId, topics = CHU_DE, now = new Date()) {
   const result = { capNhatLuc: now.toISOString(), muiGio: 'Asia/Ho_Chi_Minh', phamVi: 'GPA/deadline: tất cả học kỳ; thu/chi: tháng hiện tại kèm tổng hợp toàn thời gian, từng năm và các tháng có phát sinh giao dịch; lịch học: tuần trước, tuần này và tuần sau của kỳ đang học, có điều chỉnh theo ngày. Lịch dự kiến, không phải điểm danh.' };
   const jobs = [];
   if (topics.includes('hocTap')) jobs.push((async () => {
-    const courses = await prisma.monHoc.findMany({ where: { idNguoiDung: userId }, select: { ten: true, tinChi: true, diems: { select: { diem: true, trongSo: true } } } });
-    const { gpa, hasGrades } = tinhGPAService(courses);
+    const courses = await prisma.monHoc.findMany({
+      where: { idNguoiDung: userId },
+      select: {
+        ten: true,
+        tinChi: true,
+        tongKetDiem10: true,
+        tongKetDiem4: true,
+        tongKetDiemChu: true,
+        tinhVaoGpa: true,
+        nguonDiem: true,
+        diems: { select: { diem: true, trongSo: true } },
+      },
+    });
+    const { gpa, gpaHe4, hasGrades, hasScale10Grades } = tinhGPAService(courses, '8_level');
     result.hocTap = {
-      gpa: hasGrades ? gpa : null, soMon: courses.length,
-      monNguyCo: canhBaoMonNguyCoService(courses).slice(0, 5).map(m => ({ ten: ngan(m.ten), diem: m.diemHienTai })),
+      gpa: hasScale10Grades ? gpa : null,
+      gpaHe4: hasGrades ? gpaHe4 : null,
+      soMon: courses.length,
+      monNguyCo: canhBaoMonNguyCoService(courses).slice(0, 5).map(m => ({
+        ten: ngan(m.ten),
+        diem: m.diemHienTai || (m.diem4 !== null ? `${m.diem4}/4` : null),
+      })),
       trongSoLoi: courses.some(m => m.diems.reduce((sum, d) => sum + d.trongSo, 0) > 100.000001),
     };
   })());

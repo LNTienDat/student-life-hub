@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getTodayClasses, getUrgentDeadlines, getDailyBudget, getDeadlineAlert, localDayKey } from '../src/pages/dashboard/todayUtils.js';
+import {
+  getTodayClasses,
+  getUrgentDeadlines,
+  getDailyBudget,
+  getDeadlineAlert,
+  localDayKey,
+  buildSevenDaySchedule,
+} from '../src/pages/dashboard/todayUtils.js';
+import { encodeDeadlineMeta, decodeDeadlineMeta } from '../src/utils/deadlineMeta.js';
 
 test('Sunday uses database day 8; classes change status at exact boundaries', () => {
   const classes = [
@@ -104,4 +112,95 @@ test('three-day warning follows Vietnam midnight and crosses month/year/leap-day
     ['2026-12-30T12:00:00+07:00', '2027-01-02T23:59:59+07:00'],
     ['2028-02-27T12:00:00+07:00', '2028-03-01T23:59:59+07:00'],
   ]) assert.equal(getDeadlineAlert({ hanChot: due }, new Date(now)).label, 'Còn 3 ngày');
+});
+
+test('deadlineMeta encodes brief/submit URLs safely and buildSevenDaySchedule groups 7 days', () => {
+  const encoded = encodeDeadlineMeta({
+    note: 'Làm bài tập',
+    briefUrl: 'https://example.edu/de.pdf',
+    submitUrl: 'https://lms.example.edu/submit',
+    remindMinutes: 2880,
+    isExam: true,
+  });
+  const decoded = decodeDeadlineMeta(encoded);
+  assert.equal(decoded.briefUrl, 'https://example.edu/de.pdf');
+  assert.equal(decoded.submitUrl, 'https://lms.example.edu/submit');
+  assert.equal(decoded.remindMinutes, 2880);
+  assert.equal(decoded.isExam, true);
+  assert.equal(decodeDeadlineMeta(encodeDeadlineMeta({ briefUrl: 'javascript:alert(1)' })).briefUrl, '');
+
+  const now = new Date('2026-12-14T09:00:00+07:00');
+  const week = buildSevenDaySchedule({
+    classesThisWeek: [{ id: 1, tenMon: 'CSDL', thu: 2, ngayHoc: '2026-12-14', gioBatDau: '07:00', gioKetThuc: '09:00' }],
+    deadlines: [
+      { id: 10, tieuDe: 'Bài CSDL', hanChot: '2026-12-15T23:59:00+07:00', trangThai: 'dang_dien_hanh', moTa: encoded },
+    ],
+    dueCardsCount: 3,
+    now,
+  });
+  assert.equal(week.length, 7);
+  assert.equal(week[0].classes.length, 1);
+  assert.equal(week[0].reviewCount, 3);
+  assert.equal(week[1].exams.length, 1);
+});
+
+test('deadlineMeta preserves sanitized examRoom and valid examEndTime', () => {
+  const encoded = encodeDeadlineMeta({
+    note: 'Thi giữa kỳ',
+    isExam: true,
+    examRoom: '  Phòng B203  '.padEnd(90, 'X'),
+    examEndTime: '09:30',
+  });
+  const decoded = decodeDeadlineMeta(encoded);
+  assert.equal(decoded.isExam, true);
+  assert.equal(decoded.examRoom.length, 60);
+  assert.ok(decoded.examRoom.startsWith('Phòng B203'));
+  assert.equal(decoded.examEndTime, '09:30');
+
+  const badTime = decodeDeadlineMeta(encodeDeadlineMeta({ isExam: true, examEndTime: '99:99' }));
+  assert.equal(badTime.examEndTime, '');
+
+  const now = new Date('2026-12-14T08:00:00+07:00');
+  const seven = buildSevenDaySchedule({
+    classesThisWeek: [],
+    deadlines: [
+      { id: 22, tieuDe: 'Thi · Lập trình Python', hanChot: '2026-12-15T08:00:00+07:00', trangThai: 'dang_dien_hanh', moTa: encoded },
+    ],
+    dueCardsCount: 0,
+    now,
+  });
+  assert.equal(seven[1].exams.length, 1);
+  assert.equal(seven[1].exams[0].meta.examEndTime, '09:30');
+  assert.ok(seven[1].exams[0].meta.examRoom.startsWith('Phòng B203'));
+});
+
+test('deadlineMeta preserves hocKy and buildWeekExams filters exams strictly by semester', async () => {
+  const { buildWeekExams } = await import('../src/pages/thoikhoabieu/timetableUtils.js');
+
+  const metaHk1 = encodeDeadlineMeta({ isExam: true, examRoom: 'B101', hocKy: 'HK1-2026' });
+  const metaHk2 = encodeDeadlineMeta({ isExam: true, examRoom: 'C202', hocKy: 'HK2-2026' });
+  const metaLegacy = encodeDeadlineMeta({ isExam: true, examRoom: 'A001' });
+
+  const metaExamOnly = encodeDeadlineMeta({ isExam: true });
+
+  assert.equal(decodeDeadlineMeta(metaHk1).hocKy, 'HK1-2026');
+
+  const deadlines = [
+    { id: 1, tieuDe: 'Thi · CTDL', hanChot: '2026-12-16T08:00:00+07:00', trangThai: 'dang_dien_hanh', moTa: metaHk1 },
+    { id: 2, tieuDe: 'Thi · Mạng máy tính', hanChot: '2026-12-16T10:00:00+07:00', trangThai: 'dang_dien_hanh', moTa: metaHk2 },
+    { id: 3, tieuDe: 'Thi · Giải tích', hanChot: '2026-12-16T14:00:00+07:00', trangThai: 'dang_dien_hanh', moTa: metaExamOnly, monHoc: { hocKy: 'HK1 - 2026' } },
+    { id: 4, tieuDe: 'Thi · Kỳ cũ', hanChot: '2026-12-16T16:00:00+07:00', trangThai: 'dang_dien_hanh', moTa: metaLegacy },
+    { id: 5, tieuDe: 'Thi · Đã xong', hanChot: '2026-12-16T18:00:00+07:00', trangThai: 'hoan_thanh', moTa: metaHk1 },
+  ];
+
+  const hk1Exams = buildWeekExams({ deadlines, weekStart: '2026-12-14', semester: 'HK1-2026' });
+  assert.deepEqual(hk1Exams.map((e) => e.id), [1, 3, 4]);
+  assert.equal(hk1Exams.find((e) => e.id === 1).unassignedSemester, false);
+  assert.equal(hk1Exams.find((e) => e.id === 4).unassignedSemester, true);
+
+  const hk2Exams = buildWeekExams({ deadlines, weekStart: '2026-12-14', semester: 'HK2-2026' });
+  assert.deepEqual(hk2Exams.map((e) => e.id), [2, 4]);
+
+  const allExams = buildWeekExams({ deadlines, weekStart: '2026-12-14', semester: '' });
+  assert.deepEqual(allExams.map((e) => e.id), [1, 2, 3, 4]);
 });

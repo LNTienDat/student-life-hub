@@ -61,3 +61,20 @@ test('serialization conflicts are retried with a fresh duplicate check', async (
   expect((await commitImport(prisma, 42, await parseUpload(csv(subjects)))).count).toBe(1);
   expect(prisma.$transaction).toHaveBeenCalledTimes(2);
 });
+test('subjects CSV supports optional summary columns diem10, diem4, diemChu and validates bounds', async () => {
+  const validCsv = csv('ten,tinChi,hocKy,diem10,diem4,diemChu\nNguyên lý HĐH,2,HK1,5.6,2,C\nLập trình,3,HK1,,3,');
+  const preview = await parseUpload(validCsv);
+  expect(preview.rows[0].errors).toEqual([]);
+  expect(preview.rows[1].errors).toEqual([]);
+
+  const saved = [];
+  const tx = { monHoc: { findMany: jest.fn(async () => saved), createMany: jest.fn(async ({ data }) => saved.push(...data)) } };
+  const prisma = { $transaction: jest.fn(async (op) => op(tx)) };
+  const res = await commitImport(prisma, 42, preview);
+  expect(res).toEqual({ count: 2, skipped: 0 });
+  expect(saved[0]).toMatchObject({ ten: 'Nguyên lý HĐH', tongKetDiem10: 5.6, tongKetDiem4: 2, tongKetDiemChu: 'C', nguonDiem: 'tong_ket' });
+  expect(saved[1]).toMatchObject({ ten: 'Lập trình', tongKetDiem10: null, tongKetDiem4: 3, tongKetDiemChu: null, nguonDiem: 'tong_ket' });
+
+  const invalidCsv = await parseUpload(csv('ten,tinChi,hocKy,diem10,diem4,diemChu\nBad,3,HK1,11,5,ZZZ'));
+  expect(invalidCsv.rows[0].errors).toHaveLength(3);
+});

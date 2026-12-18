@@ -1,3 +1,7 @@
+import { decodeDeadlineMeta } from '../../utils/deadlineMeta.js';
+import { normalizeSemester } from '../../utils/semester.js';
+import { addDays, vietnamDate } from './weekUtils.js';
+
 export const CAC_THU = [
   { gia: 2, ten: 'Thứ 2', tat: 'T2' },
   { gia: 3, ten: 'Thứ 3', tat: 'T3' },
@@ -31,4 +35,68 @@ export function gioSangPhut(gio) {
   if (!gio) return 0;
   const [g, p] = gio.split(':').map(Number);
   return g * 60 + p;
+}
+
+const vnTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export function stripExamTitle(title) {
+  return String(title || '').replace(/^Thi\s*[·:-]\s*/i, '').trim() || 'Môn thi';
+}
+
+/**
+ * Filter active exam deadlines into a specific Monday-Sunday week, scoped to the active semester.
+ * Exams tied to a different semester are excluded; untagged legacy exams are marked unassignedSemester.
+ */
+export function buildWeekExams({ deadlines = [], weekStart, semester = '' } = {}) {
+  const weekEnd = addDays(weekStart, 6);
+  const activeSem = normalizeSemester(semester);
+  const out = [];
+
+  for (const d of deadlines || []) {
+    if (!d || d.trangThai === 'hoan_thanh') continue;
+    const meta = decodeDeadlineMeta(d.moTa);
+    if (!meta.isExam) continue;
+
+    const examSemester = normalizeSemester(d.monHoc?.hocKy || meta.hocKy || '');
+    if (activeSem && examSemester && examSemester !== activeSem) continue;
+
+    const due = new Date(d.hanChot);
+    if (!Number.isFinite(due.getTime())) continue;
+    const iso = vietnamDate(due);
+    if (iso < weekStart || iso > weekEnd) continue;
+
+    const timeStr = vnTimeFormatter.format(due).slice(0, 5);
+    const dayObj = new Date(`${iso}T12:00:00+07:00`);
+    const thuVal = dayObj.getUTCDay() === 0 ? 8 : dayObj.getUTCDay() + 1;
+    const startMins = gioSangPhut(timeStr);
+    const endMins = meta.examEndTime && gioSangPhut(meta.examEndTime) > startMins
+      ? gioSangPhut(meta.examEndTime)
+      : Math.min(23 * 60 + 59, startMins + 90);
+
+    out.push({
+      isExam: true,
+      id: d.id,
+      occurrenceId: `exam-${d.id}`,
+      tieuDe: d.tieuDe,
+      tenMon: `Thi · ${stripExamTitle(d.tieuDe)}`,
+      thu: thuVal,
+      ngayThi: iso,
+      gioThi: timeStr,
+      gioBatDau: timeStr,
+      gioKetThuc: meta.examEndTime || '',
+      examEndTime: meta.examEndTime || '',
+      _overlapEndMins: endMins,
+      phongHoc: meta.examRoom || '',
+      idMonHoc: d.idMonHoc || null,
+      hocKy: d.monHoc?.hocKy || meta.hocKy || '',
+      unassignedSemester: Boolean(activeSem && !examSemester),
+      meta,
+    });
+  }
+  return out;
 }

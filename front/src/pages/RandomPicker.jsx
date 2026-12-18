@@ -3,10 +3,37 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Dices, RotateCcw, Sparkles, UsersRound, X } from 'lucide-react';
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
+import { useAuth } from '../context/AuthContext';
 import PickerCanvas from './PickerCanvas';
 import './RandomPicker.css';
 
 const defaultStudents = ['An', 'Bình', 'Châu', 'Duy', 'Hà', 'Khang', 'Linh', 'Minh', 'Ngọc', 'Phúc', 'Quân', 'Thảo'];
+
+function loadSavedStudents(storageKey) {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (typeof saved === 'string' && saved.trim()) return saved;
+  } catch {
+    // Storage can be unavailable in private browsing.
+  }
+  return defaultStudents.join(', ');
+}
+
+function saveStudentsList(storageKey, value) {
+  try {
+    localStorage.setItem(storageKey, value);
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function clearSavedStudents(storageKey) {
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function parseStudents(value) {
   return [...new Set(value.split(/[\n,]+/).map((name) => name.trim()).filter(Boolean))].slice(0, 30);
@@ -14,7 +41,18 @@ function parseStudents(value) {
 
 export default function RandomPicker() {
   useLanguage();
-  const [studentInput, setStudentInput] = useState(defaultStudents.join(', '));
+  const { user } = useAuth();
+  const storageKey = `slh:random-picker:v1:${user?.id || 'guest'}`;
+  const [savedByKey, setSavedByKey] = useState({});
+  const studentInput = Object.prototype.hasOwnProperty.call(savedByKey, storageKey)
+    ? savedByKey[storageKey]
+    : loadSavedStudents(storageKey);
+
+  function setStudentInput(nextValue) {
+    setSavedByKey((prev) => ({ ...prev, [storageKey]: nextValue }));
+    saveStudentsList(storageKey, nextValue);
+  }
+
   const students = useMemo(() => parseStudents(studentInput), [studentInput]);
   const [winner, setWinner] = useState(null);
   const [phase, setPhase] = useState('idle');
@@ -79,7 +117,7 @@ export default function RandomPicker() {
           <button className="pick-button" type="button" onClick={pickStudent} disabled={!students.length || phase !== 'idle'}>
             <Dices size={20} />{phase !== 'idle' ? tr('Đang chọn...') : tr('Thả phô mai')}
           </button>
-          <button className="reset-button" type="button" onClick={() => { clearTimers(); setWinner(null); setPhase('idle'); setStudentInput(defaultStudents.join(', ')); }}>
+          <button className="reset-button" type="button" onClick={() => { clearTimers(); setWinner(null); setPhase('idle'); const fallback = defaultStudents.join(', '); setSavedByKey((prev) => ({ ...prev, [storageKey]: fallback })); clearSavedStudents(storageKey); }}>
             <RotateCcw size={18} /> {tr("Đặt lại")}
           </button>
         </div>
@@ -95,7 +133,7 @@ export default function RandomPicker() {
             <textarea value={studentInput} onChange={(event) => setStudentInput(event.target.value)} rows={8} autoFocus />
             <div className="modal-footer">
               <span>{tr("{0}/30 học sinh", students.length)}</span>
-              <button type="button" className="modal-save" onClick={() => setShowEditor(false)}>{tr("Xong")}</button>
+              <button type="button" className="modal-save" onClick={() => { saveStudentsList(storageKey, studentInput); setShowEditor(false); }}>{tr("Xong")}</button>
             </div>
           </section>
         </div>

@@ -26,6 +26,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
   const [existingReady, setExistingReady] = useState(false);
   const [retry, setRetry] = useState(0);
   const [allowAI, setAllowAI] = useState(false);
+  const [allowAIRescan, setAllowAIRescan] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
@@ -56,6 +57,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
     if (!chosen) return;
     setOpen(true);
     setAllowAI(false);
+    setAllowAIRescan(false);
     onPickerClose();
     if (aiAvailable && allowAI) {
       job.startWithAI(chosen, semester, scanTimetableWithAI, existing.map((item) => item.tenMon));
@@ -134,16 +136,28 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                 <span>{tr("Lịch lặp hằng tuần. Bỏ chọn buổi nghỉ trước khi lưu.")}</span>
                 {file && (
-                  <button
-                    type="button"
-                    disabled={saving || busy}
-                    onClick={() => job.readWithAI(scanTimetableWithAI)}
-                    title={tr("Đọc lại ảnh bằng AI để chính xác hơn.")}
-                    className="inline-flex min-h-10 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-slate-700 whitespace-nowrap"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {tr("Quét lại bằng AI")}
-                  </button>
+                  <div className="flex flex-col gap-2 sm:items-end">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-indigo-900 dark:text-indigo-200">
+                      <input
+                        type="checkbox"
+                        checked={allowAIRescan}
+                        onChange={(e) => setAllowAIRescan(e.target.checked)}
+                        disabled={saving || busy}
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span>{tr("Đồng ý gửi ảnh đến Google Gemini")}</span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={saving || busy || !allowAIRescan}
+                      onClick={() => { setAllowAIRescan(false); job.readWithAI(scanTimetableWithAI); }}
+                      title={tr("Đọc lại ảnh bằng AI để chính xác hơn.")}
+                      className="inline-flex min-h-10 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-slate-700 whitespace-nowrap"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {tr("Quét lại bằng AI")}
+                    </button>
+                  </div>
                 )}
               </div>
               <label className="block max-w-md font-medium">{tr("Học kỳ")}<input value={semester} onChange={(event) => { setSemester(event.target.value); setMessage(''); }} disabled={saving} placeholder={tr("Ví dụ: HK1 2026–2027")} maxLength={100} className={inputStyle} /></label>

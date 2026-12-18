@@ -121,6 +121,21 @@ function normalizeTranscriptAi(raw, model) {
     const tinChi = hasCredits ? rawCredits : 3;
     const hocKy = cleanText(item?.hocKy, 100);
 
+    const rawSummary = item?.tongKet && typeof item.tongKet === 'object' ? item.tongKet : null;
+    const parseOptNum = (v, max) => {
+      if (v === null || v === undefined || String(v).trim() === '') return null;
+      const n = Number(String(v).replace(',', '.').trim());
+      return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100 : null;
+    };
+    const cleanLetter = (v) => {
+      const s = cleanText(v, 4).toUpperCase();
+      return /^[A-Z][+-]?$/.test(s) ? s : null;
+    };
+    let tongKetDiem10 = rawSummary ? parseOptNum(rawSummary.diem10, 10) : null;
+    let tongKetDiem4 = rawSummary ? parseOptNum(rawSummary.diem4, 4) : null;
+    let tongKetDiemChu = rawSummary ? cleanLetter(rawSummary.diemChu) : null;
+    const tichLuy = rawSummary && typeof rawSummary.tichLuy === 'boolean' ? rawSummary.tichLuy : null;
+
     const rawGrades = Array.isArray(item?.diems) ? item.diems : [];
     const parsedGrades = [];
     for (const g of rawGrades.slice(0, 10)) {
@@ -158,11 +173,11 @@ function normalizeTranscriptAi(raw, model) {
       };
     });
 
+    const isSummaryLabel = (label) => /^(tong ket|diem tong ket|tong|tk|final|overall|ket qua)$/i.test(
+      String(label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').trim()
+    );
     // Drop redundant "Tổng kết" summary column when component grades already sum to ~100%
     if (diems.length >= 2) {
-      const isSummaryLabel = (label) => /^(tong ket|diem tong ket|tong|tk|final|overall)$/i.test(
-        String(label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').trim()
-      );
       const components = diems.filter((g) => !isSummaryLabel(g.loaiDanhGia));
       if (components.length >= 1 && components.length < diems.length) {
         const compSum = components.reduce((sum, g) => sum + g.trongSo, 0);
@@ -170,6 +185,12 @@ function normalizeTranscriptAi(raw, model) {
           diems = components;
         }
       }
+    } else if (diems.length === 1 && isSummaryLabel(diems[0].loaiDanhGia)) {
+      const only = diems[0];
+      if (only.inputScale === '10' && tongKetDiem10 === null) tongKetDiem10 = only.diem;
+      if (only.inputScale === '4' && tongKetDiem4 === null) tongKetDiem4 = parseOptNum(only.rawValue, 4);
+      if (only.inputScale === 'letter' && tongKetDiemChu === null) tongKetDiemChu = cleanLetter(only.rawValue);
+      diems = [];
     }
 
     // Clamp total weight to 100% cleanly if AI emitted slightly over 100%
@@ -179,11 +200,19 @@ function normalizeTranscriptAi(raw, model) {
       diems.forEach((g) => { g.trongSo = Math.max(1, Math.round(g.trongSo * factor * 100) / 100); });
     }
 
+    const hasSummary = tongKetDiem10 !== null || tongKetDiem4 !== null || tongKetDiemChu !== null;
+    const mode = diems.length > 0 && !hasSummary ? 'thanh_phan' : (hasSummary ? 'tong_ket' : 'thanh_phan');
+
     rows.push({
       ten,
       tinChi,
       tinChiMacDinh: !hasCredits,
       hocKy,
+      mode,
+      tongKetDiem10,
+      tongKetDiem4,
+      tongKetDiemChu,
+      tichLuy,
       diems,
     });
   }
@@ -194,16 +223,17 @@ function buildVisionRequest(kind) {
   if (kind === 'transcript') {
     return {
       prompt: [
-        'Hãy đọc ảnh bảng điểm / kết quả học tập sinh viên (từ cổng đào tạo, PDF hoặc bảng điểm giữa kỳ/cuối kỳ) và trích xuất danh sách từng môn học kèm cột điểm thành JSON.',
+        'Hãy đọc ảnh bảng điểm / kết quả học tập sinh viên (từ cổng đào tạo, PDF hoặc bảng điểm giữa kỳ/cuối kỳ) và trích xuất danh sách từng môn học thành JSON.',
         'Quy tắc:',
         '- tenMon: Tên môn học tiếng Việt chính xác (bỏ mã học phần thừa nếu có).',
         '- tinChi: Số tín chỉ (số nguyên 1..20; nếu ảnh không ghi cột tín chỉ thì trả 0).',
         '- hocKy: Tên học kỳ nếu có trên bảng (ví dụ "HK1 2025-2026"), không thấy thì trả chuỗi rỗng "".',
-        '- diems: Mảng các cột điểm thành phần đã có của môn (nếu có cả cột thành phần lẫn cột Tổng kết, CHỈ lấy các cột thành phần sao cho tổng trọng số <= 100; chỉ lấy Tổng kết 100% khi không có cột thành phần):',
-        '  + loaiDanhGia: Tên cột điểm (ví dụ "Chuyên cần", "Quá trình", "Giữa kỳ", "Thực hành", "Cuối kỳ", "Tổng kết").',
-        '  + diem: Giá trị điểm dưới dạng chuỗi (ví dụ "8.5", "3.5", "B+").',
-        '  + scale: "10" nếu là thang điểm 10, "4" nếu là thang điểm 4, "letter" nếu là điểm chữ (A+, A, B+, B, C+, C, D+, D, F).',
-        '  + trongSo: Số phần trăm từ 1 đến 100 (ví dụ 40 hoặc 60, KHÔNG dùng số thập phân 0.4). Tổng các cột <= 100.',
+        '- tongKet: Kết quả tổng kết chính thức của môn nếu bảng chỉ công bố tổng kết hoặc có cột tổng kết (trả null cho cột không thấy; KHÔNG tự bịa cột thành phần Chuyên cần/Giữa kỳ/Cuối kỳ nếu ảnh không có):',
+        '  + diem10: Điểm hệ 10 (0..10) hoặc null.',
+        '  + diem4: Điểm hệ 4 (0..4) hoặc null.',
+        '  + diemChu: Điểm chữ (A+, A, B+, B, C+, C, D+, D, F, P, M) hoặc null.',
+        '  + tichLuy: true/false nếu có cột trạng thái Đạt/Tích lũy, hoặc null.',
+        '- diems: CHỈ liệt kê các cột điểm thành phần thực sự xuất hiện trên ảnh (ví dụ "Chuyên cần", "Giữa kỳ", "Cuối kỳ"). Nếu ảnh chỉ có cột điểm tổng kết (hệ 10, hệ 4, chữ), trả diems: [].',
       ].join('\n'),
       schema: {
         type: 'OBJECT',
@@ -218,6 +248,15 @@ function buildVisionRequest(kind) {
                 tenMon: { type: 'STRING' },
                 tinChi: { type: 'INTEGER' },
                 hocKy: { type: 'STRING' },
+                tongKet: {
+                  type: 'OBJECT',
+                  properties: {
+                    diem10: { type: 'NUMBER', nullable: true },
+                    diem4: { type: 'NUMBER', nullable: true },
+                    diemChu: { type: 'STRING', nullable: true },
+                    tichLuy: { type: 'BOOLEAN', nullable: true },
+                  },
+                },
                 diems: {
                   type: 'ARRAY',
                   items: {

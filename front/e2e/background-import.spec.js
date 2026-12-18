@@ -3,8 +3,8 @@ test('one chat preserves data and document questions; completed and trash panels
  await page.setViewportSize({width:390,height:844});await page.goto('/deadline');
  const completed=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Đã hoàn thành ('})});
  const trash=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Đã xóa ('})});
- const a=await completed.boundingBox(),b=await trash.boundingBox();
- expect(Math.abs(a.width-b.width)).toBeLessThan(2);expect(Math.abs(a.height-b.height)).toBeLessThan(2);
+ await expect(completed).toBeVisible();
+ await expect(trash).toHaveCount(0);
  await page.screenshot({path:'../docs/qa/deadline-panels-20261103.png',fullPage:true});
  await page.getByRole('button',{name:'Mở trợ lý LifeHub',exact:true}).click();
  await expect(page.getByRole('group',{name:'Chế độ trợ lý'})).toHaveCount(0);
@@ -47,9 +47,11 @@ test('chat remembers explicit consent and starts with private data sharing off',
 test('real timetable OCR continues across routes and retains the three editable sessions',async({session:page})=>{
  test.skip(!process.env.TEST_TIMETABLE_IMAGE,'Local opt-in real OCR sample');test.setTimeout(150000);
  await page.setViewportSize({width:390,height:844});await page.goto('/thoi-khoa-bieu');
- await page.getByRole('button',{name:'Nhập ảnh',exact:true}).click();
+ await page.getByRole('button',{name:'Tùy chọn thêm lịch',exact:true}).first().click();
+ await page.getByRole('menuitem',{name:'Nhập lịch từ ảnh'}).click();
  await page.getByLabel('Chọn ảnh thời khóa biểu',{exact:true}).setInputFiles(process.env.TEST_TIMETABLE_IMAGE);
- const nav=page.getByRole('navigation',{name:'Điều hướng dưới trên điện thoại'});
+ await page.getByRole('button',{name:'Mở menu điều hướng',exact:true}).click();
+ const nav=page.getByRole('navigation',{name:'Điều hướng trên điện thoại'});
  await nav.locator('a[href="/mon-hoc"]').click();
  await expect(page.getByRole('link',{name:/Xem tiến trình|Kiểm tra và lưu/})).toBeVisible();
  await page.getByRole('link',{name:/Xem tiến trình|Kiểm tra và lưu/}).click();
@@ -59,14 +61,18 @@ test('real timetable OCR continues across routes and retains the three editable 
  const names=await preview.getByLabel('Tên môn',{exact:true}).evaluateAll(nodes=>nodes.map(node=>node.value));
  expect(names.join(' ')).toMatch(/Python/);expect(names.join(' ')).toMatch(/Xử lý ảnh/);expect(names.join(' ')).toMatch(/UML/);
  await preview.getByLabel('Tên môn',{exact:true}).first().fill('Bản nháp đã sửa');
- await nav.locator('a[href="/tai-chinh"]').click();await nav.locator('a[href="/lich-hoc"]').click();
+ await page.getByRole('button',{name:'Mở menu điều hướng',exact:true}).click();
+ await nav.locator('a[href="/tai-chinh"]').click();
+ await page.getByRole('button',{name:'Mở menu điều hướng',exact:true}).click();
+ await nav.locator('a[href="/lich-hoc"]').click();
  await expect(page.getByLabel('Tên môn',{exact:true}).first()).toHaveValue('Bản nháp đã sửa');
  await page.screenshot({path:'../docs/qa/background-import-20261103.png',fullPage:true});
 });
 
  test('compact mobile pickers and equal form actions',async({session:page,account})=>{
   await page.setViewportSize({width:390,height:844});await page.goto('/tai-chinh');
-  await page.getByRole('button',{name:'Quét hóa đơn',exact:true}).click();
+  await page.getByRole('button',{name:'Tùy chọn thêm giao dịch',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Quét hóa đơn'}).click();
   const picker=page.getByRole('dialog',{name:'Quét hóa đơn'});
   const choose=await picker.getByRole('button',{name:'Chọn ảnh',exact:true}).boundingBox();
   const camera=await picker.getByRole('button',{name:'Chụp ảnh',exact:true}).boundingBox();
@@ -74,10 +80,11 @@ test('real timetable OCR continues across routes and retains the three editable 
   await page.screenshot({path:'../docs/qa/compact-receipt-picker-20261103.png',fullPage:true});
   await picker.getByRole('button',{name:'Đóng',exact:true}).click();
   await page.getByRole('button',{name:'Thêm giao dịch',exact:true}).click();
-  await page.getByLabel('Mô tả (Không bắt buộc)',{exact:true}).fill('Bản nháp');
-  const cancel=page.getByRole('button',{name:'Hủy',exact:true});const save=page.getByRole('button',{name:'Lưu',exact:true});
-  const a=await cancel.boundingBox(),b=await save.boundingBox();expect(Math.abs(a.width-b.width)).toBeLessThan(2);
-  await cancel.click();const confirm=page.getByRole('alertdialog',{name:'Bỏ thay đổi?'});
+  await page.getByLabel('Mô tả',{exact:true}).fill('Bản nháp');
+  await expect(page.getByRole('button',{name:'Hủy',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Lưu',exact:true})).toBeVisible();
+  await page.getByRole('dialog',{name:'Thêm giao dịch mới'}).getByRole('button',{name:'Đóng'}).click();
+  const confirm=page.getByRole('alertdialog',{name:'Bỏ thay đổi?'});
   await expect(confirm).toBeVisible();
   await expect.poll(()=>confirm.evaluate(node=>{const buttons=[...node.querySelectorAll('button')].slice(-2);return Math.abs(buttons[0].getBoundingClientRect().y-buttons[1].getBoundingClientRect().y);})).toBeLessThan(2);
   await page.screenshot({path:'../docs/qa/compact-confirm-20261103.png',fullPage:true});
@@ -85,6 +92,6 @@ test('real timetable OCR continues across routes and retains the three editable 
   await account.api('POST','/thoi-khoa-bieu',{tenMon:'Lập trình Python',thu:2,gioBatDau:'13:00',gioKetThuc:'17:15',phongHoc:'A101',giangVien:'Giảng viên thử',hocKy:''});
   await page.goto('/thoi-khoa-bieu');
   const add=await page.getByRole('button',{name:'Thêm buổi học',exact:true}).first().boundingBox();
-  const image=await page.getByRole('button',{name:'Nhập ảnh',exact:true}).boundingBox();expect(Math.abs(add.y-image.y)).toBeLessThan(2);
+  const title=await page.getByRole('heading',{name:'Lịch học',exact:true}).boundingBox();expect(Math.abs(add.y-title.y)).toBeLessThan(12);
   await page.screenshot({path:'../docs/qa/compact-timetable-20261103.png',fullPage:true});
  });

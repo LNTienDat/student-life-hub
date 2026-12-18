@@ -1,15 +1,51 @@
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import CloseButton from './CloseButton';
-import { useEffect, useRef, useId } from 'react';
+import ConfirmModal from './ConfirmModal';
+import { useEffect, useRef, useId, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 
-export default function ModalDialog({ open, onClose, title, children, busy = false, wide = false, extraWide = false, closeLabel = 'Đóng' }) {
+export default function ModalDialog({
+  open,
+  onClose,
+  title,
+  children,
+  busy = false,
+  wide = false,
+  extraWide = false,
+  maxWidthClass = '',
+  headerAction = null,
+  scrollBody = true,
+  closeLabel = 'Đóng',
+  protectUnsaved = false,
+  dirty = undefined,
+}) {
   useLanguage();
   const dialog = useRef(null);
-  const state = useRef({ onClose, busy });
+  const [edited, setEdited] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const isDirty = typeof dirty === 'boolean' ? dirty : (protectUnsaved && edited);
+  const state = useRef({ onClose, busy, isDirty, confirmDiscard });
   const titleId = useId();
-  useEffect(() => { state.current = { onClose, busy }; }, [onClose, busy]);
+  useEffect(() => {
+    state.current = { onClose, busy, isDirty, confirmDiscard };
+  }, [onClose, busy, isDirty, confirmDiscard]);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) {
+      setEdited(false);
+      setConfirmDiscard(false);
+    }
+  }
+  const requestClose = useCallback(() => {
+    if (state.current.busy || state.current.confirmDiscard) return;
+    if (state.current.isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    state.current.onClose();
+  }, []);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement;
@@ -19,7 +55,8 @@ export default function ModalDialog({ open, onClose, title, children, busy = fal
     const focusable = () => [...element.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')].filter(el => el.getClientRects().length);
     (focusable().find(node=>!node.hasAttribute('data-dialog-close')) || focusable()[0] || element).focus();
     function keydown(event) {
-      if (event.key === 'Escape') { event.preventDefault(); if (!state.current.busy) state.current.onClose(); }
+      if (state.current.confirmDiscard) return;
+      if (event.key === 'Escape') { event.preventDefault(); requestClose(); }
       if (event.key !== 'Tab') return;
       const nodes = focusable();
       if (!nodes.length) { event.preventDefault(); element.focus(); return; }
@@ -28,15 +65,43 @@ export default function ModalDialog({ open, onClose, title, children, busy = fal
     }
     document.addEventListener('keydown', keydown);
     return () => { document.removeEventListener('keydown', keydown); document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); };
-  }, [open]);
+  }, [open, requestClose]);
   if (!open) return null;
-  return createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={'max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800 '+(extraWide?'max-w-4xl':wide?'max-w-2xl':'max-w-lg')}>
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 id={titleId} className="min-w-0 break-words pt-2 text-lg font-bold text-slate-900 dark:text-white">{tr(title)}</h2>
-        <CloseButton data-dialog-close onClick={()=>{if(!busy)onClose();}} disabled={busy} label={closeLabel} className="-mr-2 -mt-1"/>
-      </div>
-      {children}
-    </section>
-  </div>, document.body);
+  return <>
+    {createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+      <section
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onInputCapture={() => { if (protectUnsaved) setEdited(true); }}
+        onChangeCapture={() => { if (protectUnsaved) setEdited(true); }}
+        className={'max-h-[90dvh] w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800 ' + (scrollBody ? 'overflow-y-auto ' : 'flex flex-col overflow-hidden ') + (maxWidthClass || (extraWide?'max-w-4xl':wide?'max-w-2xl':'max-w-lg'))}
+      >
+        <div className="mb-4 flex shrink-0 items-start justify-between gap-3">
+          <h2 id={titleId} className="min-w-0 flex-1 break-words pt-2 text-lg font-bold text-slate-900 dark:text-white">{tr(title)}</h2>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerAction}
+            <CloseButton data-dialog-close onClick={requestClose} disabled={busy} label={closeLabel} className="-mr-2 -mt-1"/>
+          </div>
+        </div>
+        {children}
+      </section>
+    </div>, document.body)}
+    <ConfirmModal
+      isOpen={confirmDiscard}
+      type="warning"
+      title="Bỏ thay đổi?"
+      message="Nội dung đang nhập chưa được lưu."
+      confirmText="Bỏ thay đổi"
+      cancelText="Tiếp tục nhập"
+      onClose={() => setConfirmDiscard(false)}
+      onConfirm={() => {
+        setConfirmDiscard(false);
+        setEdited(false);
+        onClose();
+      }}
+    />
+  </>;
 }

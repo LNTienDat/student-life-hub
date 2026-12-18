@@ -169,8 +169,7 @@ export default function TimetableAdjustmentModal({ item, onClose, onSaved }) {
             )}
           </fieldset>
           {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{tr(error)}</p>}
-          <div className="flex justify-end gap-2">
-            <button type="button" disabled={busy} onClick={onClose} className="min-h-11 px-3 text-slate-500">{tr('Hủy')}</button>
+          <div className="flex justify-end">
             <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-ink-600 px-4 font-semibold text-white">
               {busy ? tr('Đang lưu…') : tr('Lưu điều chỉnh')}
             </button>
@@ -220,8 +219,7 @@ export default function TimetableAdjustmentModal({ item, onClose, onSaved }) {
             </div>
           </fieldset>
           {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{tr(error)}</p>}
-          <div className="flex justify-end gap-2">
-            <button type="button" disabled={busy} onClick={onClose} className="min-h-11 px-3 text-slate-500">{tr('Hủy')}</button>
+          <div className="flex justify-end">
             <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-ink-600 px-4 font-semibold text-white">
               {busy ? tr('Đang lưu…') : tr('Lưu lịch hằng tuần')}
             </button>

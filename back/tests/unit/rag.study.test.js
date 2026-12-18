@@ -116,6 +116,7 @@ describe('RAG Study Generator (Quiz & Flashcards)', () => {
     const res = await generateStudyPack(42, 'huong-dan-lifehub', {
       soLuong: 4,
       dungAI: true,
+      dongYGuiAI: true,
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -134,11 +135,23 @@ describe('RAG Study Generator (Quiz & Flashcards)', () => {
     const res = await generateStudyPack(42, 'huong-dan-lifehub', {
       soLuong: 4,
       dungAI: true,
+      dongYGuiAI: true,
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(res.engine).toBe('local-rag-extractor');
     expect(res.flashcards.length).toBeGreaterThanOrEqual(1);
     expect(res.quizzes.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('generateStudyPack refuses Gemini call unless dongYGuiAI=true is explicitly set', async () => {
+    const res = await generateStudyPack(42, 'huong-dan-lifehub', {
+      soLuong: 4,
+      dungAI: true,
+    });
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(res.engine).toBe('local-rag-extractor');
+    expect(res.flashcards.length).toBeGreaterThanOrEqual(1);
   });
 });

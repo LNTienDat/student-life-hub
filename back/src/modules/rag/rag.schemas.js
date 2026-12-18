@@ -7,7 +7,8 @@ const generateStudyPackSchema = z.object({
     .max(160, 'Chủ đề ôn tập tối đa 160 ký tự.')
     .nullish()
     .transform((v) => v ?? ''),
-  dungAI: z.boolean().optional().default(true),
+  dungAI: z.boolean().optional().default(false),
+  dongYGuiAI: z.boolean().optional().default(false),
 });
 
 module.exports = {

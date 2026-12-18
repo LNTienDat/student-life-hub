@@ -1,4 +1,5 @@
 const { logError } = require('../../utils/logError');
+const { normalizeSemester } = require('../../utils/semester.util');
 const { readDeadlines, updateActive } = require('./completion.service');
 const { validText, positiveId } = require('../../utils/validation.util');
 const { parseVietnamDate } = require('../../utils/date.util');
@@ -9,7 +10,10 @@ const { DEADLINE } = require('../../constants');
 // Thêm deadline mới
 async function themDeadline(req, res) {
   try {
-    const { tieuDe, moTa, hanChot, idMonHoc, doUuTien, checklist } = req.body;
+    const { tieuDe, moTa, hanChot, idMonHoc, doUuTien, checklist, idYeuCauTao } = req.body;
+    if (idYeuCauTao !== undefined && (typeof idYeuCauTao !== 'string' || !/^[a-f0-9]{32}$/.test(idYeuCauTao))) {
+      return res.status(400).json({ message: 'Mã yêu cầu tạo deadline không hợp lệ.' });
+    }
     if ((tieuDe !== undefined && !validText(tieuDe, 200)) || (moTa != null && !validText(moTa, 5000, false)) || (idMonHoc !== undefined && idMonHoc !== null && !positiveId(idMonHoc))) return res.status(400).json({ message: 'Thông tin deadline không hợp lệ' });
     const idNguoiDung = req.user.id;
     if (checklist !== undefined && validateChecklist(checklist)) return res.status(400).json({ message: validateChecklist(checklist) });
@@ -45,9 +49,20 @@ async function themDeadline(req, res) {
         idMonHoc: idMonHoc ? parseInt(idMonHoc) : null,
         doUuTien: doUuTien || DEADLINE.MAC_DINH_DO_UU_TIEN,
         idNguoiDung,
+        idYeuCauTao,
       },
+    }).catch((error) => {
+      if (!idYeuCauTao || error.code !== 'P2002') throw error;
+      // A previous or concurrent attempt can have committed before its response arrived.
+      return prisma.deadline.findUniqueOrThrow({
+        where: { idNguoiDung_idYeuCauTao: { idNguoiDung, idYeuCauTao } },
+      }).then((existing) => ({ ...existing, replayed: true }));
     });
 
+    if (deadline.replayed) {
+      const { replayed, ...existing } = deadline;
+      return res.status(200).json({ message: 'Deadline đã được lưu từ lần trước.', deadline: existing, replayed });
+    }
     res.status(201).json({ message: 'Thêm deadline thành công', deadline });
   } catch (error) {
     logError('[deadline]', error);
@@ -59,11 +74,24 @@ async function themDeadline(req, res) {
 async function layDanhSachDeadline(req, res) {
   try {
     const idNguoiDung = req.user.id;
-    const { trangThai } = req.query;
+    const { trangThai, hocKy } = req.query;
 
     const where = { idNguoiDung };
-    if (trangThai) where.trangThai = trangThai;
-    if (req.query.hocKy) where.OR = [{ monHoc: { hocKy: String(req.query.hocKy) } }, { idMonHoc: null }];
+    if (trangThai !== undefined) {
+      if (typeof trangThai !== 'string' || !DEADLINE.TRANG_THAI.includes(trangThai)) {
+        return res.status(400).json({ message: 'Trạng thái deadline không hợp lệ' });
+      }
+      where.trangThai = trangThai;
+    }
+    if (hocKy !== undefined) {
+      if (typeof hocKy !== 'string') {
+        return res.status(400).json({ message: 'Học kỳ không hợp lệ' });
+      }
+      const normalizedHocKy = normalizeSemester(hocKy);
+      if (normalizedHocKy) {
+        where.OR = [{ monHoc: { hocKy: normalizedHocKy } }, { idMonHoc: null }];
+      }
+    }
 
     res.json(await readDeadlines(idNguoiDung, where));
   } catch (error) {

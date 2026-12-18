@@ -32,7 +32,7 @@ async function themGiaoDich(req, res) {
     if (!['thu', 'chi'].includes(loai)) {
       return res.status(400).json({ message: 'Loại giao dịch không hợp lệ (chỉ nhận "thu" hoặc "chi")' });
     }
-    if (!await validCategory(idNguoiDung, danhMuc, loai)) return res.status(400).json({message:'Danh mục thu/chi không hợp lệ.'});
+    if (!await validCategory(idNguoiDung, danhMuc, loai)) return res.status(400).json({message:'Danh mục thu/chi không hợp lệ hoặc đã ngừng sử dụng.'});
     if (!validDong(soTien)) {
       return res.status(400).json({ message: 'Số tiền phải là số nguyên từ 1 đến 1.000.000.000.000 đồng.' });
     }
@@ -42,29 +42,36 @@ async function themGiaoDich(req, res) {
 
     if(anhHoaDonHash!==undefined&&(typeof anhHoaDonHash!=='string'||! /^[a-f0-9]{64}$/.test(anhHoaDonHash)))return res.status(400).json({message:'Mã ảnh hóa đơn không hợp lệ.'});
     if(choPhepTrungHoaDon!==undefined&&typeof choPhepTrungHoaDon!=='boolean')return res.status(400).json({message:'Xác nhận hóa đơn không hợp lệ.'});
-    const create=client=>client.giaoDich.create({
-      data: {
-        loai,
-        danhMuc,
-        anhHoaDonHash,
-        soTien: finiteNumber(soTien),
-        moTa,
-        ngayGiaoDich: ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : undefined,
-        idNguoiDung,
-      },
-    });
 
-    const giaoDich = anhHoaDonHash ? await prisma.$transaction(async tx=>{
+    const giaoDich = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
-      const candidates=[{anhHoaDonHash}];
-      if(loai==='chi'&&typeof moTa==='string'&&moTa.trim().length>=3&&moTa.trim().toLocaleLowerCase('vi')!=='hóa đơn'){
-        const p=vietnamParts(ngayGiaoDich?parseVietnamDate(ngayGiaoDich):new Date());
-        const from=new Date(Date.UTC(p.year,p.month-1,p.day)-7*3600000),to=new Date(from.getTime()+86400000);
-        candidates.push({loai,soTien:finiteNumber(soTien),moTa:{equals:moTa.trim(),mode:'insensitive'},ngayGiaoDich:{gte:from,lt:to}});
+      if (!await validCategory(idNguoiDung, danhMuc, loai, { db: tx })) {
+        throw httpError(400, 'Danh mục thu/chi không hợp lệ hoặc đã xóa.');
       }
-      if(!choPhepTrungHoaDon && await tx.giaoDich.findFirst({where:{idNguoiDung,OR:candidates},select:{id:true}}))throw Object.assign(httpError(409,'Đã có giao dịch cùng ảnh, hoặc cùng mô tả, ngày và số tiền. Kiểm tra lại trước khi ghi thêm một khoản riêng.'),{code:'RECEIPT_DUPLICATE'});
-      return create(tx);
-    }) : await create(prisma);
+      if (anhHoaDonHash) {
+        const candidates = [{ anhHoaDonHash }];
+        if (loai === 'chi' && typeof moTa === 'string' && moTa.trim().length >= 3 && moTa.trim().toLocaleLowerCase('vi') !== 'hóa đơn') {
+          const p = vietnamParts(ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : new Date());
+          const from = new Date(Date.UTC(p.year, p.month - 1, p.day) - 7 * 3600000);
+          const to = new Date(from.getTime() + 86400000);
+          candidates.push({ loai, soTien: finiteNumber(soTien), moTa: { equals: moTa.trim(), mode: 'insensitive' }, ngayGiaoDich: { gte: from, lt: to } });
+        }
+        if (!choPhepTrungHoaDon && await tx.giaoDich.findFirst({ where: { idNguoiDung, OR: candidates }, select: { id: true } })) {
+          throw Object.assign(httpError(409, 'Đã có giao dịch cùng ảnh, hoặc cùng mô tả, ngày và số tiền. Kiểm tra lại trước khi ghi thêm một khoản riêng.'), { code: 'RECEIPT_DUPLICATE' });
+        }
+      }
+      return tx.giaoDich.create({
+        data: {
+          loai,
+          danhMuc,
+          anhHoaDonHash,
+          soTien: finiteNumber(soTien),
+          moTa,
+          ngayGiaoDich: ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : undefined,
+          idNguoiDung,
+        },
+      });
+    });
     res.status(201).json({ message: 'Thêm giao dịch thành công', giaoDich });
   } catch (error) {
     logError('[finance]', error);
@@ -72,45 +79,132 @@ async function themGiaoDich(req, res) {
   }
 }
 
-// Lấy danh sách giao dịch (lọc theo tháng/năm, tìm kiếm, phân trang nếu có)
+async function buildTransactionWhere(idNguoiDung, query = {}) {
+  const { thang, nam, tuNgay, denNgay, q, loai, danhMuc } = query;
+  if ((q !== undefined && !validText(q, 200, false)) || (loai !== undefined && !['thu', 'chi'].includes(loai)) || (danhMuc !== undefined && !await validCategory(idNguoiDung, danhMuc, undefined, { allowArchived: true }))) {
+    throw httpError(400, 'Bộ lọc giao dịch không hợp lệ.');
+  }
+
+  const where = { idNguoiDung };
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  let dateFilter = null;
+
+  if (thang !== undefined || nam !== undefined) {
+    const { from, to } = readPeriod(query, true);
+    dateFilter = { gte: from, lt: to };
+  }
+
+  if (tuNgay !== undefined || denNgay !== undefined) {
+    if (tuNgay !== undefined && (!DATE_RE.test(String(tuNgay)) || Number.isNaN(parseVietnamDate(String(tuNgay)).getTime()))) {
+      throw httpError(400, 'Ngày bắt đầu không hợp lệ.');
+    }
+    if (denNgay !== undefined && (!DATE_RE.test(String(denNgay)) || Number.isNaN(parseVietnamDate(String(denNgay)).getTime()))) {
+      throw httpError(400, 'Ngày kết thúc không hợp lệ.');
+    }
+    if (tuNgay !== undefined && denNgay !== undefined && String(tuNgay) > String(denNgay)) {
+      throw httpError(400, 'Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+    }
+    const range = {};
+    if (tuNgay !== undefined) {
+      const from = parseVietnamDate(String(tuNgay));
+      range.gte = dateFilter?.gte && dateFilter.gte > from ? dateFilter.gte : from;
+    } else if (dateFilter?.gte) {
+      range.gte = dateFilter.gte;
+    }
+    if (denNgay !== undefined) {
+      const endStart = parseVietnamDate(String(denNgay));
+      const exclusiveEnd = new Date(endStart.getTime() + 86400000);
+      range.lt = dateFilter?.lt && dateFilter.lt < exclusiveEnd ? dateFilter.lt : exclusiveEnd;
+    } else if (dateFilter?.lt) {
+      range.lt = dateFilter.lt;
+    }
+    dateFilter = range;
+  }
+
+  if (dateFilter) where.ngayGiaoDich = dateFilter;
+  if (loai) where.loai = loai;
+  if (danhMuc) where.danhMuc = danhMuc;
+
+  if (q) {
+    const fold = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+    const labels = await categoryLabels(idNguoiDung);
+    const codes = [];
+    for (const type of ['chi', 'thu']) {
+      for (const code of Object.keys(labels).filter(key => !key.includes(':'))) {
+        if (fold(labels[type + ':' + code] || labels[code]).includes(fold(q))) {
+          codes.push({ loai: type, danhMuc: code });
+        }
+      }
+    }
+    where.OR = [
+      { moTa: { contains: q, mode: 'insensitive' } },
+      ...codes,
+      { danhMuc: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
+  return where;
+}
+
+// Tổng hợp danh sách nhóm theo danh mục trên toàn bộ giao dịch khớp bộ lọc
+async function layNhomGiaoDich(req, res) {
+  try {
+    const where = await buildTransactionWhere(req.user.id, req.query);
+    const grouped = await prisma.giaoDich.groupBy({
+      by: ['loai', 'danhMuc'],
+      where,
+      _sum: { soTien: true },
+      _count: { _all: true },
+    });
+
+    let tongThu = 0;
+    let tongChi = 0;
+    let tongSo = 0;
+    for (const row of grouped) {
+      const amount = Number(row._sum?.soTien || 0);
+      const count = Number(row._count?._all || 0);
+      tongSo += count;
+      if (row.loai === 'thu') tongThu += amount;
+      else if (row.loai === 'chi') tongChi += amount;
+    }
+
+    const nhoms = grouped
+      .map((row) => {
+        const tongTien = Number(row._sum?.soTien || 0);
+        const soGiaoDich = Number(row._count?._all || 0);
+        const denom = row.loai === 'thu' ? tongThu : tongChi;
+        const percent = denom > 0 ? Math.round((tongTien * 100) / denom) : 0;
+        return {
+          key: `${row.loai}:${row.danhMuc}`,
+          loai: row.loai,
+          danhMuc: row.danhMuc,
+          soGiaoDich,
+          tongTien,
+          percent,
+        };
+      })
+      .sort((a, b) => (a.loai === b.loai ? b.tongTien - a.tongTien || a.danhMuc.localeCompare(b.danhMuc) : (a.loai === 'chi' ? -1 : 1)));
+
+    res.json({ nhoms, tongSo, tongThu, tongChi });
+  } catch (error) {
+    logError('[finance]', error);
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
+  }
+}
+
+// Lấy danh sách giao dịch (lọc theo tháng/năm hoặc khoảng ngày, tìm kiếm, phân trang và tổng kết bộ lọc)
 async function layDanhSachGiaoDich(req, res) {
   try {
     const idNguoiDung = req.user.id;
-    const { thang, nam, q, loai, danhMuc, trang, soLuong } = req.query;
-    if ((q !== undefined && !validText(q, 200, false)) || (loai !== undefined && !['thu', 'chi'].includes(loai)) || (danhMuc !== undefined && !await validCategory(idNguoiDung,danhMuc))) return res.status(400).json({ message: 'Bộ lọc giao dịch không hợp lệ.' });
-
-    const where = { idNguoiDung };
-
-    if (thang !== undefined || nam !== undefined) {
-      const { from, to } = readPeriod(req.query, true);
-      where.ngayGiaoDich = { gte: from, lt: to };
-    }
-
-    if (loai) {
-      where.loai = loai;
-    }
-
-    if (danhMuc) {
-      where.danhMuc = danhMuc;
-    }
-
-    if (q) {
-      const fold=text=>String(text).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
-      const labels=await categoryLabels(idNguoiDung);
-      const codes=[];for(const type of ['chi','thu'])for(const code of Object.keys(labels).filter(key=>!key.includes(':'))){if(fold(labels[type+':'+code]||labels[code]).includes(fold(q)))codes.push({loai:type,danhMuc:code});}
-      where.OR = [
-        { moTa: { contains: q, mode: 'insensitive' } },
-        ...codes,
-        { danhMuc: { contains: q, mode: 'insensitive' } },
-      ];
-    }
+    const { trang, soLuong } = req.query;
+    const where = await buildTransactionWhere(idNguoiDung, req.query);
 
     if ((trang !== undefined && !/^[1-9]\d*$/.test(String(trang))) || (soLuong !== undefined && !/^[1-9]\d*$/.test(String(soLuong)))) return res.status(400).json({ message: 'Trang và số lượng phải là số nguyên dương' });
     if (trang !== undefined && (!Number.isSafeInteger(Number(trang)) || Number(trang) > 21474836)) return res.status(400).json({ message: 'Số trang vượt giới hạn.' });
     const trangSo = Math.max(Number(trang) || 1, 1);
     const kichThuoc = Math.min(Math.max(parseInt(soLuong) || FINANCE.DEFAULT_PAGE_SIZE, 1), FINANCE.MAX_PAGE_SIZE);
 
-    const [danhSach, tongSo] = await Promise.all([
+    const [danhSach, tongSo, nhomTheoDanhMuc] = await Promise.all([
       prisma.giaoDich.findMany({
         where,
         orderBy: [{ ngayGiaoDich: 'desc' }, { id: 'desc' }],
@@ -118,13 +212,41 @@ async function layDanhSachGiaoDich(req, res) {
         take: kichThuoc,
       }),
       prisma.giaoDich.count({ where }),
+      prisma.giaoDich.groupBy({
+        by: ['loai', 'danhMuc'],
+        where,
+        _sum: { soTien: true },
+        _count: { _all: true },
+      }),
     ]);
+
+    let tongThu = 0;
+    let tongChi = 0;
+    let topChiDanhMuc = null;
+    for (const row of nhomTheoDanhMuc) {
+      const amount = Number(row._sum?.soTien || 0);
+      if (row.loai === 'thu') {
+        tongThu += amount;
+      } else if (row.loai === 'chi') {
+        tongChi += amount;
+        if (!topChiDanhMuc || amount > topChiDanhMuc.soTien) {
+          topChiDanhMuc = { danhMuc: row.danhMuc, soTien: amount };
+        }
+      }
+    }
 
     res.json({
       giaoDichs: danhSach,
       tongSo,
       trang: trangSo,
       soTrang: Math.max(Math.ceil(tongSo / kichThuoc), 1),
+      tongKet: {
+        tongThu,
+        tongChi,
+        chenhLech: tongThu - tongChi,
+        tongSo,
+        topChiDanhMuc,
+      },
     });
   } catch (error) {
     logError('[finance]', error);
@@ -143,7 +265,7 @@ async function suaGiaoDich(req, res) {
     if (loai !== undefined && !['thu', 'chi'].includes(loai)) {
       return res.status(400).json({ message: 'Loại giao dịch không hợp lệ (chỉ nhận "thu" hoặc "chi")' });
     }
-    if (danhMuc !== undefined && !await validCategory(idNguoiDung,danhMuc)) {
+    if (danhMuc !== undefined && !await validCategory(idNguoiDung,danhMuc,undefined,{allowArchived:true})) {
       return res.status(400).json({ message: 'Danh mục không hợp lệ' });
     }
     if (soTien !== undefined && (!validDong(soTien))) {
@@ -153,32 +275,35 @@ async function suaGiaoDich(req, res) {
       return res.status(400).json({ message: 'Ngày giao dịch không hợp lệ' });
     }
 
-    const hienTai = await prisma.giaoDich.findFirst({ where: { id: parseInt(id), idNguoiDung } });
-    if (!hienTai) {
-      return res.status(404).json({ message: 'Không tìm thấy giao dịch hoặc bạn không có quyền sửa' });
-    }
-    const loaiMoi = loai ?? hienTai.loai;
-    const danhMucMoi = danhMuc ?? hienTai.danhMuc;
-    if (!await validCategory(idNguoiDung,danhMucMoi,loaiMoi)) {
-      return res.status(400).json({ message: 'Vui lòng chọn danh mục chi tiêu phù hợp' });
-    }
+    const giaoDich = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
+      const hienTai = await tx.giaoDich.findFirst({ where: { id: parseInt(id), idNguoiDung } });
+      if (!hienTai) {
+        throw httpError(404, 'Không tìm thấy giao dịch hoặc bạn không có quyền sửa');
+      }
+      const loaiMoi = loai ?? hienTai.loai;
+      const danhMucMoi = danhMuc ?? hienTai.danhMuc;
+      const keepingArchivedCategory = loaiMoi === hienTai.loai && danhMucMoi === hienTai.danhMuc;
+      if (!await validCategory(idNguoiDung, danhMucMoi, loaiMoi, { allowArchived: keepingArchivedCategory, db: tx })) {
+        throw httpError(400, 'Vui lòng chọn danh mục đang sử dụng phù hợp');
+      }
 
-    const ketQua = await prisma.giaoDich.updateMany({
-      where: { id: parseInt(id), idNguoiDung },
-      data: {
-        loai,
-        danhMuc,
-        soTien: soTien !== undefined ? finiteNumber(soTien) : undefined,
-        moTa,
-        ngayGiaoDich: ngayGiaoDich !== undefined ? parseVietnamDate(ngayGiaoDich) : undefined,
-      },
+      const ketQua = await tx.giaoDich.updateMany({
+        where: { id: hienTai.id, idNguoiDung },
+        data: {
+          loai,
+          danhMuc,
+          soTien: soTien !== undefined ? finiteNumber(soTien) : undefined,
+          moTa,
+          ngayGiaoDich: ngayGiaoDich !== undefined ? parseVietnamDate(ngayGiaoDich) : undefined,
+        },
+      });
+      if (ketQua.count === 0) {
+        throw httpError(404, 'Không tìm thấy giao dịch hoặc bạn không có quyền sửa');
+      }
+      return tx.giaoDich.findUnique({ where: { id: hienTai.id } });
     });
 
-    if (ketQua.count === 0) {
-      return res.status(404).json({ message: 'Không tìm thấy giao dịch hoặc bạn không có quyền sửa' });
-    }
-
-    const giaoDich = await prisma.giaoDich.findUnique({ where: { id: parseInt(id) } });
     res.json({ message: 'Cập nhật thành công', giaoDich });
   } catch (error) {
     logError('[finance]', error);
@@ -242,7 +367,7 @@ async function datNganSach(req, res) {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin ngân sách' });
     }
     if (!await validCategory(idNguoiDung,danhMuc,'chi')) {
-      return res.status(400).json({ message: 'Danh mục ngân sách không hợp lệ (ngân sách chỉ áp dụng cho chi tiêu)' });
+      return res.status(400).json({ message: 'Danh mục ngân sách không hợp lệ hoặc đã ngừng sử dụng (chỉ áp dụng cho chi tiêu)' });
     }
     if (!validDong(soTienToiDa)) {
       return res.status(400).json({ message: 'Hạn mức phải là số nguyên từ 1 đến 1.000.000.000.000 đồng.' });
@@ -257,10 +382,16 @@ async function datNganSach(req, res) {
     const amount = finiteNumber(soTienToiDa);
     const month = finiteNumber(thang);
     const year = finiteNumber(nam);
-    const nganSach = await prisma.nganSach.upsert({
-      where: { idNguoiDung_danhMuc_thang_nam: { idNguoiDung, danhMuc, thang: month, nam: year } },
-      create: { danhMuc, soTienToiDa: amount, thang: month, nam: year, idNguoiDung },
-      update: { soTienToiDa: amount },
+    const nganSach = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
+      if (!await validCategory(idNguoiDung, danhMuc, 'chi', { db: tx })) {
+        throw httpError(400, 'Danh mục ngân sách không hợp lệ hoặc đã xóa (chỉ áp dụng cho chi tiêu)');
+      }
+      return tx.nganSach.upsert({
+        where: { idNguoiDung_danhMuc_thang_nam: { idNguoiDung, danhMuc, thang: month, nam: year } },
+        create: { danhMuc, soTienToiDa: amount, thang: month, nam: year, idNguoiDung },
+        update: { soTienToiDa: amount },
+      });
     });
     res.status(200).json({ message: 'Đã lưu ngân sách', nganSach });
   } catch (error) {
@@ -486,6 +617,7 @@ module.exports = {
   xoaNganSach,
   themGiaoDich,
   layDanhSachGiaoDich,
+  layNhomGiaoDich,
   suaGiaoDich,
   xoaGiaoDich,
   thongKeTheoThang,

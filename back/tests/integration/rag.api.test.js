@@ -83,6 +83,57 @@ test('large valid base64 is bounded without regex stack overflow',async()=>{
  await expect(extractInput({tieuDe:'Large',tep:{ten:'large.txt',base64:Buffer.alloc(4*1024*1024,65).toString('base64')}})).rejects.toMatchObject({statusCode:413});
  await expect(extractInput({tieuDe:'Bad',tep:{ten:'bad.txt',base64:'abc'}})).rejects.toMatchObject({statusCode:400});
 });
+test('scoped document query isolates citations across same-topic docs and handles follow-up context', async () => {
+ const py1 = await call(a, 'post', '/tai-lieu', {
+  tieuDe: 'Python Giáo trình A',
+  noiDung: 'Chương 1 Python cơ bản: Trình biên dịch dịch toàn bộ mã nguồn trước khi chạy. Ngược lại, trình thông dịch đọc và chạy từng câu lệnh một.',
+ });
+ const py2 = await call(a, 'post', '/tai-lieu', {
+  tieuDe: 'Python Giáo trình B',
+  noiDung: 'Chương 1 Python nâng cao: Trình biên dịch tạo tệp nhị phân trung gian. Trình thông dịch dùng máy ảo bytecode để thực thi.',
+ });
+ expect(py1.status).toBe(201);
+ expect(py2.status).toBe(201);
+
+ const scoped1 = await ask(a, {
+  cheDo: 'auto',
+  tinNhan: 'Biên dịch khác thông dịch thế nào?',
+  nguCanhTaiLieu: { idTaiLieu: py1.body.taiLieu.id, phamVi: 'tai_lieu' },
+ });
+ expect(scoped1.status).toBe(200);
+ expect(scoped1.body.thamKhao.length).toBeGreaterThan(0);
+ expect(scoped1.body.thamKhao.every((s) => Number(s.idTaiLieu) === py1.body.taiLieu.id)).toBe(true);
+
+ // Follow-up question "Cho ví dụ về cách thứ hai" stays strictly inside Python Giáo trình A
+ enable({
+  duThongTin: true,
+  cauTraLoi: [{ noiDung: 'Cách thứ hai là trình thông dịch đọc và chạy từng câu lệnh một.', nguon: ['S1'] }],
+  viDuMinhHoa: 'print("Xin chào Python")',
+ });
+ const followUp = await ask(a, {
+  cheDo: 'auto',
+  dungAI: true,
+  dongYGuiAI: true,
+  tinNhan: 'Cho ví dụ về cách thứ hai',
+  nguCanhTaiLieu: { idTaiLieu: py1.body.taiLieu.id, phamVi: 'tai_lieu' },
+  lichSuTaiLieu: [
+   { vaiTro: 'user', noiDung: 'Biên dịch khác thông dịch thế nào?' },
+   { vaiTro: 'bot', noiDung: 'Trình biên dịch dịch toàn bộ trước khi chạy; trình thông dịch chạy từng câu lệnh.' },
+  ],
+  nguonTruoc: [{ idTaiLieu: py1.body.taiLieu.id, doan: 1 }],
+ });
+ expect(followUp.status).toBe(200);
+ expect(followUp.body.nguon).toBe('rag');
+ expect(followUp.body.coViDuAI).toBe(true);
+ expect(followUp.body.traLoi).toContain('do AI tạo thêm');
+ expect(followUp.body.thamKhao.every((s) => Number(s.idTaiLieu) === py1.body.taiLieu.id)).toBe(true);
+ const sent = JSON.parse(global.fetch.mock.calls[0][1].body);
+ expect(sent.contents.length).toBe(3);
+
+ // Other account cannot scope py1
+ expect((await ask(b, { nguCanhTaiLieu: { idTaiLieu: py1.body.taiLieu.id, phamVi: 'tai_lieu' } })).status).toBe(404);
+});
+
 test('delete removes source from future questions and owner deletion cascades',async()=>{
  await prisma.taiLieuRag.deleteMany({where:{idNguoiDung:a.id,id:{not:doc.id}}});
  expect((await call(a,'delete','/tai-lieu/'+doc.id)).status).toBe(200);

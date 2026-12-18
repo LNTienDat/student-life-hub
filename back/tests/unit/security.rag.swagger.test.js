@@ -127,8 +127,38 @@ describe('Swagger documentation protection (Basic Auth)', () => {
       '/api/sync/sm2',
       '/api/sync/edge-ai',
       '/api/feedback',
+      '/api/holidays',
     ]) {
       expect(paths[expectedPath]).toBeDefined();
     }
+  });
+});
+
+describe('Production test-cron protection', () => {
+  const originalEnv = { ...process.env };
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  test('blocks /test-cron/* with 404 in production unless ALLOW_TEST_CRON=true', () => {
+    const { blockTestCronInProduction } = require('../../src/modules/thongbao/thongbao.routes');
+    const makeRes = () => {
+      const res = { status: jest.fn(), json: jest.fn() };
+      res.status.mockReturnValue(res);
+      return res;
+    };
+
+    process.env.NODE_ENV = 'production';
+    delete process.env.ALLOW_TEST_CRON;
+    const nextProd = jest.fn();
+    const resProd = makeRes();
+    blockTestCronInProduction({}, resProd, nextProd);
+    expect(resProd.status).toHaveBeenCalledWith(404);
+    expect(nextProd).not.toHaveBeenCalled();
+
+    process.env.NODE_ENV = 'development';
+    const nextDev = jest.fn();
+    blockTestCronInProduction({}, makeRes(), nextDev);
+    expect(nextDev).toHaveBeenCalled();
   });
 });

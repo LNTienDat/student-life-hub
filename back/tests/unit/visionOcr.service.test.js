@@ -162,7 +162,34 @@ describe('visionOcr.service', () => {
     expect(normalized.rows[0].diems[1].diem).toBe(8);
     expect(normalized.rows[1].tinChi).toBe(3);
     expect(normalized.rows[1].tinChiMacDinh).toBe(true);
-    expect(normalized.rows[1].diems[0].diem).toBe(8);
+    expect(normalized.rows[1].mode).toBe('tong_ket');
+    expect(normalized.rows[1].tongKetDiemChu).toBe('B+');
+    expect(normalized.rows[1].diems).toEqual([]);
+  });
+
+  test('extracts explicit official tongKet summary columns without fabricating component rows', () => {
+    const normalized = normalizeTranscriptAi({
+      rows: [
+        {
+          tenMon: 'Nguyên lý hệ điều hành',
+          tinChi: 2,
+          hocKy: 'HK1-2025',
+          tongKet: { diem10: 5.6, diem4: 2, diemChu: 'C', tichLuy: true },
+          diems: [],
+        },
+      ],
+    }, 'gemini-3.5-flash-lite');
+
+    expect(normalized.rows[0]).toMatchObject({
+      ten: 'Nguyên lý hệ điều hành',
+      tinChi: 2,
+      mode: 'tong_ket',
+      tongKetDiem10: 5.6,
+      tongKetDiem4: 2,
+      tongKetDiemChu: 'C',
+      tichLuy: true,
+      diems: [],
+    });
   });
 
   test('converts fractional weights and drops redundant Tổng kết summary column when components total 100%', () => {

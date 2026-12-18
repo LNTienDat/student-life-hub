@@ -37,6 +37,67 @@ export const taoLich = (thang) => {
 
 export const khoaNgay = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
+export function calendarDateIso(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const vnCalendarDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function deadlineVietnamIso(hanChot) {
+  if (!hanChot) return '';
+  const d = new Date(hanChot);
+  if (!Number.isFinite(d.getTime())) return '';
+  return vnCalendarDayFormatter.format(d);
+}
+
+export function holidayName(holiday, lang = 'vi') {
+  if (!holiday) return '';
+  if (typeof holiday.name === 'string') return holiday.name;
+  return (lang === 'en' ? holiday.name?.en || holiday.name?.vi : holiday.name?.vi || holiday.name?.en) || '';
+}
+
+export function formatHolidayDateVn(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+}
+
+export function holidaysForIso(holidays = [], dateIso) {
+  if (!dateIso || !Array.isArray(holidays)) return [];
+  return holidays.filter((h) => h && dateIso >= h.startDate && dateIso <= h.endDate);
+}
+
+/**
+ * Pick up to 3 preview items for a day cell, keeping both holidays and personal deadlines
+ * visible when both exist on the same date, and returning remaining overflow count.
+ */
+export function buildCellPreview(holidaysForDay = [], deadlinesForDay = [], maxItems = 3) {
+  const holidays = Array.isArray(holidaysForDay) ? holidaysForDay : [];
+  const deadlines = Array.isArray(deadlinesForDay) ? deadlinesForDay : [];
+  const total = holidays.length + deadlines.length;
+  if (total <= maxItems) {
+    return { holidays, deadlines, overflowCount: 0 };
+  }
+  let holidaySlots = Math.min(holidays.length, deadlines.length > 0 ? Math.max(1, maxItems - 1) : maxItems);
+  if (deadlines.length > 0 && holidaySlots >= maxItems) {
+    holidaySlots = maxItems - 1;
+  }
+  const deadlineSlots = Math.min(deadlines.length, maxItems - holidaySlots);
+  const shown = holidaySlots + deadlineSlots;
+  return {
+    holidays: holidays.slice(0, holidaySlots),
+    deadlines: deadlines.slice(0, deadlineSlots),
+    overflowCount: Math.max(0, total - shown),
+  };
+}
+
 export const DEADLINE_PRIORITIES = [
   { value: 'cao', label: 'Khẩn cấp' },
   { value: 'binh_thuong', label: 'Bình thường' },

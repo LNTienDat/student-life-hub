@@ -2,11 +2,11 @@ import { test as base, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 const require = createRequire(new URL('../../back/package.json', import.meta.url));
-const { PrismaClient } = require('@prisma/client');
+const { createPrismaClient } = require('./src/prismaClient');
 const bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken');
 const dbURL = new URL(process.env.DATABASE_URL || 'postgresql://invalid/');
 if (!['localhost','127.0.0.1'].includes(dbURL.hostname) || !dbURL.pathname.endsWith('_test')) throw Error('Test DB required');
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 export const test = base.extend({
   account: async ({ request }, provide) => {
     const emails = ['e2e-' + randomUUID() + '@example.invalid'];

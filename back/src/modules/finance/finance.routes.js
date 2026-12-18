@@ -6,6 +6,7 @@ const xacThuc = require('../../middlewares/auth.middleware');
 const {
   themGiaoDich,
   layDanhSachGiaoDich,
+  layNhomGiaoDich,
   suaGiaoDich,
   xoaGiaoDich,
   thongKeTheoThang,
@@ -18,14 +19,16 @@ const {
 } = require('./finance.controller');
 
 router.use(xacThuc);
-const { layDanhMuc, themDanhMuc, xoaDanhMuc, suaDanhMuc } = require('./category.service');
+const { layDanhMuc, themDanhMuc, tacDongXoaDanhMuc, xoaDanhMuc, suaDanhMuc } = require('./category.service');
 router.get('/danh-muc', layDanhMuc);
 router.post('/danh-muc', themDanhMuc);
+router.get('/danh-muc/:ma/tac-dong', tacDongXoaDanhMuc);
 router.put('/danh-muc/:ma', suaDanhMuc);
 router.delete('/danh-muc/:ma', xoaDanhMuc);
 
 router.post('/giao-dich', themGiaoDich);
 router.get('/giao-dich', layDanhSachGiaoDich);
+router.get('/giao-dich-nhom', layNhomGiaoDich);
 router.put('/giao-dich/:id', suaGiaoDich);
 router.delete('/giao-dich/:id', xoaGiaoDich);
 

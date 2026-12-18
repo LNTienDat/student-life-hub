@@ -95,13 +95,13 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
   return (
     <ModalDialog open={open} onClose={close} title={tr("Quét hóa đơn")} closeLabel={busy ? tr('Dừng quét và đóng') : tr('Đóng')}>
       <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-        {tr("Đọc ảnh trên thiết bị. Kiểm tra trước khi lưu.")}
+        {tr("Mặc định đọc ảnh trên thiết bị. Kiểm tra các trường trích xuất trước khi lưu.")}
       </p>
 
       {aiAvailable && (
-        <label className="mt-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
-          <input type="checkbox" checked={allowAI} onChange={event => setAllowAI(event.target.checked)} disabled={busy} />
-          {tr("Gửi ảnh này đến Google Gemini để nhận diện")}
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-medium text-indigo-800 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
+          <input type="checkbox" checked={allowAI} onChange={event => setAllowAI(event.target.checked)} disabled={busy} className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{tr("Dùng AI đọc hóa đơn. Ảnh sẽ được gửi đến Google Gemini để trích xuất thông tin")}</span>
         </label>
       )}
 
@@ -127,8 +127,8 @@ export default function ReceiptImport({ open, onClose, onRecognized }) {
       <input ref={input} type="file" aria-label={tr("Chọn ảnh hóa đơn")} accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={read} disabled={busy} />
       <input ref={camera} type="file" aria-label={tr("Chụp hóa đơn")} accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" onChange={read} disabled={busy} />
       {busy && (
-        <p role="status" className="mt-4 text-sm text-slate-500">
-          {phase === 'ai' ? tr("Đang đọc bằng AI…") : <>{tr("Đang đọc hóa đơn… ")}{progress}%</>}
+        <p role="status" className="mt-4 text-sm text-slate-500 dark:text-slate-300">
+          {phase === 'ai' ? tr("Đang đọc bằng AI…") : tr("Đang đọc trên thiết bị · {0}%", progress)}
         </p>
       )}
       {message && <p role="alert" className="mt-4 text-sm text-rose-600">{tr(message)}</p>}

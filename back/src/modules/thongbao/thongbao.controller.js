@@ -6,6 +6,7 @@ const { canhBaoMonNguyCoService } = require('../academic/academic.service');
 const { kiemTraNganSachService } = require('../finance/finance.service');
 const { categoryLabels } = require('../finance/category.service');
 const { ACADEMIC } = require('../../constants');
+const { decodeDeadlineMeta } = require('../deadline/deadlineMeta');
 
 // CN31: Tổng hợp thông báo in-app (chuông) — gộp 3 nguồn: deadline sắp hết hạn,
 // môn học nguy cơ điểm thấp, và danh mục vượt ngân sách tháng này.
@@ -42,11 +43,22 @@ async function layThongBao(req, res) {
     // 3. Danh mục vượt ngân sách tháng hiện tại (dùng chung service của finance)
     const nganSachVuot = kiemTraNganSachService(nganSachs, giaoDichs).filter((ns) => ns.vuotNganSach);
 
+    const activeDeadlines = deadlines.filter((d) => {
+      const meta = decodeDeadlineMeta(d.moTa);
+      if (meta.snoozeUntil && new Date(meta.snoozeUntil) > now) return false;
+      if (meta.remindMinutes) {
+        const windowEnd = new Date(now.getTime() + meta.remindMinutes * 60 * 1000);
+        return new Date(d.hanChot) <= windowEnd;
+      }
+      return true;
+    });
+
     // Gộp thành 1 danh sách thông báo có id thống nhất để frontend đánh dấu "đã đọc"
     const labels = await categoryLabels(idNguoiDung);
     const thongBaos = [
-      ...deadlines.map((d) => ({
+      ...activeDeadlines.map((d) => ({
         id: `deadline-${d.id}-${new Date(d.hanChot).getTime()}`,
+        deadlineId: d.id,
         loai: 'deadline',
         tieuDe: `Deadline: ${d.tieuDe}`,
         moTa: `Hạn chót: ${new Date(d.hanChot).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
@@ -56,7 +68,11 @@ async function layThongBao(req, res) {
         id: `hoctap-${mon.id}`,
         loai: 'hoc_tap',
         tieuDe: `Môn nguy cơ điểm thấp: ${mon.ten}`,
-        moTa: `Điểm hiện tại: ${mon.diemHienTai}/10`,
+        moTa: mon.diemHienTai != null
+          ? `Điểm hiện tại: ${mon.diemHienTai}/10`
+          : mon.diem4 != null
+            ? `Điểm hiện tại: ${Number(mon.diem4).toFixed(2)}/4`
+            : 'Môn đang ở mức cần chú ý',
         thoiGian: now,
       })),
       ...nganSachVuot.map((ns) => ({

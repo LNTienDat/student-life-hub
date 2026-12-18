@@ -45,8 +45,27 @@ export const GRADE_SCALE_PRESETS = {
 };
 
 export const LETTER_GRADE_OPTIONS = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'F'];
+export const SUMMARY_LETTER_OPTIONS = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'F', 'P', 'M'];
+const VALID_LETTER_PATTERN = /^[A-Z][+-]?$/;
 
 const PREFS_KEY = 'slh:grade-prefs';
+
+function resolvePrefsUserId(userId) {
+  if (userId !== undefined && userId !== null && userId !== '') return String(userId);
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.id != null) return String(parsed.id);
+    }
+  } catch { /* ignore */ }
+  return '';
+}
+
+function getPrefsKey(userId) {
+  const uid = resolvePrefsUserId(userId);
+  return uid ? `${PREFS_KEY}:v1:${uid}` : PREFS_KEY;
+}
 
 export function clonePresetTiers(scaleId = '8_level') {
   const src = GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS['8_level'];
@@ -93,7 +112,7 @@ export function validateCustomTiers(tiers) {
   return { valid: true, tiers: normalized };
 }
 
-export function loadGradePrefs() {
+export function loadGradePrefs(userId) {
   const fallback = {
     scaleId: '8_level',
     displayMode: '10',
@@ -101,7 +120,8 @@ export function loadGradePrefs() {
     customTiers: clonePresetTiers('8_level'),
   };
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
+    const key = getPrefsKey(userId);
+    const raw = localStorage.getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     const scaleValid = parsed?.scaleId === 'custom' || Boolean(GRADE_SCALE_PRESETS[parsed?.scaleId]);
@@ -117,9 +137,9 @@ export function loadGradePrefs() {
   }
 }
 
-export function saveGradePrefs(prefs) {
+export function saveGradePrefs(prefs, userId) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(getPrefsKey(userId), JSON.stringify(prefs));
   } catch { /* Optional preference */ }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new Event('slh:grade-prefs'));
@@ -214,10 +234,232 @@ export function classifyGpa4(gpa4) {
   return 'Cần cải thiện';
 }
 
+function findTierBy10(diem10, tiers) {
+  return tiers.find((t) => diem10 >= t.min10) || tiers[tiers.length - 1];
+}
+
+function findLetterBy4(diem4, tiers) {
+  const num = Number(diem4);
+  if (!Number.isFinite(num)) return null;
+  const matches = tiers.filter((t) => Math.abs(t.gpa4 - num) < 0.01);
+  if (matches.length === 1) return matches[0].letter;
+  if (Math.abs(num) < 0.01) return 'F';
+  return null;
+}
+
+export function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = null) {
+  const tiers = getScaleTiers(scaleId, customTiersOverride);
+  const { diem10: compAvg, totalWeight } = calcSubjectAverage10(mon?.diems);
+  const hasComponents = totalWeight > 0;
+  const compComplete = Math.abs(totalWeight - 100) < 1e-8;
+  const comp10 = hasComponents ? compAvg : null;
+
+  const raw10 = mon?.tongKetDiem10;
+  const hasOfficial10 = raw10 !== null && raw10 !== undefined && raw10 !== '' && Number.isFinite(Number(raw10));
+  const off10 = hasOfficial10 ? Math.round(Number(raw10) * 100) / 100 : null;
+
+  const raw4 = mon?.tongKetDiem4;
+  const hasOfficial4 = raw4 !== null && raw4 !== undefined && raw4 !== '' && Number.isFinite(Number(raw4));
+  const off4 = hasOfficial4 ? Math.round(Number(raw4) * 100) / 100 : null;
+
+  const cleanLetter = typeof mon?.tongKetDiemChu === 'string' && mon.tongKetDiemChu.trim()
+    ? mon.tongKetDiemChu.trim().toUpperCase()
+    : null;
+  const hasOfficialAny = hasOfficial10 || hasOfficial4 || Boolean(cleanLetter);
+
+  let sourceMode = 'none';
+  if (mon?.nguonDiem === 'tong_ket' && hasOfficialAny) sourceMode = 'tong_ket';
+  else if (hasComponents && mon?.nguonDiem !== 'tong_ket') sourceMode = 'thanh_phan';
+  else if (hasOfficialAny) sourceMode = 'tong_ket';
+  else if (hasComponents) sourceMode = 'thanh_phan';
+
+  const findLetterTier = (letter) => tiers.find((t) => String(t.letter).toUpperCase() === letter) || null;
+  const isSpecialPass = cleanLetter === 'P' || cleanLetter === 'M';
+
+  let diem10 = null;
+  let diem4 = null;
+  let diemChu = null;
+  let source10 = 'missing';
+  let source4 = 'missing';
+  let sourceLetter = 'missing';
+  const conflicts = [];
+
+  if (sourceMode === 'tong_ket') {
+    diem10 = off10;
+    source10 = hasOfficial10 ? 'official' : 'missing';
+
+    if (hasOfficial4) {
+      diem4 = off4;
+      source4 = 'official';
+    } else if (hasOfficial10) {
+      diem4 = findTierBy10(off10, tiers).gpa4;
+      source4 = 'converted';
+    } else if (cleanLetter) {
+      if (isSpecialPass) {
+        diem4 = null;
+        source4 = 'pass_fail';
+      } else {
+        const matched = findLetterTier(cleanLetter);
+        if (matched) {
+          diem4 = matched.gpa4;
+          source4 = 'converted';
+        } else {
+          diem4 = null;
+          source4 = 'unmapped_letter';
+        }
+      }
+    }
+
+    if (cleanLetter) {
+      diemChu = cleanLetter;
+      sourceLetter = 'official';
+    } else if (hasOfficial10) {
+      diemChu = findTierBy10(off10, tiers).letter;
+      sourceLetter = 'converted';
+    } else if (hasOfficial4) {
+      const inferredLetter = findLetterBy4(off4, tiers);
+      diemChu = inferredLetter;
+      sourceLetter = inferredLetter ? 'converted' : 'missing';
+    }
+
+    if (hasOfficial10 && hasOfficial4) {
+      const expected4 = findTierBy10(off10, tiers).gpa4;
+      if (Math.abs(expected4 - off4) > 0.05) {
+        conflicts.push(`Hệ 4 trường công bố (${off4}) khác mức quy đổi từ ${off10}/10 (${expected4}).`);
+      }
+    }
+    if (hasOfficial10 && cleanLetter && !isSpecialPass) {
+      const expectedLetter = findTierBy10(off10, tiers).letter;
+      if (expectedLetter !== cleanLetter) {
+        conflicts.push(`Điểm chữ công bố (${cleanLetter}) khác mức quy đổi (${expectedLetter}).`);
+      }
+    }
+    if (!hasOfficial10 && hasOfficial4 && cleanLetter && !isSpecialPass) {
+      const matched = findLetterTier(cleanLetter);
+      if (!matched) {
+        conflicts.push(`Điểm chữ (${cleanLetter}) chưa có ánh xạ trong bảng quy đổi hiện tại.`);
+      } else if (Math.abs(matched.gpa4 - off4) > 0.05) {
+        conflicts.push(`Điểm chữ (${cleanLetter}) và hệ 4 (${off4}) khác với bảng quy đổi hiện tại.`);
+      }
+    }
+    if (!hasOfficial4 && cleanLetter && !isSpecialPass && !findLetterTier(cleanLetter)) {
+      conflicts.push(`Điểm chữ (${cleanLetter}) chưa có ánh xạ trong bảng quy đổi hiện tại.`);
+    }
+  } else if (sourceMode === 'thanh_phan') {
+    diem10 = comp10;
+    source10 = 'component';
+    const tier = findTierBy10(comp10, tiers);
+    diem4 = tier.gpa4;
+    source4 = 'converted';
+    diemChu = tier.letter;
+    sourceLetter = 'converted';
+
+    if (hasOfficialAny) {
+      if (hasOfficial10 && Math.abs(off10 - comp10) > 0.05) {
+        conflicts.push(`Điểm thành phần tạm tính (${comp10}/10) khác kết quả công bố (${off10}/10).`);
+      } else if (hasOfficial4 && Math.abs(off4 - diem4) > 0.05) {
+        conflicts.push(`Hệ 4 tạm tính (${diem4}) khác hệ 4 công bố (${off4}).`);
+      }
+    }
+  }
+
+  const passingTier = tiers.filter((t) => t.gpa4 > 0).sort((a, b) => a.min10 - b.min10)[0];
+  const minPass10 = passingTier ? passingTier.min10 : 4.0;
+
+  let quaMon = null;
+  if (sourceMode !== 'none') {
+    if (sourceMode === 'tong_ket' && isSpecialPass) quaMon = true;
+    else if (diem4 !== null) quaMon = diem4 > 0;
+    else if (diem10 !== null) quaMon = diem10 >= minPass10;
+  }
+
+  const includedInGpa = mon?.tinhVaoGpa !== false && !(sourceMode === 'tong_ket' && isSpecialPass);
+  let tichLuy = null;
+  if (mon?.tichLuy === true || mon?.tichLuy === false) {
+    tichLuy = mon.tichLuy;
+  } else if (sourceMode === 'tong_ket' || (sourceMode === 'thanh_phan' && compComplete)) {
+    tichLuy = quaMon === true;
+  }
+
+  return {
+    sourceMode,
+    hasComponents,
+    compComplete,
+    comp10,
+    totalWeight,
+    hasOfficialAny,
+    off10,
+    off4,
+    offLetter: cleanLetter,
+    diem10,
+    diem4,
+    diemChu,
+    source10,
+    source4,
+    sourceLetter,
+    unmappedLetter: source4 === 'unmapped_letter',
+    isSpecialPass,
+    quaMon,
+    tichLuy,
+    includedInGpa,
+    conflicts,
+  };
+}
+
+export function validateSummaryInputs({ diem10 = '', diem4 = '', diemChu = '' } = {}, scaleId = '8_level', customTiersOverride = null) {
+  const s10 = String(diem10 ?? '').trim();
+  const s4 = String(diem4 ?? '').trim();
+  const sLetter = String(diemChu ?? '').trim().toUpperCase();
+
+  if (!s10 && !s4 && !sLetter) {
+    return { valid: false, error: 'Nhập ít nhất một kết quả tổng kết (hệ 10, hệ 4 hoặc điểm chữ).' };
+  }
+
+  let parsed10 = null;
+  if (s10) {
+    parsed10 = Number(s10.replace(',', '.'));
+    if (!Number.isFinite(parsed10) || parsed10 < 0 || parsed10 > 10) {
+      return { valid: false, error: 'Điểm hệ 10 phải nằm trong khoảng 0 đến 10.' };
+    }
+    parsed10 = Math.round(parsed10 * 100) / 100;
+  }
+
+  let parsed4 = null;
+  if (s4) {
+    parsed4 = Number(s4.replace(',', '.'));
+    if (!Number.isFinite(parsed4) || parsed4 < 0 || parsed4 > 4) {
+      return { valid: false, error: 'Điểm hệ 4 phải nằm trong khoảng 0 đến 4.' };
+    }
+    parsed4 = Math.round(parsed4 * 100) / 100;
+  }
+
+  let cleanLetter = null;
+  if (sLetter) {
+    if (sLetter.length > 4 || !VALID_LETTER_PATTERN.test(sLetter)) {
+      return { valid: false, error: 'Điểm chữ không hợp lệ (ví dụ A, B+, C, F).' };
+    }
+    if (!['P', 'M'].includes(sLetter) && parsed4 === null) {
+      const tiers = getScaleTiers(scaleId, customTiersOverride);
+      if (!tiers.some((t) => String(t.letter).toUpperCase() === sLetter)) {
+        return {
+          valid: false,
+          error: `Điểm chữ "${sLetter}" chưa có ánh xạ trong bảng quy đổi hiện tại — hãy đổi bảng quy đổi hoặc bổ sung điểm hệ 4.`,
+        };
+      }
+    }
+    cleanLetter = sLetter;
+  }
+
+  return { valid: true, tongKetDiem10: parsed10, tongKetDiem4: parsed4, tongKetDiemChu: cleanLetter };
+}
+
 export function calcOverallGpa(monHocs = [], scaleId = '8_level', customTiersOverride = null) {
   let sum10 = 0;
+  let credits10 = 0;
   let sum4 = 0;
-  let gradedCredits = 0;
+  let credits4 = 0;
+  let gpaEligibleCredits = 0;
+  let accumulatedCredits = 0;
   let totalCredits = 0;
   let passedCount = 0;
   let riskCount = 0;
@@ -225,21 +467,41 @@ export function calcOverallGpa(monHocs = [], scaleId = '8_level', customTiersOve
   for (const mon of monHocs) {
     const credits = Number(mon?.tinChi) || 0;
     totalCredits += credits;
-    const { diem10 } = calcSubjectAverage10(mon?.diems);
-    if (diem10 === null || credits <= 0) continue;
-    const gpa4 = toGpa4(diem10, scaleId, customTiersOverride);
-    sum10 += diem10 * credits;
-    sum4 += gpa4 * credits;
-    gradedCredits += credits;
-    if (gpa4 > 0) passedCount++;
-    if (diem10 < 5.0 || gpa4 <= 0) riskCount++;
+    const resolved = resolveSubjectGrade(mon, scaleId, customTiersOverride);
+    if (resolved.tichLuy === true && credits > 0) accumulatedCredits += credits;
+    if (resolved.sourceMode === 'none' || credits <= 0) continue;
+
+    if (resolved.quaMon === true) passedCount++;
+    if (
+      (resolved.diem10 !== null && resolved.diem10 < 5.0) ||
+      (resolved.quaMon === false)
+    ) {
+      riskCount++;
+    }
+
+    if (!resolved.includedInGpa) continue;
+    gpaEligibleCredits += credits;
+    if (resolved.diem10 !== null) {
+      sum10 += resolved.diem10 * credits;
+      credits10 += credits;
+    }
+    if (resolved.diem4 !== null) {
+      sum4 += resolved.diem4 * credits;
+      credits4 += credits;
+    }
   }
 
   return {
-    hasGrades: gradedCredits > 0,
-    gpa10: gradedCredits > 0 ? Math.round((sum10 / gradedCredits) * 100) / 100 : null,
-    gpa4: gradedCredits > 0 ? Math.round((sum4 / gradedCredits) * 100) / 100 : null,
-    gradedCredits,
+    hasGrades: credits10 > 0 || credits4 > 0,
+    hasScale10Grades: credits10 > 0,
+    hasScale4Grades: credits4 > 0,
+    gpa10: credits10 > 0 ? Math.round((sum10 / credits10) * 100) / 100 : null,
+    gpa4: credits4 > 0 ? Math.round((sum4 / credits4) * 100) / 100 : null,
+    credits10,
+    credits4,
+    gpaEligibleCredits,
+    accumulatedCredits,
+    gradedCredits: gpaEligibleCredits,
     totalCredits,
     passedCount,
     riskCount,

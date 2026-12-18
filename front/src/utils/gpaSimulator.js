@@ -1,8 +1,8 @@
 import {
   calcOverallGpa,
-  calcSubjectAverage10,
   classifyGpa4,
   getScaleTiers,
+  resolveSubjectGrade,
   toGpa4,
   toLetterGrade,
 } from './gradeScale.js';
@@ -19,11 +19,13 @@ export function simulateWhatIfGpa({
     gpa4: realOverview.gpa4,
     gradedCredits: realOverview.gradedCredits,
     totalCredits: realOverview.totalCredits,
-    classification: realOverview.hasGrades ? classifyGpa4(realOverview.gpa4) : '',
+    classification: realOverview.gpa4 !== null ? classifyGpa4(realOverview.gpa4) : '',
   };
 
   let simSum10 = 0;
+  let simCredits10 = 0;
   let simSum4 = 0;
+  let simCredits4 = 0;
   let simGradedCredits = 0;
   let simTotalCredits = 0;
   const subjectImpacts = [];
@@ -32,8 +34,8 @@ export function simulateWhatIfGpa({
     const credits = Number(mon?.tinChi) || 0;
     if (credits > 0) simTotalCredits += credits;
 
-    const real = calcSubjectAverage10(mon?.diems);
-    const mode = real.diem10 !== null && real.totalWeight > 0 && real.totalWeight < 100
+    const real = resolveSubjectGrade(mon, scaleId);
+    const mode = real.sourceMode === 'thanh_phan' && real.totalWeight > 0 && real.totalWeight < 100
       ? 'remaining_weight'
       : 'overall_score';
     const remainingWeight = mode === 'remaining_weight'
@@ -45,23 +47,28 @@ export function simulateWhatIfGpa({
     const clampedOverride = hasOverride ? Math.min(10, Math.max(0, Number(rawOverride))) : null;
 
     let simulated10 = real.diem10;
+    let simGpa4 = real.diem4;
+    let simLetter = real.diemChu;
     if (hasOverride) {
       if (mode === 'remaining_weight') {
         simulated10 = Math.round(((real.diem10 * real.totalWeight + clampedOverride * remainingWeight) / 100) * 100) / 100;
       } else {
         simulated10 = Math.round(clampedOverride * 100) / 100;
       }
+      simGpa4 = toGpa4(simulated10, scaleId);
+      simLetter = toLetterGrade(simulated10, scaleId);
     }
 
-    const simGpa4 = simulated10 !== null ? toGpa4(simulated10, scaleId) : null;
-    const simLetter = simulated10 !== null ? toLetterGrade(simulated10, scaleId) : null;
-    const curGpa4 = real.diem10 !== null ? toGpa4(real.diem10, scaleId) : null;
-    const curLetter = real.diem10 !== null ? toLetterGrade(real.diem10, scaleId) : null;
-
-    if (simulated10 !== null && credits > 0) {
-      simSum10 += simulated10 * credits;
-      simSum4 += simGpa4 * credits;
+    if ((simulated10 !== null || simGpa4 !== null) && credits > 0 && real.includedInGpa) {
       simGradedCredits += credits;
+      if (simulated10 !== null) {
+        simSum10 += simulated10 * credits;
+        simCredits10 += credits;
+      }
+      if (simGpa4 !== null) {
+        simSum4 += simGpa4 * credits;
+        simCredits4 += credits;
+      }
     }
 
     subjectImpacts.push({
@@ -72,8 +79,8 @@ export function simulateWhatIfGpa({
       totalWeight: real.totalWeight,
       remainingWeight,
       current10: real.diem10,
-      currentGpa4: curGpa4,
-      currentLetter: curLetter,
+      currentGpa4: real.diem4,
+      currentLetter: real.diemChu,
       overrideScore: clampedOverride,
       simulated10,
       simulatedGpa4: simGpa4,
@@ -88,17 +95,20 @@ export function simulateWhatIfGpa({
     const rounded10 = Math.round(score * 100) / 100;
     const g4 = toGpa4(rounded10, scaleId);
     simSum10 += rounded10 * credits;
+    simCredits10 += credits;
     simSum4 += g4 * credits;
+    simCredits4 += credits;
     simGradedCredits += credits;
     simTotalCredits += credits;
   }
 
+  const simGpa4Val = simCredits4 > 0 ? Math.round((simSum4 / simCredits4) * 100) / 100 : null;
   const simulated = {
-    gpa10: simGradedCredits > 0 ? Math.round((simSum10 / simGradedCredits) * 100) / 100 : null,
-    gpa4: simGradedCredits > 0 ? Math.round((simSum4 / simGradedCredits) * 100) / 100 : null,
+    gpa10: simCredits10 > 0 ? Math.round((simSum10 / simCredits10) * 100) / 100 : null,
+    gpa4: simGpa4Val,
     gradedCredits: simGradedCredits,
     totalCredits: simTotalCredits,
-    classification: simGradedCredits > 0 ? classifyGpa4(Math.round((simSum4 / simGradedCredits) * 100) / 100) : '',
+    classification: simGpa4Val !== null ? classifyGpa4(simGpa4Val) : '',
   };
 
   const deltaGpa10 = current.gpa10 !== null && simulated.gpa10 !== null
@@ -133,9 +143,13 @@ export function solveTargetGpaPath({
   for (const mon of subjects) {
     const credits = Number(mon?.tinChi) || 0;
     if (credits <= 0) continue;
-    const real = calcSubjectAverage10(mon?.diems);
-    if (real.diem10 !== null && real.totalWeight >= 100) {
-      fixedPoints4 += toGpa4(real.diem10, scaleId) * credits;
+    const real = resolveSubjectGrade(mon, scaleId);
+    if (!real.includedInGpa) continue;
+    if (real.sourceMode === 'tong_ket' && real.diem4 !== null) {
+      fixedPoints4 += real.diem4 * credits;
+      fixedCredits += credits;
+    } else if (real.sourceMode === 'thanh_phan' && real.diem10 !== null && real.totalWeight >= 100) {
+      fixedPoints4 += real.diem4 * credits;
       fixedCredits += credits;
     } else {
       remainingCredits += credits;

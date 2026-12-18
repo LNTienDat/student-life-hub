@@ -4,7 +4,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model NguoiDung {
@@ -46,9 +45,15 @@ model MonHoc {
   idNguoiDung Int
   ten         String
   tinChi      Int
-  hocKy       String
-  trangThai   String    @default("active")
-  ngayTao     DateTime  @default(now())
+  hocKy          String
+  trangThai      String    @default("active")
+  tongKetDiem10  Float?
+  tongKetDiem4   Float?
+  tongKetDiemChu String?
+  tichLuy        Boolean?
+  tinhVaoGpa     Boolean   @default(true)
+  nguonDiem      String    @default("thanh_phan")
+  ngayTao        DateTime  @default(now())
 
   nguoiDung   NguoiDung @relation(fields: [idNguoiDung], references: [id], onDelete: Cascade)
   diems       Diem[]
@@ -74,6 +79,7 @@ model Diem {
 model Deadline {
   id          Int       @id @default(autoincrement())
   idNguoiDung Int
+  idYeuCauTao String?
   idMonHoc    Int?
   tieuDe      String
   moTa        String?
@@ -88,7 +94,9 @@ model Deadline {
   nguoiDung   NguoiDung @relation(fields: [idNguoiDung], references: [id], onDelete: Cascade)
   monHoc      MonHoc?   @relation(fields: [idMonHoc], references: [id], onDelete: SetNull)
 
+  @@unique([idNguoiDung, idYeuCauTao])
   @@index([idNguoiDung])
+  @@index([hanChot])
   @@index([idNguoiDung, hanChot])
   @@index([idMonHoc])
   @@index([idNguoiDung, trangThai, hanChot])
@@ -108,6 +116,8 @@ model GiaoDich {
 
   @@index([idNguoiDung])
   @@index([idNguoiDung, ngayGiaoDich])
+  @@index([idNguoiDung, loai, ngayGiaoDich])
+  @@index([idNguoiDung, loai, danhMuc])
   @@index([idNguoiDung, anhHoaDonHash])
 }
 
@@ -125,6 +135,7 @@ model NganSach {
   @@unique([idNguoiDung, danhMuc, thang, nam])
   @@index([idNguoiDung])
   @@index([idNguoiDung, thang, nam])
+  @@index([thang, nam])
 }
 
 model ThoiKhoaBieu {

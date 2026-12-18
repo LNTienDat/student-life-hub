@@ -40,11 +40,18 @@ export default function PickerCanvas({ students, phase, winner }) {
     const ctx = canvas.getContext('2d');
     let frame;
     const start = performance.now();
+    let lastPhase = phaseRef.current;
+    let phaseStart = start;
     const paint = (now) => {
       const w = canvas.clientWidth; const h = canvas.clientHeight; const dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const t = (now - start) / 1000; const p = phaseRef.current;
+      if (p !== lastPhase) {
+        lastPhase = p;
+        phaseStart = now;
+      }
+      const phaseT = (now - phaseStart) / 1000;
       const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#14234d'); sky.addColorStop(.58, '#315b87'); sky.addColorStop(.59, '#82ad58'); sky.addColorStop(1, '#47783b'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
       // Stars twinkle subtly and the moon glows softly.
       for (let i = 0; i < 45; i++) { const x = ((i * 139 + 29) % w); const y = (i * 67 + 21) % Math.max(120, h * .48); ctx.globalAlpha = .4 + .45 * Math.sin(t * 1.4 + i); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, i % 9 === 0 ? 1.8 : 1, 0, Math.PI * 2); ctx.fill(); }
@@ -64,14 +71,14 @@ export default function PickerCanvas({ students, phase, winner }) {
       ctx.fillStyle = '#f39aa5'; ctx.beginPath(); ctx.arc(cx, cy + 15, 5, 0, Math.PI * 2); ctx.fill();
       // Cheese follows a bouncing arc, then fades when the chosen mouse reaches it.
       const cheeseX = cx; const cheeseGround = h * .66; let cheeseY = h * .53;
-      if (p === 'drop') { const q = clamp(t / .65, 0, 1); cheeseY = h * .53 + (cheeseGround - h * .53) * (1 - Math.pow(1 - q, 3)) - Math.sin(q * Math.PI * 2) * 16; }
+      if (p === 'drop') { const q = clamp(phaseT / .65, 0, 1); cheeseY = h * .53 + (cheeseGround - h * .53) * (1 - Math.pow(1 - q, 3)) - Math.sin(q * Math.PI * 2) * 16; }
       if (p === 'race' || p === 'result') cheeseY = cheeseGround;
       if (p !== 'result') { ctx.save(); ctx.translate(cheeseX, cheeseY); ctx.rotate(p === 'drop' ? Math.sin(t * 16) * .16 : -.08); ctx.fillStyle = '#ffc63c'; ctx.strokeStyle = '#da9625'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-24, 13); ctx.lineTo(27, 13); ctx.lineTo(15, -22); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e99e24'; for (const [x,y,r] of [[-5,2,4],[10,8,3],[-12,10,2]]) { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); } ctx.restore(); }
       const list = studentsRef.current; const selected = winnerRef.current; const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(list.length * 1.5)))); const rows = Math.ceil(list.length / cols);
       list.forEach((name, i) => {
         const row = Math.floor(i / cols); const col = i % cols; const count = Math.min(cols, list.length - row * cols); const baseX = w * (0.1 + .8 * (col + .5) / count); const baseY = h * (.78 + row * Math.min(.075, .20 / Math.max(1, rows - 1)));
         const isWinner = name === selected; let x = baseX; let y = baseY; let run = false;
-        if (p === 'race' && isWinner) { run = true; const q = clamp(t / 1.8, 0, 1); const ease = q * q * (3 - 2 * q); x += (cheeseX - baseX) * ease; y += (cheeseGround - baseY - 14) * ease - Math.sin(q * Math.PI) * 60; }
+        if (p === 'race' && isWinner) { run = true; const q = clamp(phaseT / 1.8, 0, 1); const ease = q * q * (3 - 2 * q); x += (cheeseX - baseX) * ease; y += (cheeseGround - baseY - 14) * ease - Math.sin(q * Math.PI) * 60; }
         else if (p === 'race' && !isWinner) { run = true; x += Math.sin(t * 8 + i * 2) * 13; }
         if (p === 'result' && isWinner) { x = cheeseX; y = cheeseGround - 20; }
         drawMouse(ctx, x, y, clamp(w / 1100, .68, 1), run, isWinner && p === 'result', t, name);
