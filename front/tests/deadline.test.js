@@ -57,8 +57,9 @@ import { completionCountdown } from '../src/pages/deadline/completionTime.js';
 test('completion countdown persists its server timestamp and handles exact expiry', () => {
   const start = Date.parse('2026-10-30T10:00:00Z');
   const item = { hoanThanhLuc: new Date(start).toISOString() };
-  assert.equal(completionCountdown(item, start), 'Xóa sau 24h 0p');
+  assert.equal(completionCountdown(item, start), 'Xóa sau 23h 59p');
   assert.equal(completionCountdown(item, start + 60000), 'Xóa sau 23h 59p');
+  assert.equal(completionCountdown(item, start + 86400000 - 30000), 'Xóa sau 0h 1p');
   assert.equal(completionCountdown(item, start + 86400000), 'Đang chuyển vào Đã xóa…');
   assert.equal(completionCountdown({}, start), '');
 });

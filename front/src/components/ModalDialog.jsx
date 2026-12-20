@@ -17,6 +17,7 @@ export default function ModalDialog({
   headerAction = null,
   scrollBody = true,
   closeLabel = 'Đóng',
+  showCloseButton = true,
   protectUnsaved = false,
   dirty = undefined,
 }) {
@@ -83,7 +84,9 @@ export default function ModalDialog({
           <h2 id={titleId} className="min-w-0 flex-1 break-words pt-2 text-lg font-bold text-slate-900 dark:text-white">{tr(title)}</h2>
           <div className="flex shrink-0 items-center gap-2">
             {headerAction}
-            <CloseButton data-dialog-close onClick={requestClose} disabled={busy} label={closeLabel} className="-mr-2 -mt-1"/>
+            {showCloseButton && (
+              <CloseButton data-dialog-close onClick={requestClose} disabled={busy} label={closeLabel} className="-mr-2 -mt-1"/>
+            )}
           </div>
         </div>
         {children}

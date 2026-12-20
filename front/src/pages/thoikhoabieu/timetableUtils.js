@@ -37,6 +37,27 @@ export function gioSangPhut(gio) {
   return g * 60 + p;
 }
 
+export function findScheduleOverlap(candidate, existing = [], excludeId = null) {
+  const thu = Number(candidate?.thu);
+  const start = candidate?.gioBatDau;
+  const end = candidate?.gioKetThuc;
+  if (!Number.isInteger(thu) || !start || !end || end <= start) return null;
+  const sem = normalizeSemester(candidate?.hocKy);
+  return existing.find((item) => {
+    if (excludeId != null && item.id === excludeId) return false;
+    if (Number(item.thu) !== thu) return false;
+    const itemSem = normalizeSemester(item.hocKy);
+    if (sem && itemSem && sem !== itemSem) return false;
+    return start < item.gioKetThuc && end > item.gioBatDau;
+  }) || null;
+}
+
+export function formatScheduleConflict(conflict) {
+  if (!conflict) return '';
+  const dayName = CAC_THU.find((d) => d.gia === Number(conflict.thu))?.ten || `Thứ ${conflict.thu || '?'}`;
+  return `Trùng ${conflict.tenMon || 'buổi học'} · ${dayName}, ${conflict.gioBatDau || ''}–${conflict.gioKetThuc || ''}. Hãy chọn giờ khác.`;
+}
+
 const vnTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Ho_Chi_Minh',
   hour: '2-digit',

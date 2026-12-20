@@ -17,7 +17,7 @@ import { clearCache } from '../services/apiCache';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../context/ToastContext';
 import { Plus, CalendarDays, CalendarRange, CalendarCheck, ChevronLeft, ChevronRight, Share2, Trash2, ImagePlus, Sparkles, Calendar, AlertTriangle, RefreshCw } from 'lucide-react';
-import { CAC_THU, gioSangPhut, buildWeekExams } from './thoikhoabieu/timetableUtils';
+import { CAC_THU, gioSangPhut, buildWeekExams, findScheduleOverlap, formatScheduleConflict } from './thoikhoabieu/timetableUtils';
 import { encodeDeadlineMeta } from '../utils/deadlineMeta';
 import StudyPlannerModal from '../components/StudyPlannerModal';
 import SplitActionButton from '../components/SplitActionButton';
@@ -66,6 +66,22 @@ function ThoiKhoaBieu() {
   const [gioKetThuc, setGioKetThuc] = useSessionDraft('ThoiKhoaBieu.jsx:gioKetThuc', '09:00');
   const [phongHoc, setPhongHoc] = useSessionDraft('ThoiKhoaBieu.jsx:phongHoc', '');
   const [giangVien, setGiangVien] = useSessionDraft('ThoiKhoaBieu.jsx:giangVien', '');
+  const [formServerError, setFormServerError] = useState('');
+
+  const clientScheduleError = useMemo(() => {
+    if (!hienForm) return '';
+    if (gioBatDau && gioKetThuc && gioSangPhut(gioKetThuc) <= gioSangPhut(gioBatDau)) {
+      return 'Giờ kết thúc phải sau giờ bắt đầu.';
+    }
+    const overlap = findScheduleOverlap(
+      { thu, gioBatDau, gioKetThuc, hocKy: classSemester },
+      baseList,
+      dangSuaId
+    );
+    return overlap ? formatScheduleConflict(overlap) : '';
+  }, [hienForm, gioBatDau, gioKetThuc, thu, classSemester, baseList, dangSuaId]);
+
+  const scheduleError = clientScheduleError || formServerError;
 
   // State modal xác nhận hiện đại
   const [modalXacNhan, setModalXacNhan] = useState({
@@ -122,6 +138,7 @@ function ThoiKhoaBieu() {
 
   function moFormThem() {
     if (saveLock.current) return;
+    setFormServerError('');
     setClassSemester(semester || currentSemester);
     setDangSuaId(null);
     setTenMon('');
@@ -213,6 +230,7 @@ function ThoiKhoaBieu() {
 
   function dongForm() {
     if (saveLock.current) return;
+    setFormServerError('');
     setHienForm(false);
     setDangSuaId(null);
   }
@@ -226,10 +244,8 @@ function ThoiKhoaBieu() {
   async function xuLySubmit(e) {
     e.preventDefault();
     if (saveLock.current) return;
-    if (gioSangPhut(gioKetThuc) <= gioSangPhut(gioBatDau)) {
-      hienToast('error', 'Giờ kết thúc phải sau giờ bắt đầu');
-      return;
-    }
+    if (clientScheduleError) return;
+    setFormServerError('');
     saveLock.current = true;
     setSaving(true);
     try {
@@ -242,9 +258,15 @@ function ThoiKhoaBieu() {
         hienToast('success', 'Thêm buổi học mới thành công!');
       }
       setHienForm(false);
+      setFormServerError('');
       taiDuLieu();
     } catch (error) {
-      hienToast('error', error.response?.data?.message || 'Có lỗi xảy ra');
+      const msg = error.response?.data?.message || 'Có lỗi xảy ra';
+      if (error.response?.status === 409 || error.response?.status === 400) {
+        setFormServerError(msg);
+      } else {
+        hienToast('error', msg);
+      }
     } finally {
       saveLock.current = false;
       setSaving(false);
@@ -481,7 +503,7 @@ function ThoiKhoaBieu() {
         {/* Form thêm mới */}
         <TimetableForm
           hocKy={classSemester}
-          onHocKyChange={setClassSemester}
+          onHocKyChange={(v) => { setFormServerError(''); setClassSemester(v); }}
           hienForm={hienForm}
           dangSuaId={dangSuaId}
           tenMon={tenMon}
@@ -490,14 +512,15 @@ function ThoiKhoaBieu() {
           gioKetThuc={gioKetThuc}
           phongHoc={phongHoc}
           giangVien={giangVien}
-          onTenMonChange={setTenMon}
-          onThuChange={setThu}
-          onGioBatDauChange={setGioBatDau}
-          onGioKetThucChange={setGioKetThuc}
+          onTenMonChange={(v) => { setFormServerError(''); setTenMon(v); }}
+          onThuChange={(v) => { setFormServerError(''); setThu(v); }}
+          onGioBatDauChange={(v) => { setFormServerError(''); setGioBatDau(v); }}
+          onGioKetThucChange={(v) => { setFormServerError(''); setGioKetThuc(v); }}
           onPhongHocChange={setPhongHoc}
           onGiangVienChange={setGiangVien}
           onSubmit={xuLySubmit}
           saving={saving}
+          scheduleError={scheduleError}
           onCancel={dongForm}
         />
 
@@ -550,8 +573,8 @@ function ThoiKhoaBieu() {
               </div>
             ) : (
               <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/60 overflow-hidden">
-                <TimetableGrid buoiTheoThu={buoiTheoThu} weekStart={week} todayIso={todayIso} onSua={moFormSua} onXoa={yeuCauXoa} onEditExam={moFormLichThi} disabled={saving} />
-                <TimetableMobile buoiTheoThu={buoiTheoThu} weekStart={week} todayIso={todayIso} onSua={moFormSua} onXoa={yeuCauXoa} onEditExam={moFormLichThi} disabled={saving} />
+                <TimetableGrid buoiTheoThu={buoiTheoThu} weekStart={week} todayIso={todayIso} showSemester={!semester} onSua={moFormSua} onXoa={yeuCauXoa} onEditExam={moFormLichThi} disabled={saving} />
+                <TimetableMobile buoiTheoThu={buoiTheoThu} weekStart={week} todayIso={todayIso} showSemester={!semester} onSua={moFormSua} onXoa={yeuCauXoa} onEditExam={moFormLichThi} disabled={saving} />
               </div>
             )}
           </div>

@@ -22,6 +22,7 @@ function TimetableForm({
   onGiangVienChange,
   onSubmit,
   saving = false,
+  scheduleError = '',
   onCancel,
 }) {
   useLanguage();
@@ -99,11 +100,24 @@ function TimetableForm({
                 type="time"
                 value={gioKetThuc}
                 onChange={(e) => onGioKetThucChange(e.target.value)}
+                aria-invalid={Boolean(scheduleError)}
+                aria-describedby={scheduleError ? 'tkb-schedule-error' : undefined}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 transition-shadow focus:outline-none focus:ring-2 focus:ring-ink-500/30 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
                 required
               />
             </div>
           </div>
+
+          {scheduleError && (
+            <p
+              id="tkb-schedule-error"
+              role="alert"
+              aria-live="assertive"
+              className="md:col-span-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-200"
+            >
+              {tr(scheduleError)}
+            </p>
+          )}
 
           <div>
             <label htmlFor="tkb-phong-hoc" className="mb-1.5 block text-sm font-medium text-slate-600 dark:text-slate-400">{tr("Phòng học")}</label>

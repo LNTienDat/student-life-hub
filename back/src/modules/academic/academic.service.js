@@ -8,6 +8,10 @@ const { normalizeSemester } = require('../../utils/semester.util');
 const { resolveSubjectGrade } = require('../../utils/grade.util');
 const { ACADEMIC } = require('../../constants');
 
+function roundGpa(value) {
+  return Math.round(value * 100 + Math.sign(value) * 1e-10) / 100;
+}
+
 /**
  * Tính điểm trung bình tích lũy GPA tổng thể từ danh sách môn học (cả hệ 10 và hệ 4)
  * Hỗ trợ riêng từng hệ, tách điểm trường công bố và điểm thành phần.
@@ -50,8 +54,8 @@ function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
     };
   });
 
-  const gpa = tongTinChi10 > 0 ? (tongDiem10TinChi / tongTinChi10).toFixed(2) : '0';
-  const gpaHe4 = tongTinChi4 > 0 ? (tongDiem4TinChi / tongTinChi4).toFixed(2) : '0';
+  const gpa = tongTinChi10 > 0 ? roundGpa(tongDiem10TinChi / tongTinChi10).toFixed(2) : '0';
+  const gpaHe4 = tongTinChi4 > 0 ? roundGpa(tongDiem4TinChi / tongTinChi4).toFixed(2) : '0';
   return {
     gpa,
     gpaHe4,
@@ -121,8 +125,8 @@ function gpaTheoKyService(monHocs, scaleId = '5_level', customTiers = null) {
 
   return Object.entries(theoKy).map(([hocKy, data]) => ({
     hocKy,
-    gpa: data.tinChi10 > 0 ? (data.tongDiem10 / data.tinChi10).toFixed(2) : null,
-    gpaHe4: data.tinChi4 > 0 ? (data.tongDiem4 / data.tinChi4).toFixed(2) : null,
+    gpa: data.tinChi10 > 0 ? roundGpa(data.tongDiem10 / data.tinChi10).toFixed(2) : null,
+    gpaHe4: data.tinChi4 > 0 ? roundGpa(data.tongDiem4 / data.tinChi4).toFixed(2) : null,
   }));
 }
 

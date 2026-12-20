@@ -128,12 +128,17 @@ function clockBox(words, reading) {
   };
 }
 
+const sessionBandLabel = /^(?:buoi\s+)?(?:sang|chieu|toi|morning|afternoon|evening)$/;
+const DAY_LABELS = { 2: 'Thứ 2', 3: 'Thứ 3', 4: 'Thứ 4', 5: 'Thứ 5', 6: 'Thứ 6', 7: 'Thứ 7', 8: 'Chủ nhật' };
+
 function sessions(lines, day) {
   const parsed = [];
   let previousTime = -1;
   for (let index = 0; index < lines.length; index++) {
     const reading = readTime(lines[index].text);
     if (!reading || metadata(reading.prefix)) continue;
+    const inlineLabel = stripTitleNote(reading.prefix).replace(/[^\p{L}\p{N})]+$/u, '');
+    if (sessionBandLabel.test(fold(inlineLabel))) { previousTime = index; continue; }
     const first = Math.max(previousTime + 1, index - 6);
     const before = lines.slice(first, index);
     const title = [];
@@ -142,6 +147,7 @@ function sessions(lines, day) {
     if (/\p{L}{2}/u.test(inlineTitle) && !imageDay(inlineTitle)) title.push(inlineTitle);
     let annotationBeforeTime = stripTitleNote(reading.prefix) !== cleanedLine(reading.prefix);
     let suspended = false;
+    let stoppedAtSessionBand = false;
     for (let j = before.length - 1; j >= 0 && title.length < 3; j--) {
       const line = before[j];
       const text = cleanedLine(line.text);
@@ -149,6 +155,7 @@ function sessions(lines, day) {
       const next = lines[first + j + 1];
       const height = line.words?.length ? line.words.reduce((sum, word) => sum + word.bbox.y1 - word.bbox.y0, 0) / line.words.length : 12;
       if (line.words?.length && next.y - line.y > Math.max(35, height * 2.5)) break;
+      if (sessionBandLabel.test(fold(text))) { stoppedAtSessionBand = true; break; }
       if (!text || metadata(text) || imageDay(text) || /\d{1,2}\s*(?:th|thang)\s*\d/i.test(fold(text))) break;
       if (preceding && classLabel.test(fold(cleanedLine(preceding.text))) && plausibleUnlabeledTeacher(text)) break;
       if (suspendedLabel.test(fold(text))) {
@@ -163,6 +170,7 @@ function sessions(lines, day) {
       if (!looksColoredNote && fragment) title.unshift(fragment);
       if (fragment || looksColoredNote || annotationBeforeTime) titleStart = first + j;
     }
+    if (sessionBandLabel.test(fold(title.join(' '))) || (!title.length && stoppedAtSessionBand)) { previousTime = index; continue; }
     parsed.push({ index, titleStart, title: title.join(' '), annotationBeforeTime, suspended, reading });
     previousTime = index;
   }
@@ -243,21 +251,74 @@ export function extractImageTimetable(data, fixedDay = null) {
   for(const line of lines){const found=imageDay(line.text);if(found){sections.push(...sessions(current,day));current=[];day=found;}else current.push(line);}
   return [...sections,...sessions(current,day)].slice(0,100);
 }
-const normalized = value => String(value || '').normalize('NFC').trim().toLocaleLowerCase('vi');
-function same(a,b,semester) { return normalized(a.tenMon)===normalized(b.tenMon) && normalized(a.hocKy)===normalized(semester) && Number(a.thu)===Number(b.thu) && a.gioBatDau===b.gioBatDau && a.gioKetThuc===b.gioKetThuc; }
+const normalized = value => String(value || '')
+  .normalize('NFC')
+  .replace(/[\u2010-\u2015\u2212]/g, '-')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLocaleLowerCase('vi');
+function sameSession(a, b, semesterA, semesterB) {
+  return normalized(a.tenMon) === normalized(b.tenMon)
+    && normalized(semesterA) === normalized(semesterB)
+    && Number(a.thu) === Number(b.thu)
+    && a.gioBatDau === b.gioBatDau
+    && a.gioKetThuc === b.gioKetThuc
+    && normalized(a.phongHoc) === normalized(b.phongHoc)
+    && normalized(a.giangVien) === normalized(b.giangVien);
+}
 export function validateImageRows(rows, semester, existing=[]) {
+  const normSemester = normalized(semester);
+  const duplicateFlags = rows.map(() => ({ duplicate: false, duplicateSource: null }));
+  if (normSemester) {
+    rows.forEach((row, index) => {
+      if (!row.selected) return;
+      if (existing.some((item) => sameSession(item, row, item.hocKy, semester))) {
+        duplicateFlags[index] = { duplicate: true, duplicateSource: 'existing' };
+        return;
+      }
+      const earlierMatch = rows.slice(0, index).some((item, j) => item.selected && !duplicateFlags[j].duplicate && sameSession(item, row, semester, semester));
+      if (earlierMatch) {
+        duplicateFlags[index] = { duplicate: true, duplicateSource: 'draft' };
+      }
+    });
+  }
+
   return rows.map((row,index)=>{
-    const errors=[];let duplicate=false;
-    if(!row.selected)return {errors,duplicate};
+    const errors=[];
+    const { duplicate, duplicateSource } = duplicateFlags[index];
+    let conflict=null;
+    if(!row.selected)return {errors,duplicate:false,duplicateSource:null,conflict};
     if(!row.tenMon.trim() || row.tenMon.trim().length>100)errors.push('Tên môn cần 1–100 ký tự.');
     if(![2,3,4,5,6,7,8].includes(Number(row.thu)))errors.push('Chọn thứ.');
     const pattern=/^([01]\d|2[0-3]):[0-5]\d$/;
-    if(!pattern.test(row.gioBatDau)||!pattern.test(row.gioKetThuc)||row.gioKetThuc<=row.gioBatDau)errors.push('Kiểm tra giờ bắt đầu/kết thúc.');
+    const validTimes = pattern.test(row.gioBatDau)&&pattern.test(row.gioKetThuc)&&row.gioKetThuc>row.gioBatDau;
+    if(!validTimes)errors.push('Kiểm tra giờ bắt đầu/kết thúc.');
     if(row.phongHoc.length>50||row.giangVien.length>100)errors.push('Phòng tối đa 50 ký tự; giảng viên tối đa 100 ký tự.');
-    if(semester.trim() && existing.some(item=>same(item,row,semester)))duplicate=true;
-    const peers=[...(semester.trim()?existing:[]),...rows.slice(0,index).filter(item=>item.selected).map(item=>({...item,hocKy:semester}))];
-    if(!duplicate && peers.some(item=>Number(item.thu)===Number(row.thu) && (!item.hocKy||!semester||item.hocKy===semester) && item.gioBatDau<row.gioKetThuc && item.gioKetThuc>row.gioBatDau))errors.push('Trùng giờ với một buổi đã có hoặc dòng được chọn phía trên.');
-    return {errors,duplicate};
+    if(!duplicate && validTimes && [2,3,4,5,6,7,8].includes(Number(row.thu))) {
+      const existingPeers = normSemester ? existing.map(item => ({ ...item, _source: 'existing' })) : [];
+      const draftPeers = rows
+        .map((item, j) => ({ ...item, hocKy: semester, _idx: j, _source: 'draft' }))
+        .filter((item) => item._idx !== index && item.selected && !duplicateFlags[item._idx].duplicate);
+      const found = [...existingPeers, ...draftPeers].find((item) => {
+        const itemSem = normalized(item.hocKy);
+        return Number(item.thu) === Number(row.thu)
+          && (!itemSem || !normSemester || itemSem === normSemester)
+          && item.gioBatDau < row.gioKetThuc
+          && item.gioKetThuc > row.gioBatDau;
+      });
+      if (found) {
+        conflict = {
+          tenMon: found.tenMon || 'buổi học',
+          thu: Number(found.thu),
+          gioBatDau: found.gioBatDau,
+          gioKetThuc: found.gioKetThuc,
+          source: found._source,
+        };
+        const dayName = DAY_LABELS[conflict.thu] || `Thứ ${conflict.thu}`;
+        errors.push(`Trùng ${conflict.tenMon} · ${dayName}, ${conflict.gioBatDau}–${conflict.gioKetThuc}.`);
+      }
+    }
+    return {errors,duplicate,duplicateSource,conflict};
   });
 }
 export function imageRowsUpload(rows, semester) {

@@ -332,4 +332,107 @@ async function datLaiMatKhau(req, res) {
   }
 }
 
-module.exports = { dangKy, dangNhap, xemHoSo, suaHoSo, doiMatKhau, doiEmail, quenMatKhau, datLaiMatKhau };
+// Xóa toàn bộ dữ liệu cá nhân nhưng giữ tài khoản đăng nhập
+async function xoaDuLieu(req, res) {
+  try {
+    const matKhau = req.body?.matKhau;
+    if (typeof matKhau !== 'string' || !matKhau) {
+      return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại để xác nhận' });
+    }
+
+    const nguoiDung = await prisma.nguoiDung.findUnique({ where: { id: req.user.id } });
+    if (!nguoiDung) {
+      return res.status(404).json({ message: 'Người dùng không tồn tại' });
+    }
+
+    const dung = await bcrypt.compare(matKhau, nguoiDung.matKhau);
+    if (!dung) {
+      return res.status(400).json({ message: 'Mật khẩu xác nhận không chính xác' });
+    }
+
+    const resetAt = Date.now();
+    const updatedUser = await prisma.$transaction(async (tx) => {
+      await tx.dieuChinhLich.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.thoiKhoaBieu.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.deadline.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.diem.deleteMany({ where: { monHoc: { idNguoiDung: req.user.id } } });
+      await tx.monHoc.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.giaoDich.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.nganSach.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.danhMucTaiChinh.deleteMany({ where: { idNguoiDung: req.user.id } });
+      await tx.taiLieuRag.deleteMany({ where: { idNguoiDung: req.user.id } });
+
+      await tx.boTheOnTap.upsert({
+        where: { idNguoiDung: req.user.id },
+        create: { idNguoiDung: req.user.id, phienBan: 1, tongLuotOn: 0, cacThe: { resetAt, cards: [] } },
+        update: { phienBan: 1, tongLuotOn: 0, cacThe: { resetAt, cards: [] } },
+      });
+      await tx.moHinhEdgeAi.upsert({
+        where: { idNguoiDung: req.user.id },
+        create: { idNguoiDung: req.user.id, phienBan: 1, duLieu: { __resetAt: resetAt } },
+        update: { phienBan: 1, duLieu: { __resetAt: resetAt } },
+      });
+
+      return tx.nguoiDung.update({
+        where: { id: req.user.id },
+        data: {
+          hocKyHienTai: '',
+          hocKyDaLuu: [],
+          tuDongXoaDeadline: false,
+          shareToken: null,
+          shareEnabled: false,
+          shareHocKy: null,
+        },
+        select: {
+          id: true,
+          email: true,
+          ten: true,
+          avatar: true,
+          truong: true,
+          nganh: true,
+          khoaHoc: true,
+          hocKyHienTai: true,
+          hocKyDaLuu: true,
+          tuDongXoaDeadline: true,
+          ngayTao: true,
+        },
+      });
+    });
+
+    return res.json({ message: 'Đã xóa dữ liệu LifeHub của bạn.', user: updatedUser, resetAt });
+  } catch (error) {
+    logError('[auth]', error);
+    return res.status(500).json({ message: 'Chưa xóa được dữ liệu. Vui lòng thử lại.' });
+  }
+}
+
+// Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu
+async function xoaTaiKhoan(req, res) {
+  try {
+    const matKhau = req.body?.matKhau;
+    if (typeof matKhau !== 'string' || !matKhau) {
+      return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại để xác nhận' });
+    }
+
+    const nguoiDung = await prisma.nguoiDung.findUnique({ where: { id: req.user.id } });
+    if (!nguoiDung) {
+      return res.status(404).json({ message: 'Người dùng không tồn tại' });
+    }
+
+    const dung = await bcrypt.compare(matKhau, nguoiDung.matKhau);
+    if (!dung) {
+      return res.status(400).json({ message: 'Mật khẩu xác nhận không chính xác' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.nguoiDung.delete({ where: { id: req.user.id } });
+    });
+
+    return res.json({ message: 'Đã xóa vĩnh viễn tài khoản và dữ liệu của bạn.' });
+  } catch (error) {
+    logError('[auth]', error);
+    return res.status(500).json({ message: 'Chưa xóa được tài khoản. Vui lòng thử lại.' });
+  }
+}
+
+module.exports = { dangKy, dangNhap, xemHoSo, suaHoSo, doiMatKhau, doiEmail, quenMatKhau, datLaiMatKhau, xoaDuLieu, xoaTaiKhoan };

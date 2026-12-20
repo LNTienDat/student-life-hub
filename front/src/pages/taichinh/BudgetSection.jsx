@@ -12,7 +12,7 @@ import { useFinanceCategories } from '../../context/FinanceCategoryContext';
 import CategorySelect from '../../components/CategorySelect';
 import { dinhDangTien } from '../../utils/formatters';
 
-function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudget, periodLabel, onBusyChange, onDirtyChange, disabled = false }) {
+function BudgetSection({ nganSachs = [], thongKe, loading = false, error: loadError = '', onRetry = null, onQuickTransaction, onSaveBudget, periodLabel, onBusyChange, onDirtyChange, disabled = false }) {
   useLanguage();
   const { label, categories, loaded } = useFinanceCategories();
   const [editing, setEditing] = useSessionDraft('budget-open:'+periodLabel, false);
@@ -23,6 +23,7 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
+  const unsetCategories = categories.filter(item => item.loai === 'chi' && !item.daAn && !nganSachs.some(ns => ns.danhMuc === item.ma));
   const originalAmount = String(nganSachs.find(item => item.danhMuc === category)?.soTienToiDa ?? '');
   useEffect(() => { onDirtyChange?.(editing && String(amount) !== originalAmount); }, [editing, amount, originalAmount, onDirtyChange]);
   useEffect(() => {
@@ -109,8 +110,26 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
           </fieldset>
         </form>
       )}
-      <div className="space-y-5 flex-1">
-        {nganSachs.length === 0 ? (
+      <div className="space-y-5 flex-1" aria-busy={loading}>
+        {loading && nganSachs.length === 0 ? (
+          <div className="space-y-3 py-2" aria-label={tr('Đang tải ngân sách…')}>
+            {[0, 1].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <div className="h-4 w-2/3 rounded bg-slate-100 animate-pulse dark:bg-slate-700/60" />
+                <div className="h-2.5 w-full rounded-full bg-slate-100 animate-pulse dark:bg-slate-700/50" />
+              </div>
+            ))}
+          </div>
+        ) : loadError && nganSachs.length === 0 ? (
+          <div role="alert" className="h-full flex flex-col items-center justify-center gap-2 text-center text-sm text-rose-700 dark:text-rose-300">
+            <span>{tr(loadError)}</span>
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="font-semibold underline">
+                {tr('Thử lại')}
+              </button>
+            )}
+          </div>
+        ) : nganSachs.length === 0 && !unsetCategories.length ? (
           <div className="h-full flex items-center justify-center text-slate-400 text-sm">{tr("Đặt hạn mức cho từng danh mục để theo dõi chi tiêu trong tháng.")}</div>
         ) : (
           nganSachs.map((ns) => {
@@ -158,6 +177,15 @@ function BudgetSection({ nganSachs = [], thongKe, onQuickTransaction, onSaveBudg
             );
           })
         )}
+        {loaded && !loading && !loadError && unsetCategories.map(item => (
+          <div key={item.ma} className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">{label(item.ma)}</span>
+            <button type="button" disabled={disabled || saving} className="rounded-lg border px-3 py-2 text-sm text-ink-600"
+              onClick={() => { selectCategory(item.ma); setEditing(true); }}>
+              {tr('Đặt hạn mức')}
+            </button>
+          </div>
+        ))}
       </div>
     </div><ConfirmModal isOpen={!!confirm} title={tr("Gỡ ngân sách?")} itemInfo={confirm?{label:label(confirm.danhMuc),value:periodLabel}:null} message={tr("Chỉ gỡ hạn mức của tháng này. Các giao dịch và số dư được giữ nguyên.")} confirmText={tr("Gỡ hạn mức")} isLoading={saving} onClose={()=>{if(!saving)setConfirm(null);}} onConfirm={async()=>{if(lock.current)return;lock.current=true;setSaving(true);onBusyChange?.(true);try{await financeService.xoaNganSach(confirm.id);setDrafts(current=>{const next={...current};delete next[confirm.danhMuc];return next;});if(category===confirm.danhMuc)setAmount('');setConfirm(null);}catch(e){setError(e.response?.data?.message||'Chưa gỡ được hạn mức.');setConfirm(null);}finally{lock.current=false;setSaving(false);onBusyChange?.(false);}}}/>{error&&!editing&&<p role="alert" className="text-sm text-rose-600">{tr(error)}</p>}</>
   );

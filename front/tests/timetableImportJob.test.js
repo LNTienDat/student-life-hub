@@ -63,3 +63,28 @@ test('startWithAI skips local Tesseract and cleans up image URL on dispose',asyn
  job.dispose();
  assert.equal(job.snapshot().image,'');
 });
+
+test('rereading with preserveDraft keeps edited rows when local or AI read fails',async()=>{
+ let shouldFail=false;
+ const job=createTimetableImportJob(async()=>{
+  if(shouldFail) throw new Error('OCR failed');
+  return {rows:[{tenMon:'Toán',thu:2,gioBatDau:'07:00',gioKetThuc:'09:00'}],text:'ok'};
+ },urls());
+ const file={name:'tkb.png'};
+ await job.read(file,'HK1');
+ job.set('rows',rows=>rows.map(r=>({...r,tenMon:'Toán đã sửa'})));
+ shouldFail=true;
+ const okLocal=await job.read(file,'HK1',[],{preserveDraft:true});
+ assert.equal(okLocal,false);
+ assert.equal(job.snapshot().rows[0].tenMon,'Toán đã sửa');
+ assert.equal(job.snapshot().lastErrorMode,'local');
+ const okAI=await job.readWithAI(async()=>{throw new Error('AI down');});
+ assert.equal(okAI,false);
+ assert.equal(job.snapshot().rows[0].tenMon,'Toán đã sửa');
+ assert.equal(job.snapshot().lastErrorMode,'gemini');
+ shouldFail=false;
+ const okAfter=await job.read(file,'HK1',[],{preserveDraft:true});
+ assert.equal(okAfter,true);
+ assert.equal(job.snapshot().rows[0].tenMon,'Toán');
+ job.dispose();
+});

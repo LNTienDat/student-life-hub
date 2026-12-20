@@ -1,6 +1,6 @@
 const { logError } = require('../../utils/logError');
 const { serializable, httpError } = require('../../utils/transaction.util');
-const { overlaps } = require('./conflicts');
+const { findOverlap, formatConflictMessage } = require('./conflicts');
 const { normalizeSemester, filterSemester } = require('../../utils/semester.util');
 const { loadWeek, assertNoDatedConflicts } = require('./adjustments.service');
 const { sharingStatus, enableSharing, filterSharedScope } = require('./sharing.service');
@@ -45,7 +45,8 @@ async function themBuoiHoc(req, res) {
     const data = { idNguoiDung: req.user.id, tenMon: tenMon.trim(), thu: finiteNumber(thu), gioBatDau, gioKetThuc, phongHoc, giangVien, hocKy: normalizeSemester(hocKy) };
     const buoiHoc = await serializable(prisma, async tx => {
       const others = await tx.thoiKhoaBieu.findMany({ where: { idNguoiDung: req.user.id, thu: data.thu } });
-      if (others.some(other => overlaps(data, other))) throw httpError(409, 'Buổi học bị trùng giờ với lịch đã có. Vui lòng kiểm tra lại.');
+      const conflict = findOverlap(data, others);
+      if (conflict) throw httpError(409, `${formatConflictMessage(conflict)}. Hãy chọn giờ khác.`);
       const made=await tx.thoiKhoaBieu.create({ data });
       await assertNoDatedConflicts(tx,req.user.id,[made.id]);
       return made;
@@ -83,7 +84,8 @@ async function suaBuoiHoc(req, res) {
       if (invalid) throw httpError(400, invalid);
       data.thu = finiteNumber(data.thu);
       const others = await tx.thoiKhoaBieu.findMany({ where: { idNguoiDung: req.user.id, thu: data.thu, id: { not: id } } });
-      if (others.some(other => overlaps(data, other))) throw httpError(409, 'Buổi học bị trùng giờ với lịch đã có.');
+      const conflict = findOverlap(data, others);
+      if (conflict) throw httpError(409, `${formatConflictMessage(conflict)}. Hãy chọn giờ khác.`);
       if (input.thu !== undefined) {
         input.thu = finiteNumber(input.thu);
         if(input.thu!==current.thu&&await tx.dieuChinhLich.count({where:{idBuoiHoc:id}}))throw httpError(409,'Buổi này có điều chỉnh theo ngày. Hoàn tác các điều chỉnh trước khi đổi thứ của lịch lặp.');

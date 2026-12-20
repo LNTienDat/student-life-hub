@@ -11,13 +11,13 @@ import SplitActionButton from '../components/SplitActionButton';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { useFinanceCategories } from '../context/FinanceCategoryContext';
-import { Plus, Download, Camera, Wallet, Copy, Home, RotateCcw, List, BookmarkPlus } from 'lucide-react';
+import { Plus, Download, Camera, Wallet, Copy, Home, RotateCcw, List, BookmarkPlus, CalendarCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { scanReceiptWithAI } from '../services/visionOcr';
 import { predictFinanceCategory, trainFinanceSample } from '../services/edgeAiService';
 import FinanceKpiCards from './taichinh/FinanceKpiCards';
 import BudgetSection from './taichinh/BudgetSection';
 const FinanceTrendChart = lazy(() => import('./taichinh/FinanceTrendChart'));
-import FinancePeriodPicker from './taichinh/FinancePeriodPicker';
+import FinancePeriodPicker, { LocalizedPickerField } from './taichinh/FinancePeriodPicker';
 import FinanceForecastCard from './taichinh/FinanceForecastCard';
 import TransactionEditorModal from './taichinh/TransactionEditorModal';
 import TransactionTable from './taichinh/TransactionTable';
@@ -36,8 +36,17 @@ import {
   togglePinTemplate,
   upsertTransactionTemplate,
 } from './taichinh/transactionTemplates';
-import { PageSkeleton } from '../components/Skeleton';
-import { transactionQuery, financeSummary, localDateInput, readFinancePeriod, transactionDraft, transactionPayload, updateTransactionFilters, shiftDateString, weekBounds } from './taichinh/financeUtils';
+import { transactionQuery, localDateInput, readFinancePeriod, transactionDraft, transactionPayload, updateTransactionFilters, shiftDateString, weekBounds } from './taichinh/financeUtils';
+import { createFinancePeriodLoader } from './taichinh/financePeriodLoader';
+
+const financeLoader = createFinancePeriodLoader({
+  fetchStats: financeService.layThongKe,
+  fetchBudgets: financeService.layNganSach,
+  fetchTrend: financeService.layXuHuong,
+  fetchForecast: financeService.layDuBao,
+  getCache,
+  setCache,
+});
 
 export default function TaiChinh() {
   useLanguage();
@@ -52,17 +61,29 @@ function FinancePeriod({ period, onPeriodChange }) {
   const label = thang + '/' + nam;
   const { user } = useAuth();
   const accountId = user?.id || 'guest';
-  const cacheKey = `finance_cache:${accountId}:${period}`;
-  const forecastCacheKey = `finance_forecast_cache:${accountId}:${period}`;
-  const [summaryState, setSummaryState] = useState(() => ({
+  const statsCacheKey = `finance_stats:${accountId}:${period}`;
+  const budgetsCacheKey = `finance_budgets:${accountId}:${period}`;
+  const trendCacheKey = `finance_trend:${accountId}:half-month:${period}`;
+  const forecastCacheKey = `finance_forecast:${accountId}:${period}`;
+
+  const [periodBlocks, setPeriodBlocks] = useState(() => ({
     period,
-    data: getCache(cacheKey),
-    forecast: getCache(forecastCacheKey),
+    stats: financeLoader.initialBlock(statsCacheKey),
+    budgets: financeLoader.initialBlock(budgetsCacheKey),
+    trend: financeLoader.initialBlock(trendCacheKey),
+    forecast: financeLoader.initialBlock(forecastCacheKey),
   }));
-  const summary = summaryState.period === period ? summaryState.data : getCache(cacheKey);
-  const forecast = summaryState.period === period ? summaryState.forecast : getCache(forecastCacheKey);
-  const [summaryError, setSummaryError] = useState('');
-  const [summaryLoading, setSummaryLoading] = useState(true);
+
+  const statsBlock = periodBlocks.period === period ? periodBlocks.stats : financeLoader.initialBlock(statsCacheKey);
+  const budgetsBlock = periodBlocks.period === period ? periodBlocks.budgets : financeLoader.initialBlock(budgetsCacheKey);
+  const trendBlock = periodBlocks.period === period ? periodBlocks.trend : financeLoader.initialBlock(trendCacheKey);
+  const forecastBlock = periodBlocks.period === period ? periodBlocks.forecast : financeLoader.initialBlock(forecastCacheKey);
+
+  const thongKe = statsBlock.data;
+  const nganSachs = useMemo(() => budgetsBlock.data || [], [budgetsBlock.data]);
+  const xuHuong = trendBlock.data;
+  const forecast = forecastBlock.data;
+  const activePeriodRequestRef = useRef('');
   const [retry, setRetry] = useState(0);
   const revision = useDataRevision();
   const { label: categoryLabel, categories, loaded: categoriesLoaded } = useFinanceCategories();
@@ -81,8 +102,30 @@ function FinancePeriod({ period, onPeriodChange }) {
   const searchPeriod = allTime ? null : readFinancePeriod(searchScope === 'month' ? period : customPeriod);
   const searchMonth = searchPeriod?.thang, searchYear = searchPeriod?.nam;
   const searchLabel = searchPeriod ? searchMonth + '/' + searchYear : '';
+  const isDifferentFromOverview = allTime || isDay || isWeek || (searchScope === 'custom' && customPeriod !== period);
   const fmtVN = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
   const fmtShort = (iso) => { const [, m, d] = iso.split('-'); return `${d}/${m}`; };
+
+  function jumpToToday() {
+    const today = localDateInput();
+    const currentMonth = today.slice(0, 7);
+    if (isDay || isWeek) {
+      setAnchorDate(today);
+      return;
+    }
+    if (allTime) {
+      setAnchorDate(today);
+      setSearchScope('day');
+      return;
+    }
+    if (period === currentMonth) {
+      setCustomPeriodState(null);
+      setSearchScope('month');
+    } else {
+      setCustomPeriodState(currentMonth);
+      setSearchScope('custom');
+    }
+  }
   const [groupList, setGroupList] = useState({ items: [], loading: true, refreshing: false, error: '', key: '' });
   const [draft, setDraft] = useSessionDraft('finance-draft:'+period, null);
   const [original, setOriginal] = useSessionDraft('finance-original:'+period, null);
@@ -206,15 +249,16 @@ function FinancePeriod({ period, onPeriodChange }) {
         return { ...current, danhMuc: 'khac' };
       });
       clearCachePrefix(`finance_groups:${accountId}:`);
-      clearCache(cacheKey);
+      clearCache(budgetsCacheKey);
       if (detail.loai === 'chi') {
-        setSummaryState((prev) => {
-          if (!prev?.data?.nganSachs?.some((b) => b.danhMuc === detail.ma)) return prev;
+        setPeriodBlocks((prev) => {
+          if (prev.period !== period || !Array.isArray(prev.budgets?.data)) return prev;
+          if (!prev.budgets.data.some((b) => b.danhMuc === detail.ma)) return prev;
           return {
             ...prev,
-            data: {
-              ...prev.data,
-              nganSachs: prev.data.nganSachs.filter((b) => b.danhMuc !== detail.ma),
+            budgets: {
+              ...prev.budgets,
+              data: prev.budgets.data.filter((b) => b.danhMuc !== detail.ma),
             },
           };
         });
@@ -234,7 +278,7 @@ function FinancePeriod({ period, onPeriodChange }) {
       window.removeEventListener('slh:finance-category-deleted', handleCategoryDeleted);
       window.removeEventListener('slh:finance-categories-reconciled', handleReconciled);
     };
-  }, [user?.id, accountId, cacheKey, reload, setDraft]);
+  }, [user?.id, accountId, period, budgetsCacheKey, reload, setDraft]);
   useEffect(() => () => clearTimeout(searchTimerRef.current), []);
 
   const lastClearedRef = useRef({ revision, accountId });
@@ -244,33 +288,54 @@ function FinancePeriod({ period, onPeriodChange }) {
     }
     lastClearedRef.current = { revision, accountId };
     clearCachePrefix(`finance_groups:${accountId}:`);
-    clearCachePrefix(`finance_cache:${accountId}:`);
-    clearCachePrefix(`finance_forecast_cache:${accountId}:`);
+    clearCachePrefix(`finance_stats:${accountId}:`);
+    clearCachePrefix(`finance_budgets:${accountId}:`);
+    clearCachePrefix(`finance_trend:${accountId}:`);
+    clearCachePrefix(`finance_forecast:${accountId}:`);
   }, [revision, accountId]);
 
   useEffect(() => {
-    let active = true;
-    const timer = setTimeout(async () => {
-      setSummaryLoading(true); setSummaryError('');
-      try {
-        const [stats, budgets, trend, forecastRes] = await Promise.all([
-          financeService.layThongKe(thang, nam),
-          financeService.layNganSach(thang, nam),
-          financeService.layXuHuong(6, thang, nam),
-          financeService.layDuBao(thang, nam).catch(() => null),
-        ]);
-        if (!active) return;
-        const value = financeSummary(stats.data, budgets.data, trend.data);
-        const nextForecast = forecastRes?.data || null;
-        setSummaryState({ period, data: value, forecast: nextForecast });
-        setCache(cacheKey, value);
-        if (nextForecast) setCache(forecastCacheKey, nextForecast);
-      } catch (error) {
-        if (active) setSummaryError(error.response?.data?.message || 'Chưa tải được số liệu. Thông tin đang hiển thị có thể chưa cập nhật.');
-      } finally { if (active) setSummaryLoading(false); }
-    }, 0);
-    return () => { active = false; clearTimeout(timer); };
-  }, [period, thang, nam, cacheKey, forecastCacheKey, revision, retry]);
+    const requestKey = `${accountId}:${period}:${revision}:${retry}`;
+    activePeriodRequestRef.current = requestKey;
+
+    const abort = financeLoader.loadPeriod({
+      accountId,
+      period,
+      thang,
+      nam,
+      revision,
+      retry,
+      isActive: (key) => activePeriodRequestRef.current === key,
+      onBlockUpdate: (blockName, patch, key) => {
+        if (activePeriodRequestRef.current !== key) return;
+        setPeriodBlocks((prev) => {
+          const base = prev.period === period
+            ? prev
+            : {
+                period,
+                stats: financeLoader.initialBlock(statsCacheKey),
+                budgets: financeLoader.initialBlock(budgetsCacheKey),
+                trend: financeLoader.initialBlock(trendCacheKey),
+                forecast: financeLoader.initialBlock(forecastCacheKey),
+              };
+          return {
+            ...base,
+            [blockName]: {
+              ...base[blockName],
+              ...patch,
+            },
+          };
+        });
+      },
+    });
+
+    return () => {
+      if (activePeriodRequestRef.current === requestKey) {
+        activePeriodRequestRef.current = '';
+      }
+      abort();
+    };
+  }, [accountId, period, thang, nam, revision, retry, statsCacheKey, budgetsCacheKey, trendCacheKey, forecastCacheKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -546,9 +611,9 @@ function FinancePeriod({ period, onPeriodChange }) {
   const currentMonthStr = localDateInput().slice(0, 7);
   const canVerifyRentGroup = !allTime && !isDay && !isWeek && searchScope === 'month' && !filters.locLoai && !filters.locDanhMuc && !debouncedQ && listReady;
   const hasRentThisMonth = useMemo(
-    () => (summary?.nganSachs || []).some((b) => b.danhMuc === 'tro' && Number(b.daChi) > 0)
+    () => (nganSachs || []).some((b) => b.danhMuc === 'tro' && Number(b.daChi) > 0)
       || (canVerifyRentGroup && displayedGroups.some((g) => g.loai === 'chi' && g.danhMuc === 'tro' && Number(g.soGiaoDich) > 0)),
-    [summary, canVerifyRentGroup, displayedGroups]
+    [nganSachs, canVerifyRentGroup, displayedGroups]
   );
   const showRentReminder = period === currentMonthStr && canVerifyRentGroup && !hasRentThisMonth && rentPrefs.dismissedMonth !== currentMonthStr;
   const suggestedRentAmount = Number(rentPrefs.amount) || 1500000;
@@ -681,7 +746,7 @@ function FinancePeriod({ period, onPeriodChange }) {
           <p className="mt-1 text-slate-500 dark:text-slate-400">{tr("Tháng ")}{label}{tr(" · Thu trừ chi trong tháng")}</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
-          <button type="button" onClick={exportExcel} disabled={exporting || summaryLoading || !!summaryError || !summary?.thongKe || (!summary.thongKe.tongThu && !summary.thongKe.tongChi)} className="flex min-h-11 justify-center items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap transition-colors"><Download className="h-4 w-4 shrink-0" />{exporting ? tr('Đang xuất…') : tr('Xuất Excel')}</button>
+          <button type="button" onClick={exportExcel} disabled={exporting || statsBlock.loading || !!statsBlock.error || !thongKe || (!thongKe.tongThu && !thongKe.tongChi)} className="flex min-h-11 justify-center items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap transition-colors"><Download className="h-4 w-4 shrink-0" />{exporting ? tr('Đang xuất…') : tr('Xuất Excel')}</button>
           <SplitActionButton
             mode="split"
             label={tr('Thêm giao dịch')}
@@ -704,17 +769,14 @@ function FinancePeriod({ period, onPeriodChange }) {
       </div>
       <ReceiptImport open={receiptOpen} onClose={()=>setReceiptOpen(false)} onRecognized={(result,file)=>{setOriginal(null);setDraft({loai:result.loai||'chi',danhMuc:result.danhMuc,soTien:result.soTien,anhHoaDonHash:result.anhHoaDonHash,moTa:result.moTa,ngayGiaoDich:result.ngayGiaoDich});setFormError('');setReceiptInfo({imageURL:URL.createObjectURL(file),file,text:result.text,warnings:result.warnings,aiUsed:Boolean(result.aiUsed),aiError:''});}}/>
       <FinancePeriodPicker value={period} onChange={choosePeriod} disabled={busy} />
-      {summaryError && (
-        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
-          {summaryError}
-          <button type="button" onClick={reload} className="ml-2 min-h-11 underline">{tr('Thử tải lại số liệu')}</button>
-        </div>
-      )}
-      {summaryLoading && !summary ? <PageSkeleton /> : summary && (
-        <div aria-busy={summaryLoading}>
-          <FinanceKpiCards thongKe={summary.thongKe} />
-        </div>
-      )}
+      <FinanceKpiCards
+        thongKe={thongKe}
+        loading={statsBlock.loading}
+        error={statsBlock.error}
+        onRetry={reload}
+        periodLabel={label}
+        scopeDiffers={isDifferentFromOverview}
+      />
       <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:px-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-800 space-y-2 2xl:flex 2xl:flex-wrap 2xl:items-center 2xl:gap-x-5 2xl:gap-y-2 2xl:space-y-0">
         <section aria-label={tr('Ghi nhanh hay dùng')} className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -749,15 +811,11 @@ function FinancePeriod({ period, onPeriodChange }) {
                 type="button"
                 disabled={busy}
                 onClick={() => { setPinLimitError(''); setAllTemplatesOpen(true); }}
-                aria-label={tr('Tất cả mẫu ({0})', quickPresets.length)}
-                title={tr('Tất cả mẫu ({0})', quickPresets.length)}
-                className="relative inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
+                aria-label={tr('Mẫu ghi nhanh')}
+                title={tr('Mẫu ghi nhanh')}
+                className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
               >
                 <List className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{tr('Mẫu ghi nhanh')}</span>
-                <span aria-hidden="true" className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-bold leading-none text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                  {quickPresets.length}
-                </span>
               </button>
               <button
                 type="button"
@@ -805,7 +863,7 @@ function FinancePeriod({ period, onPeriodChange }) {
           )}
         </section>
         {forecast && (
-          <FinanceForecastCard duBao={forecast} thongKe={summary?.thongKe} period={period} periodLabel={label} embedded />
+          <FinanceForecastCard duBao={forecast} thongKe={thongKe} period={period} periodLabel={label} embedded />
         )}
       </div>
       {showRentReminder && (
@@ -862,9 +920,9 @@ function FinancePeriod({ period, onPeriodChange }) {
         onSubmit={saveTransaction}
         onClose={closeForm}
       />
-      <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 overflow-hidden">
-        <div className="space-y-1.5 px-4 pt-4 md:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+        <div className="space-y-2.5 px-4 pt-4 md:px-6">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               {allTime ? tr('Tất cả giao dịch')
                 : isDay ? tr('Giao dịch ngày {0}', fmtVN(anchorDate))
@@ -877,7 +935,106 @@ function FinancePeriod({ period, onPeriodChange }) {
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500">{searchScope==='month'?tr('Lọc theo tháng đang xem hoặc chọn mốc thời gian khác.'):tr('Bộ lọc chỉ áp dụng cho giao dịch. Tổng quan phía trên vẫn theo tháng ')+label+'.'}</p>
+          <div
+            id="transaction-period-controls"
+            role="group"
+            aria-label={tr('Bộ chọn thời gian giao dịch')}
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-2 dark:bg-slate-900/50"
+          >
+            <div role="group" aria-label={tr('Phạm vi thời gian')} className="grid w-full grid-cols-2 gap-1 sm:w-auto sm:grid-cols-4 rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs dark:border-slate-700 dark:bg-slate-900/60">
+              {[
+                ['day', tr('Ngày')],
+                ['week', tr('Tuần')],
+                ['month', tr('Tháng')],
+                ['all', tr('Mọi thời gian')],
+              ].map(([scope, text]) => {
+                const activeTab = scope === 'month' ? (searchScope === 'month' || searchScope === 'custom') : searchScope === scope;
+                return (
+                  <button key={scope} type="button" aria-pressed={activeTab} disabled={busy}
+                    onClick={() => setSearchScope(scope)}
+                    className={'min-h-9 whitespace-nowrap rounded-lg px-2.5 font-medium transition-colors ' + (activeTab ? 'bg-white text-ink-600 shadow-xs dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-slate-700/40')}>
+                    {text}
+                  </button>
+                );
+              })}
+            </div>
+
+            {(isDay || isWeek) && (
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
+                  onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7))}
+                  className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
+                >
+                  <ChevronLeft size={18} aria-hidden="true" />
+                </button>
+                <LocalizedPickerField
+                  displayText={isDay ? fmtVN(anchorDate) : `${fmtShort(weekRange.start)} – ${fmtVN(weekRange.end)}`}
+                  disabled={busy}
+                  type="date"
+                  value={anchorDate}
+                  aria-label={isDay ? tr('Chọn ngày') : tr('Chọn ngày trong tuần')}
+                  onChange={(e) => { if (e.target.value) setAnchorDate(e.target.value); }}
+                  className="min-w-[10.5rem] flex-1 sm:flex-initial"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={isDay ? tr('Ngày sau') : tr('Tuần sau')}
+                  onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? 1 : 7))}
+                  className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
+                >
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={jumpToToday}
+                  aria-label={tr('Hôm nay')}
+                  title={tr('Hôm nay')}
+                  className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
+                >
+                  <CalendarCheck size={18} aria-hidden="true" />
+                  <span>{tr('Hôm nay')}</span>
+                </button>
+              </div>
+            )}
+
+            {!isDay && !isWeek && !allTime && (
+              <FinancePeriodPicker
+                compact
+                alwaysShowToday
+                todayLabel="Hôm nay"
+                onToday={jumpToToday}
+                value={searchScope === 'month' ? period : customPeriod}
+                fieldLabel="Tháng/năm tìm giao dịch"
+                groupLabel="Chọn tháng giao dịch"
+                disabled={busy}
+                onChange={value => { if (readFinancePeriod(value)) { setCustomPeriodState(value); setSearchScope('custom'); } }}
+              />
+            )}
+
+            {allTime && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={jumpToToday}
+                aria-label={tr('Hôm nay')}
+                title={tr('Hôm nay')}
+                className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
+              >
+                <CalendarCheck size={18} aria-hidden="true" />
+                <span>{tr('Hôm nay')}</span>
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {isDifferentFromOverview
+              ? tr('Bộ lọc chỉ áp dụng cho danh sách giao dịch. Thẻ tổng thu/chi phía trên vẫn theo kỳ tổng quan (Tháng {0}).', label)
+              : tr('Lọc theo tháng đang xem hoặc chọn phạm vi thời gian khác.')}
+          </p>
         </div>
         <TransactionTable
           groups={displayedGroups}
@@ -886,46 +1043,6 @@ function FinancePeriod({ period, onPeriodChange }) {
           refreshingGD={groupsRefreshing}
           refreshToken={revision + retry}
           {...effectiveFilters}
-          timeControls={(
-            <div className="space-y-3">
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                {tr('Thời gian')}
-              </h3>
-              <div role="group" aria-label={tr('Phạm vi thời gian')} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs sm:text-sm dark:border-slate-700 dark:bg-slate-800/80">
-                {[
-                  ['day', tr('Ngày')],
-                  ['week', tr('Tuần')],
-                  ['month', tr('Tháng')],
-                  ['all', tr('Mọi thời gian')],
-                ].map(([scope, text]) => {
-                  const activeTab = scope === 'month' ? (searchScope === 'month' || searchScope === 'custom') : searchScope === scope;
-                  return (
-                    <button key={scope} type="button" aria-pressed={activeTab} disabled={busy}
-                      onClick={() => setSearchScope(scope)}
-                      className={'min-h-9 whitespace-nowrap rounded-lg px-2.5 font-medium transition-colors ' + (activeTab ? 'bg-indigo-50 text-ink-600 shadow-xs dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700/40')}>
-                      {text}
-                    </button>
-                  );
-                })}
-              </div>
-              {(isDay || isWeek) && (
-                <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
-                  <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
-                    onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7))}
-                    className="inline-flex h-9 w-full items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">‹</button>
-                  <span className="truncate text-center text-xs font-medium text-slate-700 dark:text-slate-200">
-                    {isDay ? fmtVN(anchorDate) : `${fmtShort(weekRange.start)} – ${fmtShort(weekRange.end)}`}
-                  </span>
-                  <button type="button" disabled={busy} aria-label={isDay ? tr('Ngày sau') : tr('Tuần sau')}
-                    onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? 1 : 7))}
-                    className="inline-flex h-9 w-full items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">›</button>
-                </div>
-              )}
-              {!isDay && !isWeek && !allTime && (
-                <FinancePeriodPicker compact value={customPeriod} fieldLabel={tr("Tháng/năm tìm giao dịch")} groupLabel={tr("Chọn tháng giao dịch")} disabled={busy} onChange={value=>{if(readFinancePeriod(value)){setCustomPeriodState(value);setSearchScope('custom');}}}/>
-              )}
-            </div>
-          )}
           error={listReady ? groupList.error : ''}
           onRetry={reload}
           onTimKiemChange={value => changeFilter('timKiem', value)}
@@ -940,20 +1057,34 @@ function FinancePeriod({ period, onPeriodChange }) {
           disabled={busy}
         />
       </div>
-      {summary && (
-        <div aria-busy={summaryLoading} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="min-w-0 lg:col-span-5 xl:col-span-4">
-            <BudgetSection nganSachs={summary.nganSachs} thongKe={summary.thongKe} periodLabel={label}
-              onQuickTransaction={category => openForm(null, null, category)} onSaveBudget={saveBudget}
-              onBusyChange={setBudgetSaving} onDirtyChange={setBudgetDirty} disabled={saving || confirm.isLoading} />
-          </div>
-          <div className="min-w-0 lg:col-span-7 xl:col-span-8">
-            <Suspense fallback={<div className="h-[348px] rounded-2xl border border-slate-200 bg-white dark:border-slate-700/60 dark:bg-slate-800 animate-pulse" />}>
-              <FinanceTrendChart xuHuong={summary.xuHuong} periodLabel={label} />
-            </Suspense>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="min-w-0 lg:col-span-5 xl:col-span-4">
+          <BudgetSection
+            nganSachs={nganSachs}
+            thongKe={thongKe}
+            loading={budgetsBlock.loading}
+            error={budgetsBlock.error}
+            onRetry={reload}
+            periodLabel={label}
+            onQuickTransaction={category => openForm(null, null, category)}
+            onSaveBudget={saveBudget}
+            onBusyChange={setBudgetSaving}
+            onDirtyChange={setBudgetDirty}
+            disabled={saving || confirm.isLoading}
+          />
         </div>
-      )}
+        <div className="min-w-0 lg:col-span-7 xl:col-span-8">
+          <Suspense fallback={<div className="h-[348px] rounded-2xl border border-slate-200 bg-white dark:border-slate-700/60 dark:bg-slate-800 animate-pulse" />}>
+            <FinanceTrendChart
+              xuHuong={xuHuong}
+              loading={trendBlock.loading}
+              error={trendBlock.error}
+              onRetry={reload}
+              periodLabel={label}
+            />
+          </Suspense>
+        </div>
+      </div>
     </div>
     <TransactionTemplatesModal
       key={allTemplatesOpen ? 'all-tpl-open' : 'all-tpl-closed'}

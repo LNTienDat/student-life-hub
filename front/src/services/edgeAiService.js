@@ -331,6 +331,15 @@ export function mergeEdgeModels(localSerialized, remoteSerialized, userId) {
   const remoteNorm = createEdgeModel(remoteSerialized).serialize(userId);
   const localUpdated = Number.isFinite(localSerialized?.updatedAt) ? localSerialized.updatedAt : 0;
   const remoteUpdated = Number.isFinite(remoteSerialized?.updatedAt) ? remoteSerialized.updatedAt : 0;
+  const remoteResetAt = Number.isFinite(Number(remoteSerialized?.resetAt)) ? Number(remoteSerialized.resetAt) : 0;
+
+  if (remoteResetAt > 0 && localUpdated <= remoteResetAt) {
+    return {
+      model: remoteNorm,
+      changedLocal: true,
+      needsPush: false,
+    };
+  }
 
   const mergedTasks = {};
   let changedLocal = false;

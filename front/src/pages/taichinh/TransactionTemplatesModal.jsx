@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GripVertical, Pin, Plus, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { GripVertical, Pin, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import ModalDialog from '../../components/ModalDialog';
 import useLanguage from '../../hooks/useLanguage';
 import { t as tr } from '../../i18n/language';
@@ -29,7 +29,7 @@ export default function TransactionTemplatesModal({
 }) {
   useLanguage();
   const { label: categoryLabel } = useFinanceCategories();
-  const [managing, setManaging] = useState(false);
+  const [confirmDeleteTpl, setConfirmDeleteTpl] = useState(null);
   const [pointerDrag, setPointerDrag] = useState(null); // { activeId, previewOrder }
   const [kbGrab, setKbGrab] = useState(null); // { id, previewOrder }
   const listRef = useRef(null);
@@ -144,21 +144,7 @@ export default function TransactionTemplatesModal({
     }
   }
 
-  const manageButton = (
-    <button
-      type="button"
-      aria-pressed={managing}
-      onClick={() => { setKbGrab(null); setManaging((v) => !v); }}
-      className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-        managing
-          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200'
-          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'
-      }`}
-    >
-      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>{managing ? tr('Xong quản lý') : tr('Quản lý mẫu')}</span>
-    </button>
-  );
+  const showDragHandle = displayedTemplates.length >= 2;
 
   return (
     <ModalDialog
@@ -166,15 +152,8 @@ export default function TransactionTemplatesModal({
       onClose={onClose}
       title={tr('Tất cả mẫu ({0})', templates.length)}
       maxWidthClass="max-w-[560px]"
-      headerAction={manageButton}
     >
       <div className="space-y-3">
-
-        {managing && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {tr('Kéo tay nắm ở đầu hàng để đổi vị trí, hoặc nhấn Space rồi dùng phím lên/xuống, Enter để lưu.')}
-          </p>
-        )}
 
         {kbGrab && (
           <p role="status" aria-live="polite" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">
@@ -222,6 +201,41 @@ export default function TransactionTemplatesModal({
           </div>
         )}
 
+        {confirmDeleteTpl && (
+          <div
+            role="alertdialog"
+            aria-labelledby="confirm-delete-template-title"
+            className="rounded-xl border border-rose-200 bg-rose-50/90 p-3.5 text-xs text-rose-950 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-100"
+          >
+            <p id="confirm-delete-template-title" className="font-bold text-sm">
+              {tr('Xóa mẫu')}
+            </p>
+            <p className="mt-1 leading-relaxed text-rose-900 dark:text-rose-200">
+              {tr('Xóa mẫu ghi nhanh “{0}”? Danh mục thu/chi và các giao dịch đã lưu vẫn được giữ nguyên.', confirmDeleteTpl.moTa)}
+            </p>
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteTpl(null)}
+                className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 bg-white px-3 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {tr('Hủy')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmDeleteTpl;
+                  setConfirmDeleteTpl(null);
+                  onDeleteTemplate?.(target);
+                }}
+                className="inline-flex min-h-9 items-center rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700"
+              >
+                {tr('Xóa mẫu')}
+              </button>
+            </div>
+          </div>
+        )}
+
         {displayedTemplates.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
             {tr('Chưa có mẫu nào. Hãy dùng nút Thêm mẫu trên trang Tài chính để tạo mẫu mới.')}
@@ -240,7 +254,7 @@ export default function TransactionTemplatesModal({
                       : 'hover:bg-slate-50/70 dark:hover:bg-slate-900/30'
                   }`}
                 >
-                  {managing && (
+                  {showDragHandle && (
                     <button
                       type="button"
                       aria-label={tr('Kéo để sắp xếp mẫu {0}', tpl.moTa)}
@@ -248,7 +262,7 @@ export default function TransactionTemplatesModal({
                       aria-pressed={kbGrab?.id === tpl.id}
                       onPointerDown={(e) => startPointerDrag(e, tpl.id)}
                       onKeyDown={(e) => handleHandleKeyDown(e, tpl)}
-                      className={`inline-flex h-10 w-9 shrink-0 touch-none items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-700 dark:hover:text-slate-200 ${
+                      className={`inline-flex h-10 w-8 shrink-0 touch-none items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-700 dark:hover:text-slate-200 ${
                         isGrabbed ? 'cursor-grabbing text-indigo-600 dark:text-indigo-300' : 'cursor-grab'
                       }`}
                     >
@@ -273,43 +287,40 @@ export default function TransactionTemplatesModal({
                     </p>
                   </div>
 
-                  {managing ? (
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => onDeleteTemplate?.(tpl)}
+                      onClick={() => onTogglePin?.(tpl)}
+                      aria-pressed={tpl.pinned}
+                      aria-label={tpl.pinned ? tr('Bỏ ghim mẫu {0}', tpl.moTa) : tr('Ghim mẫu {0}', tpl.moTa)}
+                      title={tpl.pinned ? tr('Bỏ ghim mẫu {0}', tpl.moTa) : tr('Ghim mẫu {0}', tpl.moTa)}
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                        tpl.pinned
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'border-slate-200 bg-white text-slate-500 hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      <Pin className={`h-4 w-4 ${tpl.pinned ? 'fill-current' : ''}`} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUseTemplate?.(tpl)}
+                      aria-label={tr('Dùng mẫu {0}', tpl.moTa)}
+                      title={tr('Dùng mẫu {0}', tpl.moTa)}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteTpl(tpl)}
                       aria-label={tr('Xóa mẫu {0}', tpl.moTa)}
                       title={tr('Xóa mẫu {0}', tpl.moTa)}
                       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onTogglePin?.(tpl)}
-                        aria-pressed={tpl.pinned}
-                        aria-label={tpl.pinned ? tr('Bỏ ghim mẫu {0}', tpl.moTa) : tr('Ghim mẫu {0}', tpl.moTa)}
-                        title={tpl.pinned ? tr('Bỏ ghim mẫu {0}', tpl.moTa) : tr('Ghim mẫu {0}', tpl.moTa)}
-                        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
-                          tpl.pinned
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-                            : 'border-slate-200 bg-white text-slate-500 hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                        }`}
-                      >
-                        <Pin className={`h-4 w-4 ${tpl.pinned ? 'fill-current' : ''}`} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onUseTemplate?.(tpl)}
-                        aria-label={tr('Dùng mẫu {0}', tpl.moTa)}
-                        title={tr('Dùng mẫu {0}', tpl.moTa)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
+                  </div>
                 </li>
               );
             })}

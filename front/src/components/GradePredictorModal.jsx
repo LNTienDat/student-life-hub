@@ -54,7 +54,7 @@ export default function GradePredictorModal({ mon, open, onClose, scaleId = '8_l
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} title="Dự đoán điểm cần đạt cuối kỳ">
+    <ModalDialog open={open} onClose={onClose} title="Dự đoán điểm cần đạt">
       {mon && (
         <div className="space-y-4 text-sm">
           <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/50">

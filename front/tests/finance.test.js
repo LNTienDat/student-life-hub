@@ -266,3 +266,135 @@ test('migrateTemplatesCategory moves templates in deleted category to khac clean
   assert.equal(result.templates[1].danhMuc, 'custom_coffee');
   assert.equal(result.templates[2].danhMuc, 'an_uong');
 });
+
+
+test('createFinancePeriodLoader cancels stale month requests, ignores out-of-order responses, and isolates block errors', async () => {
+  const { createFinancePeriodLoader } = await import('../src/pages/taichinh/financePeriodLoader.js');
+  const cache = new Map();
+  const deferreds = {};
+  const signals = {};
+  const defer = (key) => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    deferreds[key] = { resolve, reject };
+    return promise;
+  };
+
+  const loader = createFinancePeriodLoader({
+    fetchStats: (m, y, { signal }) => { signals[`stats:${y}-${m}`] = signal; return defer(`stats:${y}-${m}`); },
+    fetchBudgets: (m, y) => defer(`budgets:${y}-${m}`),
+    fetchTrend: (n, m, y) => defer(`trend:${y}-${m}`),
+    fetchForecast: (m, y) => defer(`forecast:${y}-${m}`),
+    getCache: (k) => cache.get(k),
+    setCache: (k, v) => cache.set(k, v),
+  });
+
+  // Uncached initial state must be null + loading: true (never 0)
+  assert.deepEqual(loader.initialBlock('finance_stats:1:2028-06'), { data: null, loading: true, error: '' });
+
+  let activeKey = '1:2026-03:0:0';
+  const committed = { stats: null, budgets: null, trend: null };
+
+  const abortMarch = loader.loadPeriod({
+    accountId: 1,
+    period: '2026-03',
+    thang: 3,
+    nam: 2026,
+    isActive: (k) => k === activeKey,
+    onBlockUpdate: (block, patch) => { committed[block] = patch; },
+  });
+
+  // Rapidly switch to 2028-06 before March responds
+  await Promise.resolve();
+  abortMarch();
+  assert.equal(signals['stats:2026-3'].aborted, true);
+
+  activeKey = '1:2028-06:0:0';
+  loader.loadPeriod({
+    accountId: 1,
+    period: '2028-06',
+    thang: 6,
+    nam: 2028,
+    isActive: (k) => k === activeKey,
+    onBlockUpdate: (block, patch) => { committed[block] = patch; },
+  });
+
+  // June resolves first; trend fails independently
+  await Promise.resolve();
+  deferreds['stats:2028-6'].resolve({ data: { tongThu: 5000000, tongChi: 1000000, soDu: 4000000 } });
+  deferreds['budgets:2028-6'].resolve({ data: { ketQua: [{ id: 1, danhMuc: 'an_uong', soTienToiDa: 2000000 }] } });
+  deferreds['trend:2028-6'].reject(new Error('Trend failed'));
+  deferreds['forecast:2028-6'].resolve({ data: null });
+
+  // Late March response arrives out of order
+  deferreds['stats:2026-3'].resolve({ data: { tongThu: 999, tongChi: 0, soDu: 999 } });
+
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(committed.stats.data.tongThu, 5000000);
+  assert.equal(committed.budgets.data.length, 1);
+  assert.equal(committed.budgets.error, '');
+  assert.match(committed.trend.error, /Chưa tải được biểu đồ/);
+  assert.equal(loader.initialBlock('finance_stats:1:2028-06').loading, false);
+});
+
+
+test('trend chart axis uses priority linear ticks and scales for small, medium and large amounts', async () => {
+  const { computeTrendAxis, formatTrendAxisTick, normalizeTrendRows } = await import('../src/pages/taichinh/financeTrendAxis.js');
+
+  // All zero months -> clean 100k ceiling
+  assert.deepEqual(computeTrendAxis([{ thang: 'T9/26', thu: 0, chi: 0 }]), {
+    domainMax: 100000,
+    ticks: [0, 50000, 100000],
+  });
+
+  // Small amounts (< 200k) -> 50k / 100k ticks
+  assert.deepEqual(computeTrendAxis([{ thang: 'T9/26', thu: 45000, chi: 12000 }]), {
+    domainMax: 50000,
+    ticks: [0, 25000, 50000],
+  });
+  assert.deepEqual(computeTrendAxis([{ thang: 'T9/26', thu: 150000, chi: 80000 }]), {
+    domainMax: 200000,
+    ticks: [0, 100000, 200000],
+  });
+
+  // Up to 2M -> priority ticks 0, 200k, 500k, 2tr
+  assert.deepEqual(computeTrendAxis([{ thang: 'T9/26', thu: 1500000, chi: 1200000 }]), {
+    domainMax: 2000000,
+    ticks: [0, 200000, 500000, 2000000],
+  });
+
+  // Above 2M up to 5M (e.g. 3,336,666) -> 5M ceiling with 0, 200k, 500k, 2tr, 5tr
+  assert.deepEqual(computeTrendAxis([{ thang: 'T12/26', thu: 2950000, chi: 3336666 }]), {
+    domainMax: 5000000,
+    ticks: [0, 200000, 500000, 2000000, 5000000],
+  });
+
+  // Above 5M -> raises ceiling cleanly
+  assert.deepEqual(computeTrendAxis([{ thang: 'T12/26', thu: 6200000, chi: 1500000 }]), {
+    domainMax: 10000000,
+    ticks: [0, 1000000, 3000000, 5000000, 10000000],
+  });
+
+  // Compact tick labels
+  assert.equal(formatTrendAxisTick(0), '0 đ');
+  assert.equal(formatTrendAxisTick(200000), '200k');
+  assert.equal(formatTrendAxisTick(500000), '500k');
+  assert.equal(formatTrendAxisTick(1000000), '1tr');
+  assert.equal(formatTrendAxisTick(3000000), '3tr');
+
+  // Confirmed 0 stays 0 while missing/loading/error stays null
+  assert.deepEqual(
+    normalizeTrendRows([
+      { thang: 'T9/26', thu: 0, chi: 0 },
+      { thang: 'T10/26', thu: null, chi: 500000 },
+      { thang: 'T11/26', thu: 1000000, chi: 0, error: true },
+    ]),
+    [
+      { thang: 'T9/26', thu: 0, chi: 0 },
+      { thang: 'T10/26', thu: null, chi: 500000 },
+      { thang: 'T11/26', thu: null, chi: null, error: true },
+    ],
+  );
+});

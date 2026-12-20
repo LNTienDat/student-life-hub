@@ -500,7 +500,15 @@ async function nhapHangLoatMonVaDiem(req, res) {
         return res.status(400).json({ message: `Tổng trọng số điểm của môn "${ten}" vượt quá 100%.` });
       }
       const summary = parseSummaryFields(raw, { partial: false });
-      sanitized.push({ ten, tinChi, hocKy, diems, summary });
+      const hasSummaryInput =
+        summary.tongKetDiem10 != null ||
+        summary.tongKetDiem4 != null ||
+        summary.tongKetDiemChu != null;
+      const allowEmptySubject = Boolean(raw?.allowEmptySubject);
+      if (!hasSummaryInput && !diems.length && !allowEmptySubject) {
+        return res.status(400).json({ message: `Môn "${ten}" chưa có điểm. Chọn "Chỉ thêm môn" nếu muốn lưu riêng tên môn.` });
+      }
+      sanitized.push({ ten, tinChi, hocKy, diems, summary, partialSummary: parseSummaryFields(raw, { partial: true }) });
     }
 
     const subjectKey = (ten, hocKy) => `${ten.normalize('NFC').toLocaleLowerCase('vi')}::${normalizeSemester(hocKy).normalize('NFC').toLocaleLowerCase('vi')}`;
@@ -514,6 +522,9 @@ async function nhapHangLoatMonVaDiem(req, res) {
       const existingMap = new Map(existing.map((m) => [subjectKey(m.ten, m.hocKy), m]));
       const existingIds = new Set(existing.map((m) => m.id));
       const updatedSubjectIds = new Set();
+      const summarySavedIds = new Set();
+      const savedSemesters = new Set();
+      const skippedDetails = [];
       let createdSubjects = 0;
       let createdGrades = 0;
       let skippedGrades = 0;
@@ -532,21 +543,28 @@ async function nhapHangLoatMonVaDiem(req, res) {
           });
           existingMap.set(key, subject);
           createdSubjects++;
+          savedSemesters.add(subject.hocKy);
+          if (hasSummaryInput) summarySavedIds.add(subject.id);
         } else if (hasSummaryInput) {
+          const updateData = {
+            ...(item.partialSummary.tongKetDiem10 != null ? { tongKetDiem10: item.partialSummary.tongKetDiem10 } : {}),
+            ...(item.partialSummary.tongKetDiem4 != null ? { tongKetDiem4: item.partialSummary.tongKetDiem4 } : {}),
+            ...(item.partialSummary.tongKetDiemChu != null ? { tongKetDiemChu: item.partialSummary.tongKetDiemChu } : {}),
+            ...(item.partialSummary.tichLuy !== undefined ? { tichLuy: item.partialSummary.tichLuy } : {}),
+            ...(item.partialSummary.tinhVaoGpa !== undefined ? { tinhVaoGpa: item.partialSummary.tinhVaoGpa } : {}),
+            ...(item.partialSummary.nguonDiem !== undefined ? { nguonDiem: item.partialSummary.nguonDiem } : {}),
+          };
           subject = await tx.monHoc.update({
             where: { id: subject.id },
-            data: {
-              ...(item.summary.tongKetDiem10 !== undefined ? { tongKetDiem10: item.summary.tongKetDiem10 } : {}),
-              ...(item.summary.tongKetDiem4 !== undefined ? { tongKetDiem4: item.summary.tongKetDiem4 } : {}),
-              ...(item.summary.tongKetDiemChu !== undefined ? { tongKetDiemChu: item.summary.tongKetDiemChu } : {}),
-              ...(item.summary.tichLuy !== undefined ? { tichLuy: item.summary.tichLuy } : {}),
-              ...(item.summary.tinhVaoGpa !== undefined ? { tinhVaoGpa: item.summary.tinhVaoGpa } : {}),
-              ...(item.summary.nguonDiem !== undefined ? { nguonDiem: item.summary.nguonDiem } : {}),
-            },
+            data: updateData,
             include: { diems: true },
           });
           existingMap.set(key, subject);
+          savedSemesters.add(subject.hocKy);
+          summarySavedIds.add(subject.id);
           if (existingIds.has(subject.id)) updatedSubjectIds.add(subject.id);
+        } else {
+          savedSemesters.add(subject.hocKy);
         }
 
         if (item.diems.length) {
@@ -556,8 +574,22 @@ async function nhapHangLoatMonVaDiem(req, res) {
 
           for (const g of item.diems) {
             const gKey = gradeKey(g.loaiDanhGia);
-            if (currentLabels.has(gKey) || currentWeight + g.trongSo > 100 + 1e-8) {
+            if (currentLabels.has(gKey)) {
               skippedGrades++;
+              skippedDetails.push({
+                tenMon: subject.ten,
+                loaiDanhGia: g.loaiDanhGia,
+                lyDo: 'Trùng tên cột điểm đã có',
+              });
+              continue;
+            }
+            if (currentWeight + g.trongSo > 100 + 1e-8) {
+              skippedGrades++;
+              skippedDetails.push({
+                tenMon: subject.ten,
+                loaiDanhGia: g.loaiDanhGia,
+                lyDo: 'Tổng trọng số vượt quá 100%',
+              });
               continue;
             }
             const created = await tx.diem.create({
@@ -575,7 +607,15 @@ async function nhapHangLoatMonVaDiem(req, res) {
         }
       }
 
-      return { createdSubjects, updatedSubjects: updatedSubjectIds.size, createdGrades, skippedGrades };
+      return {
+        createdSubjects,
+        updatedSubjects: updatedSubjectIds.size,
+        summarySubjects: summarySavedIds.size,
+        createdGrades,
+        skippedGrades,
+        skippedDetails,
+        semesters: [...savedSemesters],
+      };
     });
 
     return res.status(201).json({ message: 'Đã lưu danh sách môn học và điểm số.', ...summary });

@@ -17,12 +17,19 @@ async function getSm2Deck(req, res) {
       return res.json({ deck: null });
     }
 
+    const isResetObj = row.cacThe && !Array.isArray(row.cacThe) && typeof row.cacThe === 'object';
+    const cards = Array.isArray(row.cacThe)
+      ? row.cacThe
+      : (isResetObj && Array.isArray(row.cacThe.cards) ? row.cacThe.cards : []);
+    const resetAt = isResetObj && Number.isFinite(Number(row.cacThe.resetAt)) ? Number(row.cacThe.resetAt) : 0;
+
     return res.json({
       deck: {
         version: row.phienBan,
         userId: req.user.id,
         totalReviews: row.tongLuotOn,
-        cards: Array.isArray(row.cacThe) ? row.cacThe : [],
+        cards,
+        ...(resetAt > 0 ? { resetAt } : {}),
         updatedAt: row.capNhatLuc.getTime(),
       },
     });
@@ -91,12 +98,17 @@ async function getEdgeModel(req, res) {
       return res.json({ model: null });
     }
 
+    const rawTasks = row.duLieu && typeof row.duLieu === 'object' ? { ...row.duLieu } : {};
+    const resetAt = Number.isFinite(Number(rawTasks.__resetAt)) ? Number(rawTasks.__resetAt) : 0;
+    delete rawTasks.__resetAt;
+
     return res.json({
       model: {
         version: row.phienBan,
         userId: req.user.id,
         updatedAt: row.capNhatLuc.getTime(),
-        tasks: row.duLieu && typeof row.duLieu === 'object' ? row.duLieu : {},
+        ...(resetAt > 0 ? { resetAt } : {}),
+        tasks: rawTasks,
       },
     });
   } catch (error) {
@@ -125,12 +137,17 @@ async function putEdgeModel(req, res) {
       },
     });
 
+    const rawTasks = row.duLieu && typeof row.duLieu === 'object' ? { ...row.duLieu } : {};
+    const resetAt = Number.isFinite(Number(rawTasks.__resetAt)) ? Number(rawTasks.__resetAt) : 0;
+    delete rawTasks.__resetAt;
+
     return res.json({
       model: {
         version: row.phienBan,
         userId: req.user.id,
         updatedAt: row.capNhatLuc.getTime(),
-        tasks: row.duLieu && typeof row.duLieu === 'object' ? row.duLieu : {},
+        ...(resetAt > 0 ? { resetAt } : {}),
+        tasks: rawTasks,
       },
     });
   } catch (error) {

@@ -4,6 +4,68 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --bg-canvas: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-header: rgba(255, 255, 255, 0.95);
+  --bg-subtle: #F8FAFC;
+  --bg-muted: #F1F5F9;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --text-faint: #64748B;
+  --border-color: #CBD5E1;
+  --focus-ring: #4F46E5;
+}
+
+/* Dịu mắt (nền sáng): nền kem ấm, bề mặt trắng ngà ấm, chữ đậm rõ; không dùng filter/opacity phủ toàn trang */
+.soft {
+  color-scheme: light;
+  --bg-canvas: #F3EDE2;
+  --bg-surface: #FAF6EE;
+  --bg-header: rgba(250, 246, 238, 0.95);
+  --bg-subtle: #EFE7D8;
+  --bg-muted: #E7DEC9;
+  --text-primary: #1F1B16;
+  --text-secondary: #3D362E;
+  --text-muted: #5E5448;
+  --text-faint: #74695B;
+  --border-color: #D8CEBC;
+  --focus-ring: #4338CA;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0F172A;
+  --bg-surface: #1E293B;
+  --bg-header: rgba(30, 41, 59, 0.95);
+  --bg-subtle: #0F172A;
+  --bg-muted: #1E293B;
+  --text-primary: #F1F5F9;
+  --text-secondary: #E2E8F0;
+  --text-muted: #94A3B8;
+  --text-faint: #94A3B8;
+  --border-color: #334155;
+  --focus-ring: #8E98CB;
+}
+
+/* Dịu mắt (nền tối): tông than nâu ấm, giảm độ chói xanh trắng nhưng vẫn giữ độ tương phản rõ */
+.dark.soft {
+  color-scheme: dark;
+  --bg-canvas: #161310;
+  --bg-surface: #221D18;
+  --bg-header: rgba(34, 29, 24, 0.95);
+  --bg-subtle: #1B1713;
+  --bg-muted: #2B241E;
+  --text-primary: #F3ECE1;
+  --text-secondary: #DED4C5;
+  --text-muted: #B2A594;
+  --text-faint: #A39583;
+  --border-color: #3D342B;
+  --focus-ring: #A5B4FC;
+}
+
 @layer base {
   html {
     overflow-y: scroll;
@@ -12,8 +74,8 @@
 
   body {
     font-family: 'Be Vietnam Pro', sans-serif;
-    background-color: #F1F5F9; /* slate-100 canvas for clear card separation in light mode */
-    color: #0f172a; /* slate-900 */
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     line-height: 1.6;
   }
@@ -131,15 +193,110 @@
 }
 
 /* ============================================================
+   Soft Mode (Dịu mắt) — chỉ điều chỉnh nền, bề mặt trung tính,
+   chữ và viền qua CSS variables cho cả nền sáng và nền tối;
+   giữ nguyên màu ngữ nghĩa thu/chi, cảnh báo, biểu đồ.
+   ============================================================ */
+.soft .app-shell .bg-white,
+.soft .bg-white,
+.soft .bg-paper,
+.dark.soft .bg-slate-800,
+.dark.soft .dark\:bg-slate-800,
+.dark.soft .app-shell .bg-slate-800 {
+  background-color: var(--bg-surface);
+}
+
+.soft .app-shell header,
+.soft .bg-white\/95,
+.dark.soft .dark\:bg-slate-800\/95 {
+  background-color: var(--bg-header);
+}
+
+.soft .bg-slate-50,
+.dark.soft .bg-slate-900,
+.dark.soft .dark\:bg-slate-900,
+.dark.soft .dark\:bg-slate-900\/50,
+.dark.soft .dark\:bg-slate-900\/60,
+.dark.soft .app-shell .bg-slate-900 {
+  background-color: var(--bg-subtle);
+}
+
+.soft .bg-slate-100,
+.soft .bg-slate-100\/80,
+.dark.soft .dark\:bg-slate-700\/50,
+.dark.soft .dark\:bg-slate-700 {
+  background-color: var(--bg-muted);
+}
+
+.soft .text-slate-900,
+.soft .text-slate-800,
+.dark.soft .dark\:text-white,
+.dark.soft .dark\:text-slate-100 {
+  color: var(--text-primary);
+}
+
+.soft .text-slate-700,
+.dark.soft .dark\:text-slate-200 {
+  color: var(--text-secondary);
+}
+
+.soft .text-slate-600,
+.soft .text-slate-500,
+.dark.soft .dark\:text-slate-300 {
+  color: var(--text-muted);
+}
+
+.soft .text-slate-400,
+.soft .app-shell .text-slate-400,
+.dark.soft .dark\:text-slate-400,
+.dark.soft .app-shell .text-slate-400 {
+  color: var(--text-faint);
+}
+
+.soft .border,
+.soft .border-t,
+.soft .border-b,
+.soft .border-r,
+.soft .border-slate-100,
+.soft .border-slate-200,
+.soft .border-slate-300,
+.soft .divide-y > * + *,
+.soft .divide-x > * + *,
+.soft .app-shell :is(header, aside),
+.dark.soft .dark\:border-slate-700,
+.dark.soft .dark\:border-slate-700\/60,
+.dark.soft .dark\:border-slate-700\/70,
+.dark.soft .dark\:border-slate-600 {
+  border-color: var(--border-color);
+}
+
+.soft input:not(.picker-input-overlay),
+.soft select,
+.soft textarea,
+.dark.soft input:not(.picker-input-overlay),
+.dark.soft select,
+.dark.soft textarea {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.soft .shell-icon:hover {
+  background-color: var(--bg-muted);
+}
+
+.dark.soft .recharts-default-tooltip {
+  background-color: #221D18 !important;
+  color: #F3ECE1;
+  border: 1px solid #3D342B !important;
+}
+
+/* ============================================================
    WCAG 2.1 Accessibility: Focus Visible & Reduced Motion
    ============================================================ */
 :focus-visible {
-  outline: 2px solid #4F46E5;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-.dark :focus-visible {
-  outline-color: #8E98CB;
 }
 
 :focus:not(:focus-visible) {
@@ -162,33 +319,40 @@
 
 @layer components {
   .shell-icon {
-    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100;
+    @apply inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100;
   }
 }
 
-/* Light mode: crisp surface hierarchy, 1px #CBD5E1 borders on primary cards & inputs, subtle elevation, and readable secondary labels */
-html:not(.dark) .app-shell {
-  background-color: #F1F5F9;
+/* App shell canvas & light mode surface hierarchy */
+.app-shell {
+  background-color: var(--bg-canvas);
 }
-html:not(.dark) .app-shell :is(header, aside) {
+html:not(.dark):not(.soft) .app-shell :is(header, aside) {
   border-color: #CBD5E1;
 }
-html:not(.dark) main .bg-white.rounded-2xl {
+html:not(.dark):not(.soft) main .bg-white.rounded-2xl {
   border-color: #CBD5E1;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
-html:not(.dark) main :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+html:not(.dark):not(.soft) main :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
   border-color: #CBD5E1;
 }
-html:not(.dark) .app-shell .text-slate-500 {
+html:not(.dark):not(.soft) .app-shell .text-slate-500 {
   color: #475569;
+}
+
+/* Native date/month input overlay: show localized label cleanly without native text/selection or icon bleeding over */
+.picker-input-overlay {
+  opacity: 0;
+  background: transparent;
+  color: transparent;
 }
 
 /* Keep small labels readable in both themes. */
 .app-shell .text-slate-400 { color: #64748b; }
-.dark .app-shell .text-slate-400 { color: #94A3B8; }
-.dark .app-shell .bg-slate-800 { background-color: #1E293B; }
-.dark .app-shell .bg-slate-900 { background-color: #0F172A; }
+.dark:not(.soft) .app-shell .text-slate-400 { color: #94A3B8; }
+.dark:not(.soft) .app-shell .bg-slate-800 { background-color: #1E293B; }
+.dark:not(.soft) .app-shell .bg-slate-900 { background-color: #0F172A; }
 .dark .text-ink-500,
 .dark .text-ink-600,
 .dark .text-ink-700,

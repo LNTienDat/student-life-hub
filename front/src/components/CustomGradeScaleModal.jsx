@@ -203,6 +203,10 @@ export default function CustomGradeScaleModal({
           </div>
         )}
 
+        <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          {tr('Quy tắc quy đổi điểm chữ có thể khác nhau theo từng trường. Bảng mặc định chỉ mang tính tham khảo, vui lòng kiểm tra quy chế đào tạo của trường bạn.')}
+        </p>
+
         {error && (
           <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
             {tr(error)}

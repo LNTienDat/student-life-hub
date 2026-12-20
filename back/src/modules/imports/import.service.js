@@ -1,7 +1,7 @@
 const { normalizeSemester } = require('../../utils/semester.util');
 const { isRetryableConflict } = require('../../utils/transaction.util');
 const { assertNoDatedConflicts } = require('../thoikhoabieu/adjustments.service');
-const { overlaps } = require('../thoikhoabieu/conflicts');
+const { findOverlap, formatConflictMessage } = require('../thoikhoabieu/conflicts');
 const ExcelJS = require('exceljs');
 const { Readable } = require('stream');
 
@@ -57,8 +57,22 @@ function validateRow(kind, row) {
   }
   return errors;
 }
+function normText(value) {
+  return String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+}
 function rowKey(kind, row) {
-  return JSON.stringify((kind === 'subjects' ? [row.ten, normalizeSemester(row.hocKy)] : [row.tenMon, normalizeSemester(row.hocKy), row.thu, row.gioBatDau, row.gioKetThuc]).map((value) => typeof value === 'string' ? value.normalize('NFC').toLocaleLowerCase('vi') : value));
+  return JSON.stringify((kind === 'subjects' ? [row.ten, normalizeSemester(row.hocKy)] : [row.tenMon, normalizeSemester(row.hocKy), row.thu, row.gioBatDau, row.gioKetThuc]).map((value) => typeof value === 'string' ? normText(value) : value));
+}
+function timetableExactKey(row) {
+  return JSON.stringify([
+    normText(row.tenMon),
+    normText(normalizeSemester(row.hocKy)),
+    Number(row.thu),
+    String(row.gioBatDau || '').trim(),
+    String(row.gioKetThuc || '').trim(),
+    normText(row.phongHoc),
+    normText(row.giangVien),
+  ]);
 }
 
 // Reject oversized compressed workbooks before ExcelJS expands their contents.
@@ -127,10 +141,17 @@ async function parseUpload({ kind, filename, content }) {
       data.hocKy = normalizeSemester(data.hocKy);
       errors.push(...validateRow(kind, data));
     } catch (error) { errors.push(error.message); }
-    const key = rowKey(kind, data);
-    if (seen.has(key)) errors.push('Trùng với một dòng khác trong tệp.');
-    seen.add(key);
-    rows.push({ line: number, data, errors, skip: false });
+    let skip = false;
+    if (kind === 'timetable') {
+      const exactKey = timetableExactKey(data);
+      if (seen.has(exactKey)) skip = true;
+      else seen.add(exactKey);
+    } else {
+      const key = rowKey(kind, data);
+      if (seen.has(key)) errors.push('Trùng với một dòng khác trong tệp.');
+      seen.add(key);
+    }
+    rows.push({ line: number, data, errors, skip });
   });
   return { kind, columns: activeCols, rows };
 }
@@ -138,8 +159,22 @@ async function parseUpload({ kind, filename, content }) {
 async function checkExisting(client, userId, preview) {
   const model = preview.kind === 'subjects' ? client.monHoc : client.thoiKhoaBieu;
   const existing = await model.findMany({ where: { idNguoiDung: userId } });
-  const keys = new Set(existing.map((row) => rowKey(preview.kind, row)));
-  return { ...preview, rows: preview.rows.map((row) => ({ ...row, skip: !row.errors.length && keys.has(rowKey(preview.kind, row.data)) })) };
+  if (preview.kind === 'subjects') {
+    const keys = new Set(existing.map((row) => rowKey(preview.kind, row)));
+    return { ...preview, rows: preview.rows.map((row) => ({ ...row, skip: !row.errors.length && keys.has(rowKey(preview.kind, row.data)) })) };
+  }
+  const existingKeys = new Set(existing.map((row) => timetableExactKey(row)));
+  const seenInBatch = new Set();
+  return {
+    ...preview,
+    rows: preview.rows.map((row) => {
+      if (row.errors.length) return { ...row, skip: false };
+      const exactKey = timetableExactKey(row.data);
+      const isDup = existingKeys.has(exactKey) || seenInBatch.has(exactKey);
+      seenInBatch.add(exactKey);
+      return { ...row, skip: isDup };
+    }),
+  };
 }
 
 async function commitImport(prisma, userId, preview) {
@@ -174,7 +209,8 @@ async function commitImport(prisma, userId, preview) {
         if (checked.kind === 'timetable' && data.length) {
           const schedules = await tx.thoiKhoaBieu.findMany({ where: { idNguoiDung: userId } });
           for (const row of data) {
-            if (schedules.some(other => overlaps(row, other))) throw new Error(`Lịch của ${row.tenMon} bị trùng giờ. Chưa nhập dòng nào.`);
+            const conflict = findOverlap(row, schedules);
+            if (conflict) throw new Error(`Lịch của ${row.tenMon} bị trùng giờ: ${formatConflictMessage(conflict)}. Chưa nhập dòng nào.`);
             schedules.push(row);
           }
         }

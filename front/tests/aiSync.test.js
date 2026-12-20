@@ -276,3 +276,38 @@ test('offline card deletion tombstones persist across loadDeck and prevent resur
   assert.equal(resaved.added, 1);
   assert.equal(loadDeck(15, store).deleted.length, 0);
 });
+
+test('mergeStudyDecks and mergeEdgeModels drop pre-reset local state when remote has resetAt', () => {
+  const store = createMemoryStorage();
+  const beforeReset = Date.now() - 10000;
+  saveFlashcardsToDeck(21, {
+    docId: 'doc-21',
+    flashcards: [{ id: 'old-1', matTruoc: 'Old Q', matSau: 'Old A' }],
+  }, beforeReset, store);
+  trainFinanceSample({ userId: 21, loai: 'chi', danhMuc: 'an_uong', moTa: 'cà phê 30k', soTien: 30000, storage: store });
+
+  const resetAt = Date.now();
+  const deckResult = mergeStudyDecks(loadDeck(21, store), {
+    version: 1,
+    userId: 21,
+    totalReviews: 0,
+    cards: [],
+    resetAt,
+  }, 21);
+  assert.equal(deckResult.changedLocal, true);
+  assert.equal(deckResult.needsPush, false);
+  assert.equal(deckResult.deck.cards.length, 0);
+
+  const localEdge = exportEdgeModel(21, store);
+  localEdge.updatedAt = beforeReset;
+  const edgeResult = mergeEdgeModels(localEdge, {
+    version: 1,
+    userId: 21,
+    updatedAt: resetAt,
+    resetAt,
+    tasks: {},
+  }, 21);
+  assert.equal(edgeResult.changedLocal, true);
+  assert.equal(edgeResult.needsPush, false);
+  assert.equal(edgeResult.model.tasks.finance_chi.userSamples, 0);
+});

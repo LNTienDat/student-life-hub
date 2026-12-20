@@ -51,7 +51,7 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
         onClick={openChange}
         aria-label={actionLabel}
         title={titleText}
-        className="inline-flex h-10 max-w-[11rem] sm:max-w-[18rem] lg:max-w-[26rem] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 text-xs sm:text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:bg-slate-700 transition-colors"
+        className="inline-flex h-10 max-w-[11rem] sm:max-w-[18rem] lg:max-w-[26rem] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 min-[440px]:px-3 text-xs sm:text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:bg-slate-700 transition-colors"
       >
         <GraduationCap className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
         <span className="hidden min-[440px]:inline max-w-[7.5rem] sm:max-w-[14rem] lg:max-w-[22rem] truncate">{currentSemester || tr('Tất cả học kỳ')}</span>

@@ -97,3 +97,31 @@ test('solveTargetGpaPath calculates achievable, reached, and unreachable target 
   assert.equal(reached.alreadyReached, true);
   assert.equal(reached.achievable, true);
 });
+
+test('simulateWhatIfGpa matches overview rounding at 8.995 boundary (7.02*1 + 9.39*5)/6 -> 9.00 Xuất sắc', () => {
+  const subjects = [
+    { id: 1, ten: 'Môn 1', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem10: 7.02, diems: [] },
+    { id: 2, ten: 'Môn 2', tinChi: 5, nguonDiem: 'tong_ket', tongKetDiem10: 9.39, diems: [] },
+  ];
+  const sim = simulateWhatIfGpa({ subjects, scaleId: '8_level' });
+  assert.equal(sim.current.gpa10, 9.0);
+  assert.equal(sim.current.classification10, 'Xuất sắc');
+  assert.equal(sim.simulated.gpa10, 9.0);
+  assert.equal(sim.simulated.classification10, 'Xuất sắc');
+
+  // Override below boundary: (7.01*1 + 9.39*5)/6 = 8.9933... -> 8.99 Giỏi
+  const below = simulateWhatIfGpa({ subjects, overrides: { 1: 7.01 }, scaleId: '8_level' });
+  assert.equal(below.simulated.gpa10, 8.99);
+  assert.equal(below.simulated.classification10, 'Giỏi');
+
+  // Scale-10-only subjects (with unmapped official summary or component) and scale-4 boundary
+  const scale4Boundary = [
+    { id: 1, ten: 'Môn A', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem4: 3.59, diems: [] },
+    { id: 2, ten: 'Môn B', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem4: 3.60, diems: [] },
+  ];
+  const sim4 = simulateWhatIfGpa({ subjects: scale4Boundary, scaleId: '8_level' });
+  assert.equal(sim4.current.gpa4, 3.6);
+  assert.equal(sim4.current.classification, 'Xuất sắc');
+  assert.equal(sim4.simulated.gpa4, 3.6);
+  assert.equal(sim4.simulated.classification, 'Xuất sắc');
+});

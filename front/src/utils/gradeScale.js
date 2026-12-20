@@ -173,8 +173,8 @@ export function calcSubjectAverage10(diems) {
   }
   if (totalWeight <= 0) return { diem10: null, totalWeight: 0 };
   return {
-    diem10: Math.round((weightedSum / totalWeight) * 100) / 100,
-    totalWeight: Math.round(totalWeight * 100) / 100,
+    diem10: roundGpa(weightedSum / totalWeight),
+    totalWeight: roundGpa(totalWeight),
   };
 }
 
@@ -224,14 +224,34 @@ export function convertInputTo10(value, inputScale = '10', scaleId = '8_level', 
   return Math.round(num * 100) / 100;
 }
 
+export function roundGpa(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  if (n === 0) return 0;
+  // Bù sai số biểu diễn IEEE-754 tại mốc nửa phần trăm (.xx5, ví dụ 53.97 / 6 = 8.994999999999999)
+  return Math.round(n * 100 + Math.sign(n) * 1e-10) / 100;
+}
+
 export function classifyGpa4(gpa4) {
-  const n = Number(gpa4);
-  if (!Number.isFinite(n)) return '';
-  if (n >= 3.6) return 'Xuất sắc';
-  if (n >= 3.2) return 'Giỏi';
-  if (n >= 2.5) return 'Khá';
-  if (n >= 2.0) return 'Trung bình';
-  return 'Cần cải thiện';
+  const rounded = roundGpa(gpa4);
+  if (rounded === null) return '';
+  if (rounded >= 3.6) return 'Xuất sắc';
+  if (rounded >= 3.2) return 'Giỏi';
+  if (rounded >= 2.5) return 'Khá';
+  if (rounded >= 2.0) return 'Trung bình';
+  if (rounded >= 1.0) return 'Yếu';
+  return 'Kém';
+}
+
+export function classifyGpa10(gpa10) {
+  const rounded = roundGpa(gpa10);
+  if (rounded === null) return '';
+  if (rounded >= 9.0) return 'Xuất sắc';
+  if (rounded >= 8.0) return 'Giỏi';
+  if (rounded >= 7.0) return 'Khá';
+  if (rounded >= 5.0) return 'Trung bình';
+  if (rounded >= 4.0) return 'Yếu';
+  return 'Kém';
 }
 
 function findTierBy10(diem10, tiers) {
@@ -495,8 +515,8 @@ export function calcOverallGpa(monHocs = [], scaleId = '8_level', customTiersOve
     hasGrades: credits10 > 0 || credits4 > 0,
     hasScale10Grades: credits10 > 0,
     hasScale4Grades: credits4 > 0,
-    gpa10: credits10 > 0 ? Math.round((sum10 / credits10) * 100) / 100 : null,
-    gpa4: credits4 > 0 ? Math.round((sum4 / credits4) * 100) / 100 : null,
+    gpa10: credits10 > 0 ? roundGpa(sum10 / credits10) : null,
+    gpa4: credits4 > 0 ? roundGpa(sum4 / credits4) : null,
     credits10,
     credits4,
     gpaEligibleCredits,

@@ -10,7 +10,7 @@ const SESSIONS = [
   { key: 'toi', label: 'Tối', hint: '18:00 – 23:59', match: time => time >= '18:00' },
 ];
 
-function TimetableCard({ bh, onSua, onXoa, onEditExam, readOnly, disabled }) {
+function TimetableCard({ bh, showSemester = false, onSua, onXoa, onEditExam, readOnly, disabled }) {
   useLanguage();
   if (bh.isExam) {
     const timePart = bh.gioKetThuc ? `${bh.gioBatDau} – ${bh.gioKetThuc}` : bh.gioBatDau;
@@ -60,6 +60,11 @@ function TimetableCard({ bh, onSua, onXoa, onEditExam, readOnly, disabled }) {
       )}`}
     >
       <h4 className="font-bold text-sm leading-snug mb-2 break-words [overflow-wrap:anywhere]">{bh.tenMon}</h4>
+      {showSemester && bh.hocKy && (
+        <p className="mb-1.5 inline-flex w-fit items-center rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-black/25 dark:text-slate-200">
+          {bh.hocKy}
+        </p>
+      )}
       <div className="space-y-1.5 text-xs font-medium opacity-90">
         <div className="flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -115,7 +120,7 @@ function TimetableCard({ bh, onSua, onXoa, onEditExam, readOnly, disabled }) {
   );
 }
 
-function TimetableGrid({ buoiTheoThu = {}, weekStart = '', todayIso = '', onSua, onXoa, onEditExam, readOnly = false, disabled = false }) {
+function TimetableGrid({ buoiTheoThu = {}, weekStart = '', todayIso = '', showSemester = false, onSua, onXoa, onEditExam, readOnly = false, disabled = false }) {
   useLanguage();
   const activeSessions = SESSIONS.filter(session =>
     CAC_THU.some(day => (buoiTheoThu[day.gia] || []).some(item => session.match(item.gioBatDau || '07:00')))
@@ -219,6 +224,7 @@ function TimetableGrid({ buoiTheoThu = {}, weekStart = '', todayIso = '', onSua,
                           <TimetableCard
                             key={bh.occurrenceId || bh.id}
                             bh={bh}
+                            showSemester={showSemester}
                             onSua={onSua}
                             onXoa={onXoa}
                             onEditExam={onEditExam}

@@ -57,16 +57,15 @@ export default function CategorySelect({
         <button
           type="button"
           title={tr('Quản lý danh mục')}
-          aria-label={tr('Quản lý danh mục ') + (loai === 'chi' ? tr('chi tiêu') : tr('thu nhập'))}
+          aria-label={tr('Quản lý danh mục')}
           disabled={disabled}
           onClick={(e) => {
             e.preventDefault();
             setManageOpen(true);
           }}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 text-sm font-medium text-ink-600 hover:bg-ink-50 disabled:opacity-50 dark:text-ink-300 dark:hover:bg-slate-700"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-ink-600 hover:bg-ink-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-ink-300 dark:hover:bg-slate-700"
         >
           <Settings2 className="h-4 w-4" aria-hidden="true" />
-          <span>{tr('Quản lý')}</span>
         </button>
       </div>
       {error && (

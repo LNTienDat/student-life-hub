@@ -1,7 +1,16 @@
 (function () {
   try {
     var saved = localStorage.getItem('theme');
-    var isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (isDark) document.documentElement.classList.add('dark');
+    var savedEye = localStorage.getItem('eyeComfort');
+    var root = document.documentElement;
+    var eyeComfort = savedEye === '1' || (savedEye === null && saved === 'soft');
+    var isDark = saved === 'dark' || ((!saved || saved === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+    root.classList.remove('dark', 'soft');
+    if (isDark) root.classList.add('dark');
+    if (eyeComfort) root.classList.add('soft');
+
+    root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    root.setAttribute('data-eye-comfort', eyeComfort ? 'on' : 'off');
   } catch { /* Theme initialization is optional. */ }
 })();

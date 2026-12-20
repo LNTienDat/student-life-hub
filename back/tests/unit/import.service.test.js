@@ -78,3 +78,40 @@ test('subjects CSV supports optional summary columns diem10, diem4, diemChu and 
   const invalidCsv = await parseUpload(csv('ten,tinChi,hocKy,diem10,diem4,diemChu\nBad,3,HK1,11,5,ZZZ'));
   expect(invalidCsv.rows[0].errors).toHaveLength(3);
 });
+
+
+test('timetable conflicts block overlapping slots with specific session details and allow adjacent slots or different semesters', () => {
+  const { findOverlap, formatConflictMessage } = require('../../src/modules/thoikhoabieu/conflicts');
+  const existing = [{ tenMon: 'Vật lý', thu: 2, gioBatDau: '07:00', gioKetThuc: '09:00', hocKy: 'HK1 2026-2027' }];
+  const sameSlot = { tenMon: 'Hóa học', thu: 2, gioBatDau: '07:00', gioKetThuc: '09:00', hocKy: 'HK1 2026–2027' };
+  const conflict = findOverlap(sameSlot, existing);
+  expect(conflict).toBeTruthy();
+  expect(formatConflictMessage(conflict)).toBe('Trùng Vật lý · Thứ 2, 07:00–09:00');
+
+  const adjacent = { tenMon: 'Toán', thu: 2, gioBatDau: '09:00', gioKetThuc: '11:00', hocKy: 'HK1 2026-2027' };
+  expect(findOverlap(adjacent, existing)).toBeNull();
+
+  const otherSemester = { tenMon: 'Hóa học', thu: 2, gioBatDau: '07:00', gioKetThuc: '09:00', hocKy: 'HK2 2026-2027' };
+  expect(findOverlap(otherSemester, existing)).toBeNull();
+});
+
+test('timetable import skips identical duplicate rows within the same file while keeping the first', async () => {
+  const dupCsv = csv('tenMon,thu,gioBatDau,gioKetThuc,phongHoc,giangVien,hocKy\nVật lý,2,07:00,09:00,A101,Thầy A,HK1\nVật lý,2,07:00,09:00,A101,Thầy A,HK1', 'timetable');
+  const preview = await parseUpload(dupCsv);
+  expect(preview.rows[0].errors).toEqual([]);
+  expect(preview.rows[0].skip).toBe(false);
+  expect(preview.rows[1].errors).toEqual([]);
+  expect(preview.rows[1].skip).toBe(true);
+
+  const saved = [];
+  const tx = {
+    thoiKhoaBieu: {
+      findMany: jest.fn(async () => saved),
+      createMany: jest.fn(async ({ data }) => saved.push(...data)),
+    },
+    dieuChinhLich: { findMany: jest.fn(async () => []) },
+  };
+  const prisma = { $transaction: jest.fn(async (op) => op(tx)) };
+  const result = await commitImport(prisma, 42, preview);
+  expect(result).toEqual({ count: 1, skipped: 1 });
+});

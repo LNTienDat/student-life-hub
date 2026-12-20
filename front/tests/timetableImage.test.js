@@ -42,7 +42,10 @@ test('existing duplicates are skipped; within-file and existing overlaps block b
   const existing=[{...row(),hocKy:'HK1'}];assert.equal(validateImageRows([row()],'HK1',existing)[0].duplicate,true);
   assert.match(validateImageRows([row({tenMon:'Khác',gioBatDau:'08:00'})],'HK1',existing)[0].errors.join(' '),/Trùng/);
   assert.deepEqual(validateImageRows([row({gioBatDau:'09:00',gioKetThuc:'10:00'})],'HK1',existing)[0].errors,[]);
-  assert.match(validateImageRows([row(),row({id:'r2'})],'HK1')[1].errors.join(' '),/Trùng/);
+  const withinFileDup = validateImageRows([row(),row({id:'r2'})],'HK1');
+  assert.equal(withinFileDup[0].duplicate,false);assert.equal(withinFileDup[1].duplicate,true);assert.deepEqual(withinFileDup[1].errors,[]);
+  assert.match(validateImageRows([row(),row({id:'r2',phongHoc:'B202'})],'HK1')[1].errors.join(' '),/Trùng/);
+  assert.match(validateImageRows([row(),row({id:'r2',tenMon:'Vật lý'})],'HK1')[1].errors.join(' '),/Trùng/);
   assert.deepEqual(validateImageRows([row()],'HK2',existing)[0].errors,[]);
   assert.match(validateImageRows([row({tenMon:'Khác'})],'HK1',[{...existing[0],hocKy:''}])[0].errors.join(' '),/Trùng/);
 });
@@ -188,4 +191,29 @@ test('repairs O/l/I digits and comma clock separators, and recognizes general bu
     text: 'Kỹ thuật phần mềm\n07:00 - 09:30\nP.A101',
   }, 2);
   assert.equal(prefixedRoom[0].phongHoc, 'A101');
+});
+
+
+test('filters out session band headers such as Sang 06:00-12:00 from OCR output', () => {
+  const rows = extractImageTimetable({
+    text: 'Thứ 2\nSáng 06:00–12:00\nVật lý\n07:00 - 09:00\nPhòng D2\nChiều 12:00-18:00\nTối\n18:00 - 23:59',
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].tenMon, 'Vật lý');
+  assert.equal(rows[0].gioBatDau, '07:00');
+  assert.equal(rows[0].gioKetThuc, '09:00');
+});
+
+test('validateImageRows flags both conflicting draft rows with specific conflict details and allows adjacent slots', () => {
+  const first = row({ id: 'a', tenMon: 'Vật lý', thu: 2, gioBatDau: '07:00', gioKetThuc: '09:00' });
+  const second = row({ id: 'b', tenMon: 'Hóa học', thu: 2, gioBatDau: '07:00', gioKetThuc: '09:00' });
+  const checks = validateImageRows([first, second], 'HK1 2026-2027', []);
+  assert.match(checks[0].errors.join(' '), /Trùng Hóa học · Thứ 2, 07:00–09:00/);
+  assert.match(checks[1].errors.join(' '), /Trùng Vật lý · Thứ 2, 07:00–09:00/);
+  assert.equal(checks[0].conflict?.source, 'draft');
+
+  const adjacent = row({ id: 'c', tenMon: 'Toán', thu: 2, gioBatDau: '09:00', gioKetThuc: '11:00' });
+  const adjChecks = validateImageRows([first, adjacent], 'HK1 2026-2027', []);
+  assert.deepEqual(adjChecks[0].errors, []);
+  assert.deepEqual(adjChecks[1].errors, []);
 });

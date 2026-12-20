@@ -6,6 +6,8 @@ import {
   toLetterGrade,
   convertInputTo10,
   classifyGpa4,
+  classifyGpa10,
+  roundGpa,
   calcOverallGpa,
   validateCustomTiers,
   loadGradePrefs,
@@ -48,6 +50,20 @@ test('calcOverallGpa summarizes credits, GPA 10/4, passed, and risk subjects acc
   assert.equal(res.passedCount, 2);
   assert.equal(res.riskCount, 1);
   assert.equal(classifyGpa4(3.25), 'Giỏi');
+  assert.equal(classifyGpa4(3.595), 'Xuất sắc');
+  assert.equal(classifyGpa4(3.6), 'Xuất sắc');
+  assert.equal(classifyGpa4(3.2), 'Giỏi');
+  assert.equal(classifyGpa4(2.5), 'Khá');
+  assert.equal(classifyGpa4(2.0), 'Trung bình');
+  assert.equal(classifyGpa4(1.0), 'Yếu');
+  assert.equal(classifyGpa4(0.99), 'Kém');
+  assert.equal(classifyGpa10(8.995), 'Xuất sắc');
+  assert.equal(classifyGpa10(9.0), 'Xuất sắc');
+  assert.equal(classifyGpa10(8.0), 'Giỏi');
+  assert.equal(classifyGpa10(7.0), 'Khá');
+  assert.equal(classifyGpa10(5.0), 'Trung bình');
+  assert.equal(classifyGpa10(4.0), 'Yếu');
+  assert.equal(classifyGpa10(3.99), 'Kém');
   assert.equal(calcSubjectAverage10(subjects[0].diems).totalWeight, 100);
 });
 
@@ -131,4 +147,36 @@ test('grade preferences stay isolated per account in localStorage', () => {
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test('calcOverallGpa rounds half-cent IEEE-754 boundary (7.02*1 + 9.39*5)/6 = 8.995 to 9.00 Xuất sắc without premature rounding', () => {
+  const boundarySubjects = [
+    { ten: 'Môn 1', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem10: 7.02, diems: [] },
+    { ten: 'Môn 2', tinChi: 5, nguonDiem: 'tong_ket', tongKetDiem10: 9.39, diems: [] },
+  ];
+  const boundaryOverview = calcOverallGpa(boundarySubjects, '8_level');
+  assert.equal(boundaryOverview.gpa10, 9.0);
+  assert.equal(classifyGpa10(boundaryOverview.gpa10), 'Xuất sắc');
+
+  // Below half-cent must stay at 8.99 -> Giỏi (must not round up prematurely)
+  const belowBoundarySubjects = [
+    { ten: 'Môn 1', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem10: 7.01, diems: [] },
+    { ten: 'Môn 2', tinChi: 5, nguonDiem: 'tong_ket', tongKetDiem10: 9.39, diems: [] },
+  ];
+  const belowOverview = calcOverallGpa(belowBoundarySubjects, '8_level');
+  assert.equal(belowOverview.gpa10, 8.99);
+  assert.equal(classifyGpa10(belowOverview.gpa10), 'Giỏi');
+  assert.equal(roundGpa(8.9949), 8.99);
+  assert.equal(classifyGpa10(8.9949), 'Giỏi');
+
+  // Scale 4 half-cent boundary: (3.59*1 + 3.60*1)/2 = 3.595 -> 3.60 Xuất sắc vs 3.5949 -> 3.59 Giỏi
+  const scale4Boundary = [
+    { ten: 'Môn A', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem4: 3.59, diems: [] },
+    { ten: 'Môn B', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiem4: 3.60, diems: [] },
+  ];
+  const ov4 = calcOverallGpa(scale4Boundary, '8_level');
+  assert.equal(ov4.gpa4, 3.6);
+  assert.equal(classifyGpa4(ov4.gpa4), 'Xuất sắc');
+  assert.equal(roundGpa(3.5949), 3.59);
+  assert.equal(classifyGpa4(3.5949), 'Giỏi');
 });

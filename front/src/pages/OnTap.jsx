@@ -47,9 +47,6 @@ export default function OnTap() {
         <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">
           {tr('Ôn tập')}
         </h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {tr('Ôn thẻ ghi nhớ theo lịch lặp lại ngắt quãng hoặc tạo bộ câu hỏi từ tài liệu của bạn.')}
-        </p>
       </header>
 
       {loadError && (

@@ -4,7 +4,7 @@ import { Clock, MapPin, User, Edit2, Trash2, AlertTriangle, Calendar } from 'luc
 import { CAC_THU, mauChoMon } from './timetableUtils';
 import { addDays, shortVietnamDate } from './weekUtils';
 
-function TimetableMobile({ buoiTheoThu = {}, weekStart = '', todayIso = '', onSua, onXoa, onEditExam, readOnly = false, disabled = false }) {
+function TimetableMobile({ buoiTheoThu = {}, weekStart = '', todayIso = '', showSemester = false, onSua, onXoa, onEditExam, readOnly = false, disabled = false }) {
   useLanguage();
   return (
     <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -76,7 +76,11 @@ function TimetableMobile({ buoiTheoThu = {}, weekStart = '', todayIso = '', onSu
                 <div key={bh.occurrenceId||bh.id} className={`relative rounded-xl p-3 border ${mauChoMon(bh.tenMon)}`}>
                   <div className="flex flex-wrap justify-between items-start gap-2 mb-2">
                     <h4 className="min-w-0 basis-full flex-1 break-words [overflow-wrap:anywhere] font-bold text-base leading-tight">{bh.tenMon}</h4>
-
+                    {showSemester && bh.hocKy && (
+                      <span className="inline-flex items-center rounded-md bg-white/70 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-black/25 dark:text-slate-200">
+                        {bh.hocKy}
+                      </span>
+                    )}
                   </div>
                   {bh.daDieuChinh&&<p className="mt-2 text-xs font-semibold">{tr("Đã đổi riêng ngày ")}{bh.ngayHoc}</p>}
                   {bh.overlapWithExam && (

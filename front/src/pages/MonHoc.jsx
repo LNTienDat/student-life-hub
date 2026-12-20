@@ -1,4 +1,5 @@
-import { t as tr } from '../i18n/language';
+import { t as tr, getLocale } from '../i18n/language';
+import { normalizeSemester } from '../utils/semester';
 import useLanguage from '../hooks/useLanguage';
 import useSessionDraft from '../hooks/useSessionDraft';
 import DataLoadError from '../components/DataLoadError';
@@ -19,12 +20,13 @@ import academicService from '../services/academicService';
 import { clearCache } from '../services/apiCache';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../context/ToastContext';
-import { BookOpen, Plus, Target, Download, Camera, CalendarSync, FileSpreadsheet, Settings, TrendingUp } from 'lucide-react';
+import { BookOpen, Plus, Download, Camera, CalendarSync, FileSpreadsheet, Settings, TrendingUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import {
   loadGradePrefs,
   saveGradePrefs,
   calcOverallGpa,
   classifyGpa4,
+  classifyGpa10,
 } from '../utils/gradeScale';
 
 const SubjectGpaChart = lazy(() => import('./monhoc/SubjectGpaChart'));
@@ -46,7 +48,7 @@ const DEFAULT_GRADE_DRAFT = {
 function MonHoc() {
   useLanguage();
   const { user } = useAuth();
-  const [semester] = useSemester();
+  const [semester, setSemester] = useSemester();
   const { currentSemester } = useCurrentSemester();
   const [gradePrefs, setGradePrefs] = useState(() => loadGradePrefs(user?.id));
   const [danhSach, setDanhSach] = useState([]);
@@ -112,6 +114,7 @@ function MonHoc() {
   const [dangXuatPDF, setDangXuatPDF] = useState(false);
   const [subjectViewMode, setSubjectViewMode] = useState('compact');
   const [toggledSubjectIds, setToggledSubjectIds] = useState(() => new Set());
+  const [gpaDetailsOpen, setGpaDetailsOpen] = useState(false);
 
   function switchSubjectViewMode(nextMode) {
     setSubjectViewMode(nextMode);
@@ -257,7 +260,8 @@ function MonHoc() {
       setHienFormThem(false);
       setDangSuaId(null);
       setGradeDraft(DEFAULT_GRADE_DRAFT);
-      taiDuLieu();
+      if (semester && normalizeSemester(hocKy) !== semester) setSemester(hocKy.trim());
+      else taiDuLieu();
     } catch (error) {
       console.error(error);
       hienToast('error', error.response?.data?.message || 'Có lỗi xảy ra, vui lòng thử lại sau.');
@@ -394,8 +398,7 @@ function MonHoc() {
         value: `${diem.diem} điểm`,
         extra: `Trọng số ${diem.trongSo}%`,
       },
-      message:
-        'Bạn có chắc muốn xóa cột điểm này? Thao tác này sẽ tự động cập nhật lại điểm trung bình (GPA) của môn học.',
+      message: `Bạn có chắc muốn xóa khoản điểm "${diem.loaiDanhGia}"? Thao tác này sẽ tự động cập nhật lại điểm của môn học.`,
       confirmText: 'Xác nhận xóa điểm',
       cancelText: 'Hủy bỏ',
       type: 'danger',
@@ -446,200 +449,253 @@ function MonHoc() {
     }
   }
 
+  const locale = getLocale();
+  const formatGpa = (val) => val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   const gpaDisplayText = !overview.hasGrades
     ? '--'
     : gradePrefs.displayMode === '4'
-      ? (overview.gpa4 !== null ? `${overview.gpa4.toFixed(2)} / 4` : tr('Chưa có điểm hệ 4'))
-      : (overview.gpa10 !== null ? `${overview.gpa10.toFixed(2)} / 10` : tr('Chưa có điểm hệ 10'));
+      ? (overview.gpa4 !== null ? `${formatGpa(overview.gpa4)} / 4` : tr('Chưa có điểm hệ 4'))
+      : (overview.gpa10 !== null ? `${formatGpa(overview.gpa10)} / 10` : tr('Chưa có điểm hệ 10'));
 
   const activeScaleCredits = gradePrefs.displayMode === '4' ? overview.credits4 : overview.credits10;
   const gpaScopeLabel = overview.gpaEligibleCredits > 0 && activeScaleCredits < overview.gpaEligibleCredits
-    ? tr('GPA hệ {0} trên {1}/{2} tín chỉ', gradePrefs.displayMode, activeScaleCredits, overview.gpaEligibleCredits)
+    ? tr('GPA hệ {0} tính trên {1}/{2} tín chỉ đủ điều kiện', gradePrefs.displayMode, activeScaleCredits, overview.gpaEligibleCredits)
     : '';
+
+  const addSubjectMenuItems = [
+    {
+      key: 'transcript',
+      label: tr('Quét bảng điểm'),
+      icon: Camera,
+      iconClassName: 'text-indigo-600',
+      onClick: () => setTranscriptOpen(true),
+    },
+    {
+      key: 'file',
+      label: tr('Nhập từ tệp'),
+      icon: FileSpreadsheet,
+      iconClassName: 'text-emerald-600',
+      onClick: () => setCsvOpen((prev) => !prev),
+    },
+    {
+      key: 'timetable',
+      label: tr('Lấy từ lịch học'),
+      icon: CalendarSync,
+      iconClassName: 'text-sky-600',
+      onClick: () => setSyncTimetableOpen(true),
+    },
+  ];
+
+  const groupedSubjects = useMemo(() => {
+    if (semester) return [{ key: semester, label: '', items: danhSach }];
+    const map = new Map();
+    for (const mon of danhSach) {
+      const key = mon.hocKy || tr('Chưa xếp kỳ');
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(mon);
+    }
+    return [...map.entries()].map(([key, items]) => ({ key, label: key, items }));
+  }, [danhSach, semester]);
+
+  const renderSubjectRow = (mon) => {
+    const isExpanded =
+      monThemDiemId === mon.id ||
+      (subjectViewMode === 'compact'
+        ? toggledSubjectIds.has(mon.id)
+        : !toggledSubjectIds.has(mon.id));
+    return (
+      <SubjectCard
+        key={mon.id}
+        mon={mon}
+        expanded={isExpanded}
+        onToggleExpand={() => toggleSubjectExpand(mon.id)}
+        scaleId={gradePrefs.scaleId}
+        customTiers={gradePrefs.customTiers}
+        hideSemester={Boolean(semester)}
+        displayMode={gradePrefs.displayMode}
+        defaultInputScale={gradePrefs.displayMode === '4' ? '4' : '10'}
+        monThemDiemId={monThemDiemId}
+        dangSuaDiemId={dangSuaDiemId}
+        loaiDanhGia={loaiDanhGia}
+        diemSo={diemSo}
+        trongSo={trongSo}
+        onOpenAddGrade={moFormThemDiem}
+        onOpenEditGrade={moFormSuaDiem}
+        onCloseGradeForm={() => {
+          setMonThemDiemId(null);
+          setDangSuaDiemId(null);
+        }}
+        onLoaiDanhGiaChange={setLoaiDanhGia}
+        onDiemSoChange={setDiemSo}
+        onTrongSoChange={setTrongSo}
+        onSubmitGrade={xuLyLuuDiem}
+        onOpenPredict={setPredictSubject}
+        onEditSummary={(m) => moFormSua(m, true)}
+        onSwitchGradeSource={doiNguonDiem}
+        saving={saving}
+        onDeleteGrade={yeuCauXoaDiem}
+        onEditSubject={moFormSua}
+        onDeleteSubject={yeuCauXoaMon}
+      />
+    );
+  };
 
   return (
     <>
       <div className="w-full min-w-0 space-y-5 pb-12">
-        <StudySectionTabs activeTab="grades" />
+        <header className="space-y-3">
+          <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">
+            {tr('Học tập')}
+          </h1>
+          <StudySectionTabs activeTab="grades" />
+        </header>
 
-        {/* Header & Tiện ích */}
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">{tr("Học tập")}</h1>
-              <div className="md:hidden">
-                <SplitActionButton
-                  mode="split"
-                  label={tr('Thêm môn')}
-                  icon={Plus}
-                  expanded={hienFormThem}
-                  menuAriaLabel={tr('Tùy chọn thêm môn học')}
-                  onPrimaryClick={moFormThem}
-                  buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
-                  menuItems={[
-                    {
-                      key: 'transcript',
-                      label: tr('Nhập bảng điểm từ ảnh'),
-                      icon: Camera,
-                      iconClassName: 'text-indigo-600',
-                      onClick: () => setTranscriptOpen(true),
-                    },
-                    {
-                      key: 'file',
-                      label: tr('Nhập từ file'),
-                      icon: FileSpreadsheet,
-                      iconClassName: 'text-emerald-600',
-                      onClick: () => setCsvOpen((prev) => !prev),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-
-              <p className="text-sm text-slate-500 dark:text-slate-400">{tr("Quản lý tiến độ học tập, nhập bảng điểm từ ảnh và theo dõi GPA hệ 10 / hệ 4")}</p>
-            </div>
+        {/* Lỗi cập nhật khi đã có dữ liệu trước đó */}
+        {loadError && hasLoaded && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+            <span>{tr('Chưa tải được môn học')}: {loadError}</span>
+            <button
+              type="button"
+              onClick={taiDuLieu}
+              className="font-semibold underline hover:no-underline"
+            >
+              {tr('Thử lại')}
+            </button>
           </div>
+        )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setWhatIfOpen(true)}
-              className="flex min-h-11 justify-center items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 whitespace-nowrap transition-colors"
-            >
-              <TrendingUp className="h-4 w-4 shrink-0" />{tr("Giả lập GPA")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSyncTimetableOpen(true)}
-              className="flex min-h-11 justify-center items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition-colors"
-            >
-              <CalendarSync className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />{tr("Từ Lịch học")}
-            </button>
-            <button
-              type="button"
-              onClick={xuLyXuatBangDiem}
-              disabled={dangXuatPDF || danhSach.length === 0}
-              className="flex min-h-11 justify-center items-center gap-1.5 px-3.5 py-2 rounded-xl font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 text-sm whitespace-nowrap"
-              title={tr("Xuất bảng điểm PDF")}
-              aria-label={tr("Xuất bảng điểm ra file PDF")}
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>{dangXuatPDF ? tr('Đang xuất...') : tr('Xuất PDF')}</span>
-            </button>
-            <div className="hidden md:block">
-              <SplitActionButton
-                mode="split"
-                label={tr('Thêm môn')}
-                icon={Plus}
-                expanded={hienFormThem}
-                menuAriaLabel={tr('Tùy chọn thêm môn học')}
-                onPrimaryClick={moFormThem}
-                buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
-                menuItems={[
-                  {
-                    key: 'transcript',
-                    label: tr('Nhập bảng điểm từ ảnh'),
-                    icon: Camera,
-                    iconClassName: 'text-indigo-600',
-                    onClick: () => setTranscriptOpen(true),
-                  },
-                  {
-                    key: 'file',
-                    label: tr('Nhập từ file'),
-                    icon: FileSpreadsheet,
-                    iconClassName: 'text-emerald-600',
-                    onClick: () => setCsvOpen((prev) => !prev),
-                  },
-                ]}
-              />
-            </div>
-          </div>
-        </div>
+        {/* Dải tóm tắt GPA & cài đặt thang điểm */}
+        {danhSach.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700/60 dark:bg-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {overview.hasGrades ? (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-sm">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {semester ? tr('GPA học kỳ') : tr('GPA tích lũy')}
+                    </span>
+                    <span className="font-display text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                      {gpaDisplayText}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">{tr('Đã có điểm')}</span>
+                    <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                      {overview.gradedCredits} / {overview.totalCredits} {tr('tín chỉ')}
+                    </span>
+                  </div>
+                  {gpaScopeLabel && (
+                    <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                      {gpaScopeLabel}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {semester ? tr('GPA học kỳ') : tr('GPA tích lũy')}:{' '}
+                    <span className="text-slate-400 dark:text-slate-500">{tr('Chưa có điểm')}</span>
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    0 / {overview.totalCredits} {tr('tín chỉ')}
+                  </span>
+                </div>
+              )}
 
-        {/* Thanh tổng quan GPA + chọn thang điểm trường */}
-        <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-800 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
-                <Target className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">GPA {semester ? tr('học kỳ') : tr('tích lũy')}</p>
-                <p className="mt-0.5 font-display text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white truncate">{gpaDisplayText}</p>
-                {gpaScopeLabel && (
-                  <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                    {gpaScopeLabel}
-                  </p>
-                )}
-                {((gradePrefs.displayMode === '4' && overview.gpa4 !== null) || (gradePrefs.displayMode !== '4' && overview.gpa4 !== null && overview.hasGrades)) && (
-                  <p className="mt-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                    {tr("Xếp loại:")} {tr(classifyGpa4(overview.gpa4))}
-                  </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label={tr('Chọn hệ điểm hiển thị')}
+                  className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-600 dark:bg-slate-900"
+                >
+                  {[
+                    ['10', tr('Hệ 10')],
+                    ['4', tr('Hệ 4')],
+                  ].map(([mode, label]) => {
+                    const active = gradePrefs.displayMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateGradePrefs({ displayMode: mode })}
+                        className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-ink-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScaleModalOpen(true)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                  <span>{tr('Quy đổi điểm')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWhatIfOpen(true)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                >
+                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tr('Thử tính GPA')}</span>
+                </button>
+                {overview.hasGrades && (
+                  <button
+                    type="button"
+                    aria-expanded={gpaDetailsOpen}
+                    onClick={() => setGpaDetailsOpen((v) => !v)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    <span>{tr('Chi tiết')}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${gpaDetailsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
                 )}
               </div>
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{tr("Tín chỉ đã có điểm")}</p>
-              <p className="mt-0.5 font-display text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-                {overview.gradedCredits} / {overview.totalCredits} <span className="font-sans text-sm font-medium text-slate-500 dark:text-slate-400">TC</span>
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {danhSach.length} {tr("môn học")}
-              </p>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{tr("Tình trạng môn")}</p>
-              <p className="mt-0.5 font-display text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-                {overview.passedCount} <span className="font-sans text-sm font-medium text-slate-500 dark:text-slate-400">{tr("đạt")}</span>
-                {overview.riskCount > 0 && (
-                  <span className="ml-1.5 text-sm font-semibold text-rose-600 dark:text-rose-400">
-                    · {overview.riskCount} {tr("cần chú ý")}
+
+            {overview.hasGrades && gpaDetailsOpen && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-600 dark:border-slate-700/60 dark:text-slate-300">
+                {(gradePrefs.displayMode === '10' ? overview.gpa10 !== null : overview.gpa4 !== null) && (
+                  <span>
+                    {tr('Xếp loại:')}{' '}
+                    <strong className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      {tr(gradePrefs.displayMode === '10' && overview.gpa10 !== null ? classifyGpa10(overview.gpa10) : classifyGpa4(overview.gpa4))}
+                    </strong>
                   </span>
                 )}
-              </p>
-            </div>
+                <span>
+                  <strong className="font-semibold text-slate-800 dark:text-slate-100">{overview.passedCount}</strong>{' '}
+                  {tr('môn đạt')}
+                </span>
+                {overview.riskCount > 0 && (
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">
+                    {overview.riskCount} {tr('cần chú ý')}
+                  </span>
+                )}
+                <span>
+                  {tr('Thang quy đổi:')}{' '}
+                  <button
+                    type="button"
+                    onClick={() => setScaleModalOpen(true)}
+                    className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    {tr(gradePrefs.scaleId === 'custom' ? 'Tùy chỉnh' : gradePrefs.scaleId === '9_level' ? '9 bậc' : gradePrefs.scaleId === '5_level' ? '5 bậc' : '8 bậc')}
+                  </button>
+                </span>
+              </div>
+            )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 border-t pt-3 dark:border-slate-700 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
-            <button
-              type="button"
-              onClick={() => setScaleModalOpen(true)}
-              aria-label={tr("Quy đổi điểm")}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
-            >
-              <span>{tr("Quy đổi điểm")}</span>
-              <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-                {tr(gradePrefs.scaleId === 'custom' ? 'Tùy chỉnh' : gradePrefs.scaleId === '9_level' ? '9 bậc' : gradePrefs.scaleId === '5_level' ? '5 bậc' : '8 bậc')}
-              </span>
-              <Settings className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-            </button>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-600 dark:bg-slate-900">
-              {[
-                { id: '10', label: 'Thang 10' },
-                { id: '4', label: 'Thang 4' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => updateGradePrefs({ displayMode: m.id })}
-                  className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${gradePrefs.displayMode === m.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}
-                >
-                  {tr(m.label)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        )}
 
         {csvOpen && <ImportPanel kind="subjects" onImported={taiDuLieu} />}
-
-        {/* Biểu đồ GPA theo kỳ */}
-        {chartGpaTheoKy.length > 1 && (
-          <Suspense fallback={null}>
-            <SubjectGpaChart gpaTheoKy={chartGpaTheoKy} displayMode={gradePrefs.displayMode} />
-          </Suspense>
-        )}
 
         {/* Popup thêm/sửa môn học */}
         <SubjectForm
@@ -674,116 +730,92 @@ function MonHoc() {
         />
 
         {/* Danh sách môn học */}
-        {loadError ? <DataLoadError message={loadError} onRetry={taiDuLieu} /> : dangTai && !hasLoaded ? (
+        {loadError && !hasLoaded ? (
+          <DataLoadError message={tr('Chưa tải được môn học')} onRetry={taiDuLieu} />
+        ) : dangTai && !hasLoaded ? (
           <PageSkeleton />
         ) : danhSach.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700/60 text-center">
-            <div className="w-16 h-16 bg-slate-50 dark:bg-slate-900/50 rounded-full flex items-center justify-center mb-4">
-              <BookOpen className="w-8 h-8 text-slate-400" />
+          <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700/60 text-center">
+            <div className="w-12 h-12 bg-slate-50 dark:bg-slate-900/50 rounded-full flex items-center justify-center mb-3">
+              <BookOpen className="w-6 h-6 text-slate-400" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-display font-semibold text-slate-800 dark:text-slate-200">{tr("Chưa có môn học nào")}</h3>
-            <p className="text-slate-500 dark:text-slate-400 mt-1 max-w-md">
-              {tr("Bạn có thể chụp ảnh bảng điểm bằng AI, kéo môn từ Lịch học sang, hoặc tự thêm môn học đầu tiên.")}
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setTranscriptOpen(true)}
-                className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 shadow-md shadow-indigo-500/20"
-              >
-                <Camera className="w-4 h-4" />{tr("Quét bảng điểm")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSyncTimetableOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <CalendarSync className="w-4 h-4 text-sky-600" />{tr("Lấy từ Lịch học")}
-              </button>
-              <button
-                type="button"
-                onClick={moFormThem}
-                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-blue-500/25"
-              >
-                <Plus className="w-4 h-4" />{tr("Thêm môn học")}
-              </button>
+            <h2 className="text-base sm:text-lg font-display font-semibold text-slate-800 dark:text-slate-200">
+              {semester ? tr('Học kỳ này chưa có môn') : tr('Bạn chưa có môn học')}
+            </h2>
+            <div className="mt-4">
+              <SplitActionButton
+                mode="split"
+                label={tr('Thêm môn')}
+                icon={Plus}
+                expanded={hienFormThem}
+                menuAriaLabel={tr('Tùy chọn thêm môn học')}
+                onPrimaryClick={moFormThem}
+                buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
+                menuItems={addSubjectMenuItems}
+              />
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-200">
-                {tr('Danh sách môn học')} ({danhSach.length})
-              </h2>
-              <div
-                role="group"
-                aria-label={tr('Chế độ xem môn học')}
-                className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-800"
-              >
-                {[
-                  { id: 'compact', label: 'Gọn gàng' },
-                  { id: 'detail', label: 'Chi tiết' },
-                ].map((mode) => (
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-semibold text-slate-800 dark:text-slate-100">
+                  {tr('Môn học')} ({danhSach.length})
+                </h2>
+                {danhSach.length > 1 && (
                   <button
-                    key={mode.id}
                     type="button"
-                    aria-pressed={subjectViewMode === mode.id}
-                    onClick={() => switchSubjectViewMode(mode.id)}
-                    className={`min-h-9 rounded-lg px-3 py-1 font-semibold transition-colors ${
-                      subjectViewMode === mode.id
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                    }`}
+                    onClick={() => switchSubjectViewMode(subjectViewMode === 'compact' ? 'detail' : 'compact')}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                   >
-                    {tr(mode.label)}
+                    <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{subjectViewMode === 'compact' ? tr('Mở rộng tất cả') : tr('Thu gọn tất cả')}</span>
                   </button>
-                ))}
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={dangXuatPDF}
+                  aria-label={dangXuatPDF ? tr('Đang xuất...') : tr('Xuất bảng điểm ra file PDF')}
+                  onClick={() => { if (!dangXuatPDF) xuLyXuatBangDiem(); }}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <span>{dangXuatPDF ? tr('Đang xuất...') : tr('Xuất bảng điểm PDF')}</span>
+                </button>
+                <SplitActionButton
+                  mode="split"
+                  label={tr('Thêm môn')}
+                  icon={Plus}
+                  expanded={hienFormThem}
+                  menuAriaLabel={tr('Tùy chọn thêm môn học')}
+                  onPrimaryClick={moFormThem}
+                  buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
+                  menuItems={addSubjectMenuItems}
+                />
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
-              {danhSach.map((mon) => {
-                const isExpanded =
-                  monThemDiemId === mon.id ||
-                  (subjectViewMode === 'compact'
-                    ? toggledSubjectIds.has(mon.id)
-                    : !toggledSubjectIds.has(mon.id));
-                return (
-                  <SubjectCard
-                    key={mon.id}
-                    mon={mon}
-                    expanded={isExpanded}
-                    onToggleExpand={() => toggleSubjectExpand(mon.id)}
-                    scaleId={gradePrefs.scaleId}
-                    customTiers={gradePrefs.customTiers}
-                    hideSemester={Boolean(semester)}
-                    displayMode={gradePrefs.displayMode}
-                    defaultInputScale={gradePrefs.displayMode === '4' ? '4' : '10'}
-                    monThemDiemId={monThemDiemId}
-                    dangSuaDiemId={dangSuaDiemId}
-                    loaiDanhGia={loaiDanhGia}
-                    diemSo={diemSo}
-                    trongSo={trongSo}
-                    onOpenAddGrade={moFormThemDiem}
-                    onOpenEditGrade={moFormSuaDiem}
-                    onCloseGradeForm={() => {
-                      setMonThemDiemId(null);
-                      setDangSuaDiemId(null);
-                    }}
-                    onLoaiDanhGiaChange={setLoaiDanhGia}
-                    onDiemSoChange={setDiemSo}
-                    onTrongSoChange={setTrongSo}
-                    onSubmitGrade={xuLyLuuDiem}
-                    onOpenPredict={setPredictSubject}
-                    onEditSummary={(m) => moFormSua(m, true)}
-                    onSwitchGradeSource={doiNguonDiem}
-                    saving={saving}
-                    onDeleteGrade={yeuCauXoaDiem}
-                    onEditSubject={moFormSua}
-                    onDeleteSubject={yeuCauXoaMon}
-                  />
-                );
-              })}
-            </div>
+
+            {groupedSubjects.map((group) => (
+              <section key={group.key} className="space-y-2">
+                {group.label && (
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 px-1">
+                    {group.label}
+                  </h3>
+                )}
+                <div className="space-y-2">
+                  {group.items.map(renderSubjectRow)}
+                </div>
+              </section>
+            ))}
+
+            {/* Biểu đồ GPA qua các học kỳ (dưới danh sách) */}
+            {chartGpaTheoKy.length > 1 && (
+              <Suspense fallback={null}>
+                <SubjectGpaChart gpaTheoKy={chartGpaTheoKy} displayMode={gradePrefs.displayMode} />
+              </Suspense>
+            )}
           </div>
         )}
       </div>
@@ -795,7 +827,16 @@ function MonHoc() {
           defaultSemester={semester || currentSemester}
           scaleId={gradePrefs.scaleId}
           existingSubjects={danhSach}
-          onImported={() => { clearCache('dashboard_cache'); taiDuLieu(); }}
+          onImported={(info) => {
+            clearCache('dashboard_cache');
+            const imported = info?.semesters || [];
+            const target = info?.switchToSemester ?? (imported.includes(semester) ? semester : imported[0]);
+            if (semester && target && normalizeSemester(target) !== semester) {
+              setSemester(target);
+            } else {
+              taiDuLieu();
+            }
+          }}
         />
       )}
 

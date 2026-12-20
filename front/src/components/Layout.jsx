@@ -6,7 +6,6 @@ import Avatar from './Avatar';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, useNavigationType, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import useDataRevision from '../hooks/useDataRevision';
 import api from '../services/api';
 import { startAiSyncBridge } from '../services/aiSyncService';
@@ -15,41 +14,8 @@ import Chatbot from './Chatbot';
 import SemesterPicker from './SemesterPicker';
 import { useTimetableImport } from '../context/TimetableImportContext';
 import GlowingNav from './GlowingNav';
-import { Bell, Sun, Moon, X, Clock, BookOpen, Wallet, Home, CalendarDays, UserRound, LogOut, Menu } from 'lucide-react';
-
-function SidebarArrowIcon({ direction = 'left', compact = false }) {
-  return compact ? (
-    <svg
-      viewBox="0 0 36 16"
-      fill="none"
-      aria-hidden="true"
-      className={`h-4 w-7 ${direction === 'right' ? 'rotate-180' : ''}`}
-    >
-      <path
-        d="M33 8H3M3 8L9 2.5M3 8L9 13.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  ) : (
-    <svg
-      viewBox="0 0 80 16"
-      fill="none"
-      aria-hidden="true"
-      className={`h-4 w-20 ${direction === 'right' ? 'rotate-180' : ''}`}
-    >
-      <path
-        d="M77 8H3M3 8L9.5 2.5M3 8L9.5 13.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { Bell, X, Clock, BookOpen, Wallet, Home, CalendarDays, UserRound, LogOut, Menu } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
 function readSeenNotificationIds(key) {
   try {
@@ -83,8 +49,8 @@ function VietnamHeaderClock() {
         <strong className="font-bold tabular-nums text-slate-950 dark:text-white">{vnClock.timeFull}</strong>
       </span>
       <span className="sm:hidden">
-        <span className="font-medium">{vnClock.compactDate}</span>
-        <span className="mx-1 text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
+        <span className="hidden min-[440px]:inline font-medium">{vnClock.compactDate}</span>
+        <span className="hidden min-[440px]:inline mx-1 text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
         <strong className="font-bold tabular-nums text-slate-950 dark:text-white">{vnClock.timeShort}</strong>
       </span>
     </div>
@@ -95,7 +61,6 @@ function Layout({ children }) {
   useLanguage();
   useSemester();
   const { user, dangXuat } = useAuth();
-  const { theme, doiTheme } = useTheme();
   const revision = useDataRevision();
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,10 +72,6 @@ function Layout({ children }) {
   const [notificationError, setNotificationError] = useState(false);
   const [chuongMo, setChuongMo] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return localStorage.getItem('slh:sidebar-collapsed') === '1'; }
-    catch { return false; }
-  });
   const notificationKey = `slh:notifications:${user?.id}`;
   const [seenState, setSeenState] = useState(() => ({
     key: notificationKey,
@@ -180,14 +141,6 @@ function Layout({ children }) {
     return () => { document.removeEventListener('mousedown', closeOutside); document.removeEventListener('keydown', closeOnEscape); };
   }, [chuongMo, mobileMenuOpen]);
 
-  function toggleSidebar() {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try { localStorage.setItem('slh:sidebar-collapsed', next ? '1' : '0'); } catch { /* ignore */ }
-      return next;
-    });
-  }
-
   function remember(ids) {
     const next = [...new Set([...daXemId, ...ids])].slice(-500);
     setSeenState({ key: notificationKey, ids: next });
@@ -207,37 +160,23 @@ function Layout({ children }) {
     : type === 'hoc_tap' ? <BookOpen className="h-4 w-4 text-ink-600" />
       : type === 'ngan_sach' ? <Wallet className="h-4 w-4 text-rose-600" /> : <Bell className="h-4 w-4" />;
 
-  return <div className="app-shell min-h-screen bg-[#F1F5F9] dark:bg-slate-900 lg:flex">
+  return <div className="app-shell min-h-screen lg:flex">
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[90] focus:rounded-lg focus:bg-ink-600 focus:px-4 focus:py-3 focus:text-white">{tr("Chuyển đến nội dung chính")}</a>
 
-    {/* Desktop collapsible left sidebar */}
+    {/* Desktop left sidebar */}
     <aside
       aria-label={tr("Thanh điều hướng bên trái")}
-      className={`hidden lg:flex lg:z-30 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:h-dvh border-r border-slate-200 bg-white dark:border-slate-700/70 dark:bg-slate-800 transition-[width] duration-200 ${
-        sidebarCollapsed ? 'lg:w-16' : 'lg:w-[160px]'
-      }`}
+      className="hidden lg:flex lg:z-30 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:h-dvh lg:w-[160px] border-r border-slate-200 bg-white dark:border-slate-700/70 dark:bg-slate-800"
     >
-      <div className={`flex h-16 shrink-0 items-center border-b border-slate-200 dark:border-slate-700/70 ${sidebarCollapsed ? 'justify-center px-2' : 'px-4'}`}>
-        <Link to="/dashboard" aria-label={tr("LifeHub — trang Hôm nay")} className={`flex min-w-0 items-center gap-2.5 ${sidebarCollapsed ? 'justify-center' : ''}`} onClick={() => { setChuongMo(false); }}>
+      <div className="flex h-16 shrink-0 items-center border-b border-slate-200 px-4 dark:border-slate-700/70">
+        <Link to="/dashboard" aria-label={tr("LifeHub — trang Hôm nay")} className="flex min-w-0 items-center gap-2.5" onClick={() => { setChuongMo(false); }}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-sky-400 text-white shadow-md shadow-indigo-500/25"><BookOpen aria-hidden="true" className="h-5 w-5" /></span>
-          {!sidebarCollapsed && <span className="truncate text-lg font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 dark:from-indigo-400 dark:via-indigo-300 dark:to-white bg-clip-text text-transparent">LifeHub</span>}
+          <span className="truncate text-lg font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 dark:from-indigo-400 dark:via-indigo-300 dark:to-white bg-clip-text text-transparent">LifeHub</span>
         </Link>
       </div>
       <nav aria-label={tr("Điều hướng chính")} className="min-h-0 flex-1 overflow-y-auto p-2.5">
-        <GlowingNav menu={navMenu} collapsed={sidebarCollapsed} />
+        <GlowingNav menu={navMenu} />
       </nav>
-      <div className="flex shrink-0 justify-center p-2.5">
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label={sidebarCollapsed ? tr('Mở rộng thanh bên') : tr('Thu gọn thanh bên')}
-          aria-expanded={!sidebarCollapsed}
-          title={sidebarCollapsed ? tr('Mở rộng thanh bên') : tr('Thu gọn thanh bên')}
-          className={`inline-flex h-11 ${sidebarCollapsed ? 'w-11' : 'w-28'} items-center justify-center rounded-xl border border-slate-200 bg-slate-50/90 text-slate-600 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:border-slate-600/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:bg-slate-700/80 dark:hover:text-white dark:focus-visible:ring-offset-slate-800`}
-        >
-          <SidebarArrowIcon direction={sidebarCollapsed ? 'right' : 'left'} compact={sidebarCollapsed} />
-        </button>
-      </div>
     </aside>
 
     {/* Mobile slide-over drawer */}
@@ -274,10 +213,10 @@ function Layout({ children }) {
       </div>
     )}
 
-    <div className={`flex min-w-0 flex-1 flex-col transition-[margin-left] duration-200 ${sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-[160px]'}`}>
+    <div className="flex min-w-0 flex-1 flex-col lg:ml-[160px]">
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-700/70 dark:bg-slate-800/95">
-      <div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-6 lg:px-6">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex h-16 items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6 lg:px-6">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
@@ -293,7 +232,7 @@ function Layout({ children }) {
           </Link>
           <VietnamHeaderClock />
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <SemesterPicker variant="header" />
           <div ref={chuongRef} className="relative">
             <button ref={bellRef} type="button" onClick={() => setChuongMo(open => !open)} className="shell-icon relative" aria-label={tr("Thông báo{0}", soChuaXem ? ` (${soChuaXem} chưa đọc)` : '')} aria-expanded={chuongMo} aria-controls="notification-panel">
@@ -316,7 +255,7 @@ function Layout({ children }) {
               </div>
             </section>}
           </div>
-          <button type="button" onClick={doiTheme} className="shell-icon" aria-label={theme === 'dark' ? tr('Chuyển sang giao diện sáng') : tr('Chuyển sang giao diện tối')} title={theme === 'dark' ? tr('Giao diện sáng') : tr('Giao diện tối')}>{theme === 'dark' ? <Sun aria-hidden="true" className="h-5 w-5" /> : <Moon aria-hidden="true" className="h-5 w-5" />}</button>
+          <ThemeToggle variant="header" />
           <Link to="/ho-so" title={user?.ten} aria-label={tr("Hồ sơ của {0}", user?.ten || 'bạn')} className="ml-2 hidden min-w-0 items-center gap-2 border-l border-slate-200 pl-3 dark:border-slate-700 lg:flex">
             <Avatar value={user?.avatar} name={user?.ten} size="h-8 w-8" />
             <span className="hidden max-w-24 truncate text-sm font-medium text-slate-700 dark:text-slate-200 xl:block">{user?.ten}</span>

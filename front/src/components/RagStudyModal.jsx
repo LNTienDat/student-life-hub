@@ -203,15 +203,12 @@ export function RagStudyWorkspace({
             }`}
           >
             <BrainCircuit className="h-4 w-4" aria-hidden="true" />
-            <span>{tr('Ôn thẻ hôm nay')}</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
-              tab === 'sm2'
-                ? 'bg-white/20 text-white'
-                : deckStats.dueNow > 0
-                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                  : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
-            }`}>
-              {deckStats.dueNow}
+            <span>
+              {deckStats.dueNow > 0
+                ? tr('Ôn {0} thẻ', deckStats.dueNow)
+                : deckStats.total > 0
+                  ? tr('Hôm nay đã ôn xong')
+                  : tr('Ôn thẻ')}
             </span>
           </button>
           <button
@@ -226,7 +223,7 @@ export function RagStudyWorkspace({
             }`}
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {tr('Tạo Quiz & Flashcard')}
+            {tr('Tạo thẻ từ tài liệu')}
           </button>
         </div>
       )}
@@ -611,18 +608,29 @@ export function RagStudyWorkspace({
               )}
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-900/40 space-y-2">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-900/40 space-y-3">
               <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
                 {deckStats.total === 0
-                  ? tr('Chưa có thẻ ôn tập nào được lưu.')
-                  : tr('Tuyệt vời! Bạn đã hoàn thành toàn bộ thẻ cần ôn hôm nay.')}
+                  ? tr('Chưa có bộ thẻ ôn tập.')
+                  : tr('Hôm nay đã ôn xong')}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {deckStats.total === 0
-                  ? tr('Hãy tạo Flashcard từ một tài liệu bất kỳ rồi bấm Lưu vào bộ ôn tập.')
-                  : tr('Lịch ôn tiếp theo: {0}', nextScheduledDate || '—')}
-              </p>
+              {deckStats.total === 0 ? (
+                canSwitchTabs && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('generate')}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{tr('Tạo thẻ từ tài liệu')}</span>
+                  </button>
+                )
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {tr('Lịch ôn tiếp theo: {0}', nextScheduledDate || '—')}
+                </p>
+              )}
             </div>
           )}
         </div>

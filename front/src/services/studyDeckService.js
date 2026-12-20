@@ -278,7 +278,19 @@ function cardRecencyMs(card) {
 }
 
 export function mergeStudyDecks(localDeck, remoteDeck, userId) {
-  const localCards = Array.isArray(localDeck?.cards) ? localDeck.cards.filter(isValidCardShape) : [];
+  const rawLocalCards = Array.isArray(localDeck?.cards) ? localDeck.cards.filter(isValidCardShape) : [];
+  const remoteResetAt = Number.isFinite(Number(remoteDeck?.resetAt)) ? Number(remoteDeck.resetAt) : 0;
+  let changedLocal = false;
+  let needsPush = false;
+  const localCards = remoteResetAt > 0
+    ? rawLocalCards.filter((card) => {
+        if (cardRecencyMs(card) <= remoteResetAt) {
+          changedLocal = true;
+          return false;
+        }
+        return true;
+      })
+    : rawLocalCards;
   const validRemote = Boolean(remoteDeck && Array.isArray(remoteDeck.cards));
   const remoteCards = validRemote ? remoteDeck.cards.filter(isValidCardShape) : [];
 
@@ -295,8 +307,6 @@ export function mergeStudyDecks(localDeck, remoteDeck, userId) {
   }
 
   const mergedMap = new Map();
-  let changedLocal = false;
-  let needsPush = false;
 
   for (const [key, localCard] of localMap.entries()) {
     const remoteCard = remoteMap.get(key);

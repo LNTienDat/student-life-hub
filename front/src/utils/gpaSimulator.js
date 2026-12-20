@@ -1,8 +1,10 @@
 import {
   calcOverallGpa,
   classifyGpa4,
+  classifyGpa10,
   getScaleTiers,
   resolveSubjectGrade,
+  roundGpa,
   toGpa4,
   toLetterGrade,
 } from './gradeScale.js';
@@ -19,7 +21,10 @@ export function simulateWhatIfGpa({
     gpa4: realOverview.gpa4,
     gradedCredits: realOverview.gradedCredits,
     totalCredits: realOverview.totalCredits,
-    classification: realOverview.gpa4 !== null ? classifyGpa4(realOverview.gpa4) : '',
+    classification: realOverview.gpa4 !== null
+      ? classifyGpa4(realOverview.gpa4)
+      : (realOverview.gpa10 !== null ? classifyGpa10(realOverview.gpa10) : ''),
+    classification10: realOverview.gpa10 !== null ? classifyGpa10(realOverview.gpa10) : '',
   };
 
   let simSum10 = 0;
@@ -51,9 +56,9 @@ export function simulateWhatIfGpa({
     let simLetter = real.diemChu;
     if (hasOverride) {
       if (mode === 'remaining_weight') {
-        simulated10 = Math.round(((real.diem10 * real.totalWeight + clampedOverride * remainingWeight) / 100) * 100) / 100;
+        simulated10 = roundGpa((real.diem10 * real.totalWeight + clampedOverride * remainingWeight) / 100);
       } else {
-        simulated10 = Math.round(clampedOverride * 100) / 100;
+        simulated10 = roundGpa(clampedOverride);
       }
       simGpa4 = toGpa4(simulated10, scaleId);
       simLetter = toLetterGrade(simulated10, scaleId);
@@ -92,7 +97,7 @@ export function simulateWhatIfGpa({
     const credits = Number(h?.tinChi) || 0;
     const score = Number(h?.diem10);
     if (credits <= 0 || !Number.isFinite(score) || score < 0 || score > 10) continue;
-    const rounded10 = Math.round(score * 100) / 100;
+    const rounded10 = roundGpa(score);
     const g4 = toGpa4(rounded10, scaleId);
     simSum10 += rounded10 * credits;
     simCredits10 += credits;
@@ -102,20 +107,24 @@ export function simulateWhatIfGpa({
     simTotalCredits += credits;
   }
 
-  const simGpa4Val = simCredits4 > 0 ? Math.round((simSum4 / simCredits4) * 100) / 100 : null;
+  const simGpa10Val = simCredits10 > 0 ? roundGpa(simSum10 / simCredits10) : null;
+  const simGpa4Val = simCredits4 > 0 ? roundGpa(simSum4 / simCredits4) : null;
   const simulated = {
-    gpa10: simCredits10 > 0 ? Math.round((simSum10 / simCredits10) * 100) / 100 : null,
+    gpa10: simGpa10Val,
     gpa4: simGpa4Val,
     gradedCredits: simGradedCredits,
     totalCredits: simTotalCredits,
-    classification: simGpa4Val !== null ? classifyGpa4(simGpa4Val) : '',
+    classification: simGpa4Val !== null
+      ? classifyGpa4(simGpa4Val)
+      : (simGpa10Val !== null ? classifyGpa10(simGpa10Val) : ''),
+    classification10: simGpa10Val !== null ? classifyGpa10(simGpa10Val) : '',
   };
 
   const deltaGpa10 = current.gpa10 !== null && simulated.gpa10 !== null
-    ? Math.round((simulated.gpa10 - current.gpa10) * 100) / 100
+    ? roundGpa(simulated.gpa10 - current.gpa10)
     : null;
   const deltaGpa4 = current.gpa4 !== null && simulated.gpa4 !== null
-    ? Math.round((simulated.gpa4 - current.gpa4) * 100) / 100
+    ? roundGpa(simulated.gpa4 - current.gpa4)
     : null;
 
   return {

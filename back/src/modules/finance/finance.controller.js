@@ -442,19 +442,32 @@ async function xuHuongNThang(req, res) {
     });
 
     // Tạo map kết quả khởi tạo sẵn cho tất cả N tháng
+    const halfMonths = req.query.nhom === 'nua-thang';
     const thangMap = {};
     for (let i = soThang - 1; i >= 0; i--) {
       const thoiDiem = new Date(Date.UTC(endYear, endMonth - 1 - i, 15));
       const thang = thoiDiem.getUTCMonth() + 1;
       const nam = thoiDiem.getUTCFullYear();
-      thangMap[`${thang}/${nam}`] = { thang: `${thang}/${nam}`, thu: 0, chi: 0 };
+      const month = `${thang}/${nam}`;
+      if (halfMonths) {
+        const lastDay = new Date(Date.UTC(nam, thang, 0)).getUTCDate();
+        for (const start of [1, 15]) {
+          const end = start === 1 ? 14 : lastDay;
+          thangMap[`${start}/${month}`] = {
+            thang: month, ngayBatDau: start, khoang: `${start}–${end}/${month}`, thu: 0, chi: 0,
+          };
+        }
+      } else {
+        thangMap[month] = { thang: month, thu: 0, chi: 0 };
+      }
     }
 
     // Gom nhóm trong bộ nhớ
     giaoDichs.forEach((g) => {
       const d = new Date(g.ngayGiaoDich);
       const part = vietnamParts(d);
-      const key = `${part.month}/${part.year}`;
+      const month = `${part.month}/${part.year}`;
+      const key = halfMonths ? `${part.day < 15 ? 1 : 15}/${month}` : month;
       if (thangMap[key]) {
         if (g.loai === 'thu') thangMap[key].thu += g.soTien;
         else thangMap[key].chi += g.soTien;
