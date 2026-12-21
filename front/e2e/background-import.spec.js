@@ -74,6 +74,7 @@ test('real timetable OCR continues across routes and retains the three editable 
   await page.getByRole('button',{name:'Tùy chọn thêm giao dịch',exact:true}).click();
   await page.getByRole('menuitem',{name:'Quét hóa đơn'}).click();
   const picker=page.getByRole('dialog',{name:'Quét hóa đơn'});
+  await expect(picker.getByRole('button',{name:/Cách đọc/})).toHaveAttribute('aria-expanded','false');
   const choose=await picker.getByRole('button',{name:'Chọn ảnh',exact:true}).boundingBox();
   const camera=await picker.getByRole('button',{name:'Chụp ảnh',exact:true}).boundingBox();
   expect(Math.abs(choose.y-camera.y)).toBeLessThan(2);expect(Math.abs(choose.width-camera.width)).toBeLessThan(2);

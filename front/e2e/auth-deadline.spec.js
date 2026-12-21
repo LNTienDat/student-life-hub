@@ -6,16 +6,22 @@ const { createPrismaClient } = require('./src/prismaClient');
 test('public auth theme persists and password visibility is independently controlled', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/login');
-  const toggle = page.getByRole('button', { name: /Chuyển sang giao diện/ });
+  const toggle = page.getByRole('button', { name: 'Giao diện', exact: true });
   await toggle.click();
-  const theme = await page.evaluate(() => localStorage.getItem('theme'));
+  await page.getByRole('button', { name: 'Tối', exact: true }).click();
+  await page.getByRole('switch', { name: 'Dịu mắt' }).click();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Password-only-test');
   await page.getByRole('button', { name: 'Hiện mật khẩu', exact: true }).click();
   await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Ẩn mật khẩu', exact: true }).click();
   await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveAttribute('type', 'password');
   await page.goto('/register');
-  await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await toggle.click();
+  await expect(page.getByRole('switch', { name: 'Dịu mắt' })).toBeChecked();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Hiện xác nhận mật khẩu', exact: true }).click();
   await expect(page.getByLabel('Xác nhận mật khẩu', { exact: true })).toHaveAttribute('type', 'text');
   await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveAttribute('type', 'password');
@@ -28,7 +34,6 @@ test('public auth theme persists and password visibility is independently contro
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('form > div').last()).toHaveCSS('opacity', '1');
   await expect(page.getByRole('heading', { name: 'Đặt lại mật khẩu', exact: true }).locator('..')).toHaveCSS('opacity', '1');
-  await page.screenshot({ path: '../docs/qa/auth-reset-mobile-20261030.png', fullPage: true });
 });
 
 test('retrying a deadline after reload creates it only once', async ({ session: page, account }) => {

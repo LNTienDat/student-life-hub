@@ -160,9 +160,8 @@ function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = nul
   const hasOfficialAny = hasOfficial10 || hasOfficial4 || Boolean(cleanLetter);
 
   let sourceMode = 'none';
-  if (mon?.nguonDiem === 'tong_ket' && hasOfficialAny) sourceMode = 'tong_ket';
+  if (hasOfficialAny) sourceMode = 'tong_ket';
   else if (hasComponents && mon?.nguonDiem !== 'tong_ket') sourceMode = 'thanh_phan';
-  else if (hasOfficialAny) sourceMode = 'tong_ket';
   else if (hasComponents) sourceMode = 'thanh_phan';
 
   const findLetterTier = (letter) => tiers.find((t) => String(t.letter).toUpperCase() === letter) || null;

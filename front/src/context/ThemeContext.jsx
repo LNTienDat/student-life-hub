@@ -9,16 +9,18 @@ function getSystemTheme() {
 
 function readInitialTheme() {
   const saved = localStorage.getItem('theme');
+  const savedEye = localStorage.getItem('eyeComfort');
+  if (saved === 'soft' || savedEye === '1' || savedEye === 'true' || savedEye === 'on') return 'light';
   if (saved === 'light' || saved === 'dark') return saved;
-  if (saved === 'soft') return 'light';
   return getSystemTheme();
 }
 
 function readInitialEyeComfort() {
+  if (localStorage.getItem('theme') === 'soft') return true;
   const savedEye = localStorage.getItem('eyeComfort');
-  if (savedEye === '1') return true;
-  if (savedEye === '0') return false;
-  return localStorage.getItem('theme') === 'soft';
+  if (savedEye === '1' || savedEye === 'true' || savedEye === 'on') return true;
+  if (savedEye === '0' || savedEye === 'false' || savedEye === 'off') return false;
+  return false;
 }
 
 export function ThemeProvider({ children }) {
@@ -53,6 +55,19 @@ export function ThemeProvider({ children }) {
     setEyeComfortState((current) => !current);
   }, []);
 
+  const cycleTheme = useCallback(() => {
+    if (!eyeComfort && theme === 'light') {
+      setThemeState('light');
+      setEyeComfortState(true);
+    } else if (eyeComfort) {
+      setEyeComfortState(false);
+      setThemeState('dark');
+    } else {
+      setThemeState('light');
+      setEyeComfortState(false);
+    }
+  }, [eyeComfort, theme]);
+
   const value = useMemo(
     () => ({
       theme,
@@ -61,9 +76,10 @@ export function ThemeProvider({ children }) {
       setEyeComfort,
       toggleTheme,
       toggleEyeComfort,
+      cycleTheme,
       doiTheme: toggleTheme,
     }),
-    [theme, eyeComfort, setTheme, setEyeComfort, toggleTheme, toggleEyeComfort]
+    [theme, eyeComfort, setTheme, setEyeComfort, toggleTheme, toggleEyeComfort, cycleTheme]
   );
 
   return (

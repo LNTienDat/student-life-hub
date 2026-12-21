@@ -119,7 +119,7 @@ export default function ProfileIdentity({
         </div>
       </div>
     </section>
-    <ModalDialog open={open} onClose={() => setOpen(false)} busy={busy} title={tr("Ảnh đại diện")}>
+    <ModalDialog open={open} onClose={() => setOpen(false)} busy={busy} showCloseButton={false} title={tr("Ảnh đại diện")}>
       <div className="flex justify-center py-2"><Avatar value={draft} name={user?.ten} size="h-24 w-24" className="text-3xl" /></div>
       <p className="my-4 text-center text-sm text-slate-500 dark:text-slate-300">{tr("Chọn ảnh có sẵn hoặc tải ảnh của bạn.")}</p>
       <div role="group" aria-label={tr("Ảnh có sẵn")} className="grid grid-cols-6 gap-2">

@@ -553,6 +553,7 @@ function Profile() {
         open={Boolean(dangerAction)}
         onClose={closeDangerModal}
         busy={dangerBusy}
+        showCloseButton={false}
         title={dangerAction === 'delete' ? tr('Xóa tài khoản') : tr('Xóa dữ liệu')}
       >
         <form onSubmit={handleDangerConfirm} autoComplete="off" className="space-y-4">
@@ -591,8 +592,9 @@ function Profile() {
             <button
               ref={dangerCancelRef}
               type="button"
+              disabled={dangerBusy}
               onClick={closeDangerModal}
-              className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {tr('Hủy')}
             </button>

@@ -81,7 +81,7 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
       </div>
     )}
     {error&&variant!=='header'&&<p role="alert" className="mt-2 text-rose-600">{tr(error)} <button type="button" onClick={retry} className="min-h-11 underline">{tr("Thử lại")}</button></p>}
-    <ModalDialog wide open={changing} title={currentSemester?tr('Đổi học kỳ'):tr('Chọn học kỳ đang học')} busy={saving} onClose={()=>{if(!saving)setChanging(false);}}>
+    <ModalDialog wide open={changing} showCloseButton={false} title={currentSemester?tr('Đổi học kỳ'):tr('Chọn học kỳ đang học')} busy={saving} onClose={()=>{if(!saving)setChanging(false);}}>
       <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{tr("Chọn học kỳ đã lưu hoặc nhập học kỳ mới. Áp dụng cho Học tập và Lịch học.")}</p>
       <form aria-label={tr("Chọn học kỳ đang học")} onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">

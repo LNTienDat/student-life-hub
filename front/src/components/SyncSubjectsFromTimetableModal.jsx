@@ -94,7 +94,7 @@ export default function SyncSubjectsFromTimetableModal({
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} busy={saving} wide title="Lấy môn từ Lịch học">
+    <ModalDialog open={open} onClose={onClose} busy={saving} showCloseButton={false} wide title="Lấy môn từ Lịch học">
       <div className="space-y-4 text-sm">
         <p className="text-slate-600 dark:text-slate-300">
           {tr("Kéo nhanh tên các môn đã có trong Thời khóa biểu sang Học tập mà không cần gõ tay từng môn. Bạn có thể chỉnh số tín chỉ trước khi lưu.")}

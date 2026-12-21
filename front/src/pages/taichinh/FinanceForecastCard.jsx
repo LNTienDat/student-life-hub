@@ -94,15 +94,12 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
               <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{tr('Đã chi vượt thu {0}', formatMoney(Math.abs(remainingBalance)))}</span>
             </span>
+            <span className="text-slate-500 dark:text-slate-400">/ {tr('{0} ngày', daysLeft)}</span>
             {periodLabel && !embedded && (
               <span className="text-[11px] text-slate-400 dark:text-slate-500">
                 · {tr('Tháng {0}', periodLabel)}
               </span>
             )}
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="text-slate-500 dark:text-slate-400">
-              {tr('Còn {0} ngày', daysLeft)}
-            </span>
           </div>
         ) : (
           <>
@@ -114,6 +111,7 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
               <strong className={`text-sm font-bold tabular-nums ${remainingBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                 {formatMoney(remainingBalance)}
               </strong>
+              {!isClosedMonth && <span className="text-slate-500 dark:text-slate-400">/ {tr('{0} ngày', daysLeft)}</span>}
               {periodLabel && !embedded && (
                 <span className="text-[11px] text-slate-400 dark:text-slate-500">
                   · {tr('Tháng {0}', periodLabel)}
@@ -150,10 +148,6 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
                 >
                   <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  {tr('Còn {0} ngày', daysLeft)}
-                </span>
                 {tipOpen && typeof document !== 'undefined' && createPortal(
                   <div
                     ref={popoverRef}

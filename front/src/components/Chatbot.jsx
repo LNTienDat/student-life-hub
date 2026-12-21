@@ -531,7 +531,7 @@ function Chatbot({ userId }) {
                             <span>{tr('Đồng ý chia sẻ câu hỏi này (đã ẩn thông tin cá nhân) để cải thiện bộ đánh giá')}</span>
                           </label>
                           <div className="flex justify-end gap-1.5">
-                            <button type="button" onClick={() => setFeedbackFor(null)} className="px-2 py-1 text-[11px] text-slate-500">{tr('Hủy')}</button>
+                            <button type="button" aria-label={tr('Hủy góp ý')} onClick={() => setFeedbackFor(null)} className="px-2 py-1 text-[11px] text-slate-500">{tr('Hủy')}</button>
                             <button
                               type="button"
                               disabled={!feedbackConsent || feedbackBusy}

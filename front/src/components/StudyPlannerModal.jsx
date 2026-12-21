@@ -397,9 +397,6 @@ export default function StudyPlannerModal({
               {tr('Tổng:')} <strong>{chosenSessions.length}</strong> {tr('phiên')} · <strong>{plan.stats?.totalHours || 0}h</strong>
             </span>
             <div className="flex gap-2">
-              <button type="button" disabled={saving} onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">
-                {tr('Đóng')}
-              </button>
               <button
                 type="button"
                 disabled={saving || loading || !chosenSessions.length}

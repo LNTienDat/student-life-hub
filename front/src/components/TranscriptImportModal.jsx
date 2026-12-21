@@ -5,7 +5,7 @@ import useLanguage from '../hooks/useLanguage';
 import { t as tr } from '../i18n/language';
 import { fetchVisionOcrStatus, scanTranscriptWithAI } from '../services/visionOcr';
 import academicService from '../services/academicService';
-import { convertInputTo10, LETTER_GRADE_OPTIONS, SUMMARY_LETTER_OPTIONS, validateSummaryInputs } from '../utils/gradeScale';
+import { SUMMARY_LETTER_OPTIONS, validateSummaryInputs } from '../utils/gradeScale';
 import { useToast } from '../context/ToastContext';
 
 function normalizeKey(ten, hocKy) {
@@ -89,7 +89,8 @@ export default function TranscriptImportModal({
       const prepared = (result.rows || []).map((r) => ({
         ...r,
         hocKy: r.hocKy || sem,
-        nguonDiem: r.mode === 'tong_ket' || r.tongKetDiem10 !== '' || r.tongKetDiem4 !== '' || r.tongKetDiemChu !== '' ? 'tong_ket' : 'thanh_phan',
+        diems: [],
+        nguonDiem: 'tong_ket',
         allowEmptySubject: false,
       }));
       setSaveResult(null);
@@ -142,48 +143,6 @@ export default function TranscriptImportModal({
     setRows((prev) => prev.filter((r) => r.id !== id));
   }
 
-  function addGradeColumn(rowId) {
-    setRows((prev) => prev.map((r) => {
-      if (r.id !== rowId) return r;
-      const usedWeight = (r.diems || []).reduce((sum, g) => sum + Number(g.trongSo || 0), 0);
-      const left = Math.round((100 - usedWeight) * 100) / 100;
-      const remain = left > 0 ? left : 10;
-      return {
-        ...r,
-        diems: [
-          ...(r.diems || []),
-          {
-            id: globalThis.crypto?.randomUUID ? crypto.randomUUID() : `g-${Date.now()}`,
-            loaiDanhGia: usedWeight === 0 ? 'Tổng kết' : 'Cuối kỳ',
-            rawValue: '',
-            inputScale: '10',
-            diem: NaN,
-            trongSo: remain,
-          },
-        ],
-      };
-    }));
-  }
-
-  function updateGrade(rowId, gradeId, patch) {
-    setRows((prev) => prev.map((r) => {
-      if (r.id !== rowId) return r;
-      return {
-        ...r,
-        diems: (r.diems || []).map((g) => {
-          if (g.id !== gradeId) return g;
-          const next = { ...g, ...patch };
-          next.diem = convertInputTo10(next.rawValue, next.inputScale, scaleId);
-          return next;
-        }),
-      };
-    }));
-  }
-
-  function removeGrade(rowId, gradeId) {
-    setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, diems: (r.diems || []).filter((g) => g.id !== gradeId) } : r)));
-  }
-
   const existingSet = new Set(existingSubjects.map((m) => normalizeKey(m.ten, m.hocKy)));
   const selectedRows = rows.filter((r) => r.selected);
 
@@ -199,15 +158,11 @@ export default function TranscriptImportModal({
     const sem = (r.hocKy || fallbackSemester || '').trim() || tr('Chưa rõ kỳ');
     const name = r.ten?.trim() || tr('Môn chưa đặt tên');
     const hasSum = rowHasSummary(r);
-    const hasComps = (r.diems || []).length > 0;
     const parts = [];
     if (hasSum) {
       if (String(r.tongKetDiem10 ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiem10}/10`);
       else if (String(r.tongKetDiem4 ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiem4}/4`);
       else if (String(r.tongKetDiemChu ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiemChu}`);
-    }
-    if (hasComps) {
-      parts.push(`${r.diems.length} cột điểm`);
     }
     const gradeDesc = parts.length ? parts.join(' · ') : tr('Thiếu điểm');
     return `${name} · ${sem} · ${gradeDesc}`;
@@ -221,8 +176,7 @@ export default function TranscriptImportModal({
       return true;
     }
     const hasSum = rowHasSummary(r);
-    const hasComps = (r.diems || []).length > 0;
-    if (!hasSum && !hasComps && !r.allowEmptySubject) {
+    if (!hasSum && !r.allowEmptySubject) {
       return true;
     }
     if (hasSum) {
@@ -232,14 +186,7 @@ export default function TranscriptImportModal({
       );
       if (!check.valid) return true;
     }
-    let totalW = 0;
-    for (const g of (r.diems || [])) {
-      const converted = convertInputTo10(g.rawValue, g.inputScale, scaleId);
-      const w = Number(g.trongSo);
-      if (!g.loaiDanhGia?.trim() || !Number.isFinite(converted) || !Number.isFinite(w) || w <= 0 || w > 100) return true;
-      totalW += w;
-    }
-    return totalW > 100 + 1e-8;
+    return false;
   });
 
   function formatSaveMessage(data) {
@@ -264,12 +211,6 @@ export default function TranscriptImportModal({
               scaleId
             )
           : { tongKetDiem10: null, tongKetDiem4: null, tongKetDiemChu: null };
-        const diemsPayload = (r.diems || []).map((g) => ({
-          loaiDanhGia: g.loaiDanhGia.trim(),
-          diem: convertInputTo10(g.rawValue, g.inputScale, scaleId),
-          trongSo: Number(g.trongSo),
-        }));
-        const effectiveSource = r.nguonDiem || (hasSum && !diemsPayload.length ? 'tong_ket' : 'thanh_phan');
         return {
           ten: r.ten.trim(),
           tinChi: Number(r.tinChi),
@@ -280,9 +221,9 @@ export default function TranscriptImportModal({
             tongKetDiemChu: check.tongKetDiemChu,
             tichLuy: r.tichLuy ?? null,
           } : {}),
-          nguonDiem: hasSum && !diemsPayload.length ? 'tong_ket' : effectiveSource,
+          nguonDiem: 'tong_ket',
           allowEmptySubject: Boolean(r.allowEmptySubject),
-          diems: diemsPayload,
+          diems: [],
         };
       });
       const { data } = await academicService.nhapHangLoat(payload);
@@ -303,7 +244,7 @@ export default function TranscriptImportModal({
   }
 
   return (
-    <ModalDialog open={open} onClose={resetAndClose} busy={saving} wide title="Quét bảng điểm từ ảnh">
+    <ModalDialog open={open} onClose={resetAndClose} busy={saving} showCloseButton={!(rows.length > 0 && !saveResult)} wide title="Quét bảng điểm từ ảnh">
       <div className="space-y-4 text-sm">
         {aiAvailable ? (
           <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2.5 text-xs font-medium text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200">
@@ -416,7 +357,7 @@ export default function TranscriptImportModal({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
               <span>{tr("Đã nhận diện")} <strong>{rows.length}</strong> {tr("môn · Đang chọn")} <strong>{selectedRows.length}</strong> {tr("môn")}</span>
-              <span>{tr("Môn trùng tên trong cùng kỳ sẽ tự bổ sung thêm cột điểm mới.")}</span>
+              <span>{tr('Kiểm tra điểm tổng kết trước khi lưu.')}</span>
             </div>
 
             <div className="max-h-[45dvh] space-y-3 overflow-y-auto pr-1">
@@ -424,8 +365,7 @@ export default function TranscriptImportModal({
                 const effSemester = row.hocKy || fallbackSemester;
                 const isExisting = existingSet.has(normalizeKey(row.ten, effSemester));
                 const hasSum = rowHasSummary(row);
-                const hasComps = (row.diems || []).length > 0;
-                const missingScore = !hasSum && !hasComps;
+                const missingScore = !hasSum;
                 return (
                   <div key={row.id} className={`rounded-xl border p-3 space-y-2.5 ${row.selected ? 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/40' : 'border-slate-200/60 bg-slate-50/50 opacity-60 dark:border-slate-800'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -477,22 +417,6 @@ export default function TranscriptImportModal({
                         placeholder={fallbackSemester || 'HK1 2025-2026'}
                         className="w-32 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                       />
-                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => updateRow(row.id, { mode: 'tong_ket', nguonDiem: 'tong_ket' })}
-                          className={`rounded-md px-2 py-0.5 font-semibold ${row.mode === 'tong_ket' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
-                        >
-                          {tr('Tổng kết')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateRow(row.id, { mode: 'thanh_phan', nguonDiem: 'thanh_phan' })}
-                          className={`rounded-md px-2 py-0.5 font-semibold ${row.mode !== 'tong_ket' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
-                        >
-                          {tr('Thành phần')}
-                        </button>
-                      </div>
                       <button type="button" onClick={() => removeRow(row.id)} aria-label={tr("Bỏ môn này")} className="p-1.5 text-slate-400 hover:text-rose-500">
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -510,8 +434,7 @@ export default function TranscriptImportModal({
                       </label>
                     )}
 
-                    {(row.mode === 'tong_ket' || hasSum) && (
-                      <div className="grid grid-cols-3 gap-2 pl-6 text-xs">
+                    <div className="grid grid-cols-1 gap-2 pl-6 text-xs sm:grid-cols-3">
                         <label className="space-y-1">
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm hệ 10')}</span>
                           <input
@@ -547,100 +470,9 @@ export default function TranscriptImportModal({
                             className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 uppercase dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                           />
                         </label>
-                      </div>
-                    )}
-
-                    {(row.mode !== 'tong_ket' || hasComps) && (
-                    <div className="space-y-1.5 pl-6">
-                      {hasSum && hasComps && (
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-indigo-700 dark:text-indigo-300">
-                          <span>{tr('Tính GPA từ:')}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateRow(row.id, { nguonDiem: 'tong_ket' })}
-                            className={`rounded px-1.5 py-0.5 font-semibold ${row.nguonDiem === 'tong_ket' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 dark:bg-indigo-950/50'}`}
-                          >
-                            {tr('Điểm tổng kết')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateRow(row.id, { nguonDiem: 'thanh_phan' })}
-                            className={`rounded px-1.5 py-0.5 font-semibold ${row.nguonDiem !== 'tong_ket' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 dark:bg-indigo-950/50'}`}
-                          >
-                            {tr('Điểm thành phần')}
-                          </button>
-                        </div>
-                      )}
-                      {(row.diems || []).map((g) => {
-                        const converted = convertInputTo10(g.rawValue, g.inputScale, scaleId);
-                        const badValue = !Number.isFinite(converted);
-                        return (
-                          <div key={g.id} className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <input
-                              type="text"
-                              maxLength={60}
-                              value={g.loaiDanhGia}
-                              onChange={(e) => updateGrade(row.id, g.id, { loaiDanhGia: e.target.value })}
-                              placeholder={tr("Loại điểm")}
-                              className="w-28 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                            />
-                            <select
-                              value={g.inputScale}
-                              onChange={(e) => updateGrade(row.id, g.id, { inputScale: e.target.value })}
-                              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                            >
-                              <option value="10">{tr("Hệ 10")}</option>
-                              <option value="4">{tr("Hệ 4")}</option>
-                              <option value="letter">{tr("Chữ")}</option>
-                            </select>
-                            {g.inputScale === 'letter' ? (
-                              <select
-                                value={String(g.rawValue || '').toUpperCase()}
-                                onChange={(e) => updateGrade(row.id, g.id, { rawValue: e.target.value })}
-                                className={`w-20 rounded-lg border px-2 py-1 dark:bg-slate-800 dark:text-white ${badValue ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`}
-                              >
-                                <option value="">--</option>
-                                {LETTER_GRADE_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                value={g.rawValue}
-                                onChange={(e) => updateGrade(row.id, g.id, { rawValue: e.target.value })}
-                                placeholder={g.inputScale === '4' ? '0–4' : '0–10'}
-                                className={`w-20 rounded-lg border px-2 py-1 dark:bg-slate-800 dark:text-white ${badValue ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`}
-                              />
-                            )}
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="1"
-                                max="100"
-                                step="any"
-                                value={g.trongSo}
-                                onChange={(e) => updateGrade(row.id, g.id, { trongSo: e.target.value })}
-                                className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                              />
-                              <span className="text-slate-400">%</span>
-                            </div>
-                            {!badValue && g.inputScale !== '10' && (
-                              <span className="text-[11px] text-indigo-600 dark:text-indigo-300">→ {converted}/10</span>
-                            )}
-                            <button type="button" onClick={() => removeGrade(row.id, g.id)} aria-label={tr("Xóa cột điểm")} className="p-1 text-slate-400 hover:text-rose-500">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => addGradeColumn(row.id)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"
-                      >
-                        <Plus className="h-3.5 w-3.5" />{tr("Thêm cột điểm")}
-                      </button>
                     </div>
-                    )}
+
+
                   </div>
                 );
               })}
@@ -660,7 +492,7 @@ export default function TranscriptImportModal({
 
             {hasInvalidSelected && (
               <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
-                {tr("Kiểm tra các môn đang chọn: tên môn, học kỳ, tín chỉ (1–20), có điểm hoặc chọn Chỉ thêm môn, và tổng trọng số không vượt 100%.")}
+                {tr("Kiểm tra các môn đang chọn: tên môn, học kỳ, tín chỉ (1–20), điểm tổng kết hợp lệ hoặc chọn Chỉ thêm môn.")}
               </p>
             )}
 

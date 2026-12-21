@@ -275,7 +275,7 @@ export default function CategoryManagerModal({
               onClick={resetToManage}
               className="min-h-11 rounded-xl border border-slate-200 px-4 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
             >
-              {tr('Hủy')}
+              {tr('Quay lại')}
             </button>
             <button
               type="submit"

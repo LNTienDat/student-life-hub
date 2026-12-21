@@ -44,28 +44,31 @@ test('saved empty semester survives changes and explicit deletion',async({sessio
 test('grades reject 110 percent and accept 100 percent with GPA 9.20',async({session:page})=>{
  await page.goto('/mon-hoc');
  await page.getByRole('button',{name:'Thêm môn',exact:true}).first().click();
- await page.getByLabel('Tên môn học',{exact:true}).fill('Kiểm thử E2E');
+ await page.getByLabel('Tên môn',{exact:true}).fill('Kiểm thử E2E');
  await page.getByLabel('Tín chỉ',{exact:true}).fill('3');
  await page.getByLabel('Học kỳ',{exact:true}).fill('HK1 E2E');
  await page.getByRole('button',{name:'Lưu môn học',exact:true}).click();
- await page.getByRole('button',{name:/Kiểm thử E2E/}).click();
- await page.getByRole('button',{name:'Thêm điểm cho môn Kiểm thử E2E',exact:true}).click();
- await page.getByLabel('Loại đánh giá').fill('Giữa kỳ');
- await page.getByLabel('Điểm số',{exact:true}).fill('8');
- await page.getByLabel('Trọng số phần trăm').fill('40');
+ await page.getByRole('button',{name:'Nhập điểm cho môn Kiểm thử E2E',exact:true}).click();
+ await page.getByLabel('Khoản điểm',{exact:true}).fill('Giữa kỳ');
+ await page.getByLabel('Điểm (hệ 10)',{exact:true}).fill('8');
+ await page.getByLabel('Tỷ lệ trong điểm môn',{exact:true}).fill('40');
  await page.getByRole('button',{name:'Lưu điểm',exact:true}).click();
- await page.getByRole('button',{name:'Thêm điểm cho môn Kiểm thử E2E',exact:true}).click();
- await page.getByLabel('Loại đánh giá').fill('Cuối kỳ');
- await page.getByLabel('Điểm số',{exact:true}).fill('10');
- const weight=page.getByLabel('Trọng số phần trăm');
+ const subject = page.getByRole('article',{name:'Kiểm thử E2E'});
+ await subject.getByRole('button',{name:'Thêm điểm',exact:true}).click();
+ await page.getByLabel('Khoản điểm',{exact:true}).fill('Cuối kỳ');
+ await page.getByLabel('Điểm (hệ 10)',{exact:true}).fill('10');
+ const weight=page.getByLabel('Tỷ lệ trong điểm môn',{exact:true});
  await weight.fill('70');
- expect(await weight.evaluate(el=>el.validity.rangeOverflow)).toBe(true);
- await page.getByRole('button',{name:'Lưu điểm',exact:true}).click();
- await expect(weight).toBeVisible();
+ await expect(subject.getByRole('alert')).toContainText('Tổng tỷ lệ vượt quá 100%');
+ await expect(page.getByRole('button',{name:'Lưu điểm',exact:true})).toBeDisabled();
  await weight.fill('60');await page.getByRole('button',{name:'Lưu điểm',exact:true}).click();
- await expect(page.getByLabel('Trọng số phần trăm')).toHaveCount(0);
- await expect(page.locator('main')).toContainText('9.20');
- await page.reload();await expect(page.locator('main')).toContainText('9.20');
+ await expect(weight).toHaveCount(0);
+ await expect(subject).toContainText('9,20 / 10');
+ await page.reload();
+ await expect(subject).toContainText('9,20 / 10');
+ await subject.getByRole('button',{name:'Xem điểm môn Kiểm thử E2E'}).click();
+ await expect(subject.getByText('Giữa kỳ',{exact:true})).toBeVisible();
+ await expect(subject.getByText('Cuối kỳ',{exact:true})).toBeVisible();
 });
 
 test('timetable blocks overlapping classes and accepts a touching boundary',async({session:page,account})=>{
@@ -84,7 +87,7 @@ test('timetable blocks overlapping classes and accepts a touching boundary',asyn
  await page.getByRole('button',{name:'Thêm buổi học',exact:true}).first().click();
  await fill('Lý E2E','08:00','10:00');
  await page.getByRole('button',{name:'Lưu buổi học',exact:true}).click();
- await expect(page.getByText(/Buổi học bị trùng giờ/)).toBeVisible();
+ await expect(page.getByRole('alert')).toContainText('Trùng Toán E2E');
  await fill('Lý E2E','09:00','10:00');
  await page.getByRole('button',{name:'Lưu buổi học',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Lý E2E',exact:true})).toBeVisible();
@@ -173,7 +176,8 @@ test('optional OCR failure preserves a reviewable unsaved draft',async({session:
 export async function createWorker(languages){if(languages[0]==='eng')throw Error('simulated secondary download failure');return{setParameters:async()=>{},recognize:async()=>({data:{text:'CƠM SINH VIÊN\\nTổng tiền 20000'}}),terminate:async()=>{}};} export default {createWorker,PSM};`
  }));
  await page.goto('/tai-chinh');await page.getByRole('button',{name:'Tùy chọn thêm giao dịch',exact:true}).click();await page.getByRole('menuitem',{name:'Quét hóa đơn'}).click();
- await expect(page.getByRole('checkbox',{name:'Dùng AI đọc hóa đơn. Ảnh sẽ được gửi đến Google Gemini để trích xuất thông tin'})).not.toBeChecked();
+ await page.getByRole('button',{name:/Cách đọc/}).click();
+ await page.getByRole('radio',{name:'Trên thiết bị',exact:true}).click();
  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,300,200);return canvas.toDataURL().split(',')[1];});
  await page.getByLabel('Chọn ảnh hóa đơn',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  const reviewDialog = page.getByRole('dialog', { name: 'Kiểm tra giao dịch từ hóa đơn' });

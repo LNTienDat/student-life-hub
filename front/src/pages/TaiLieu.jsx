@@ -487,7 +487,7 @@ export default function TaiLieu() {
         </div>
       )}
 
-      <ModalDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} title={tr('Xóa tài liệu?')} busy={busy}>
+      <ModalDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} showCloseButton={false} title={tr('Xóa tài liệu?')} busy={busy}>
         <p className="mb-4 break-words text-sm">
           {tr('“')}{deleting?.tieuDe}{tr('” sẽ không còn được dùng cho câu hỏi mới. Các trích đoạn trong cuộc trò chuyện đang mở có thể vẫn còn; bắt đầu cuộc trò chuyện mới để xóa chúng.')}
         </p>

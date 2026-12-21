@@ -127,6 +127,16 @@ test('resolveSubjectGrade, validateSummaryInputs, and calcOverallGpa handle offi
   assert.equal(only4.diem10, null);
   assert.equal(only4.source10, 'missing');
   assert.equal(only4.diem4, 3.0);
+
+  const legacyOnly = [
+    { ten: 'Điểm cũ đủ trọng số', tinChi: 2, nguonDiem: 'thanh_phan', diems: [{ diem: 8, trongSo: 100 }] },
+    { ten: 'Điểm cũ chưa đủ trọng số', tinChi: 20, nguonDiem: 'thanh_phan', diems: [{ diem: 10, trongSo: 30 }] },
+    { ten: 'Có điểm tổng kết', tinChi: 3, nguonDiem: 'thanh_phan', tongKetDiem10: 6.5, diems: [{ diem: 10, trongSo: 100 }] },
+  ];
+  const legacyOverview = calcOverallGpa(legacyOnly, '8_level');
+  assert.equal(legacyOverview.gradedCredits, 5);
+  assert.equal(legacyOverview.gpa10, 7.1);
+  assert.equal(resolveSubjectGrade(legacyOnly[2], '8_level').diem10, 6.5);
 });
 
 test('grade preferences stay isolated per account in localStorage', () => {

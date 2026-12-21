@@ -57,8 +57,27 @@ export default function RandomPicker() {
   const [winner, setWinner] = useState(null);
   const [phase, setPhase] = useState('idle');
   const [showEditor, setShowEditor] = useState(false);
+  const triggerRef = useRef(null);
   const timersRef = useRef([]);
   const activeWinner = winner && students.includes(winner) ? winner : null;
+
+  useEffect(() => {
+    if (!showEditor) return undefined;
+    const prev = document.activeElement;
+    const triggerEl = triggerRef.current;
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowEditor(false);
+      }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (prev?.isConnected) prev.focus();
+      else triggerEl?.focus();
+    };
+  }, [showEditor]);
 
   function clearTimers() {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -93,7 +112,7 @@ export default function RandomPicker() {
             <h1 id="picker-title">{tr("Ai sẽ ăn phô mai?")}</h1>
             <p>{tr("Chú mèo thả phô mai, một bạn chuột may mắn sẽ được gọi lên trả bài.")}</p>
           </div>
-          <button className="student-editor-trigger" type="button" onClick={() => setShowEditor(true)}>
+          <button ref={triggerRef} className="student-editor-trigger" type="button" onClick={() => setShowEditor(true)}>
             <UsersRound size={18} /> {tr("Danh sách ({0})", students.length)}
           </button>
         </header>

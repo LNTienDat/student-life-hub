@@ -3,8 +3,8 @@
     var saved = localStorage.getItem('theme');
     var savedEye = localStorage.getItem('eyeComfort');
     var root = document.documentElement;
-    var eyeComfort = savedEye === '1' || (savedEye === null && saved === 'soft');
-    var isDark = saved === 'dark' || ((!saved || saved === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var eyeComfort = saved === 'soft' || savedEye === '1' || savedEye === 'true' || savedEye === 'on';
+    var isDark = !eyeComfort && (saved === 'dark' || ((!saved || saved === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches));
 
     root.classList.remove('dark', 'soft');
     if (isDark) root.classList.add('dark');

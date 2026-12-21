@@ -60,8 +60,9 @@ test('student daily flow: 7-day view, start task with links from Today, quick ex
 
   await page.goto('/tai-chinh');
   await expect(page.getByRole('button', { name: 'Xuất Excel' })).toBeVisible();
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn xuất PDF', tinChi: 2, hocKy: 'HK1-2026' });
   await page.goto('/mon-hoc');
-  await expect(page.getByRole('button', { name: 'Xuất bảng điểm ra file PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xuất PDF', exact: true })).toBeVisible();
 });
 
 test('deadline and finance adjustments: no pct in hint, no trash panel, wider chart, daily split, and reusable templates', async ({ session: page, account }) => {
@@ -178,68 +179,43 @@ test('deadline and finance adjustments: no pct in hint, no trash panel, wider ch
   await expect(quickBarReloaded.getByRole('button', { name: 'Ăn · 30.000 đ' })).toBeVisible();
 });
 
-test('subject grade modes: Gọn gàng default, independent expand/collapse, Chi tiết all-open, and scale switch', async ({ session: page, account }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test('course cards stay collapsed and put GPA tools in details', async ({ session: page, account }) => {
   await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK1-2026' });
 
   const net = (await account.api('POST', '/academic/mon-hoc', { ten: 'Mạng máy tính', tinChi: 3, hocKy: 'HK1-2026' })).monHoc;
-  await account.api('POST', `/academic/mon-hoc/${net.id}/diem`, { loaiDanhGia: 'Chuyên cần', diem: 8, trongSo: 10 });
-  await account.api('POST', `/academic/mon-hoc/${net.id}/diem`, { loaiDanhGia: 'Giữa kỳ', diem: 7.5, trongSo: 30 });
-  await account.api('POST', `/academic/mon-hoc/${net.id}/diem`, { loaiDanhGia: 'Cuối kỳ', diem: 7.5, trongSo: 60 });
-
+  await account.api('POST', `/academic/mon-hoc/${net.id}/diem`, { loaiDanhGia: 'Giữa kỳ', diem: 7.5, trongSo: 100 });
   await account.api('POST', '/academic/mon-hoc', { ten: 'Thực tập doanh nghiệp', tinChi: 2, hocKy: 'HK1-2026' });
 
-  await page.goto('/mon-hoc');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/mon-hoc');
+    const network = page.getByRole('article', { name: 'Mạng máy tính' });
+    const internship = page.getByRole('article', { name: 'Thực tập doanh nghiệp' });
+    const networkToggle = network.getByRole('button', { name: /(?:Xem|Ẩn) điểm môn/ });
+    await expect(networkToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(internship).toContainText('Chưa có điểm');
+    await expect(internship.getByRole('button')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Mở rộng tất cả' })).toHaveCount(0);
 
-  const modeGroup = page.getByRole('group', { name: 'Chế độ xem môn học' });
-  await expect(modeGroup.getByRole('button', { name: 'Gọn gàng' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
+    await expect(network).toContainText('3,00 / 4');
+    await networkToggle.click();
+    await expect(network.getByText('Giữa kỳ', { exact: true })).toBeVisible();
+    await expect(internship.getByRole('button', { name: /Nhập điểm/ })).toHaveAttribute('aria-expanded', 'false');
+    await networkToggle.click();
+    await expect(network.getByText('Giữa kỳ', { exact: true })).toHaveCount(0);
 
-  const netToggle = page.getByRole('button', { name: /^Mạng máy tính/ });
-  const internToggle = page.getByRole('button', { name: /^Thực tập doanh nghiệp/ });
-  await expect(netToggle).toContainText('3 tín chỉ');
-  await expect(netToggle).toContainText('7.55/10');
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(internToggle).toContainText('2 tín chỉ');
-  await expect(internToggle).toContainText('Chưa có điểm');
-  await expect(internToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Chuyên cần')).toHaveCount(0);
-
-  // Switch to Thang 4 while compact
-  await page.getByRole('button', { name: 'Thang 4', exact: true }).click();
-  await expect(netToggle).toContainText('3.0/4');
-
-  // Expand Mạng máy tính only -> Thực tập stays collapsed
-  await netToggle.click();
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText('Chuyên cần')).toBeVisible();
-  await expect(page.getByText('Giữa kỳ')).toBeVisible();
-  await expect(page.getByText('Cuối kỳ')).toBeVisible();
-  await expect(internToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('button', { name: 'Thêm điểm cho môn Thực tập doanh nghiệp' })).toHaveCount(0);
-
-  // Collapse Mạng máy tính again
-  await netToggle.click();
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Chuyên cần')).toHaveCount(0);
-
-  // Switch to Chi tiết -> all open
-  await modeGroup.getByRole('button', { name: 'Chi tiết' }).click();
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(internToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText('Chuyên cần')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Thêm điểm cho môn Thực tập doanh nghiệp' })).toBeVisible();
-
-  // Individual toggle works inside Chi tiết too, and switching Thang 10 updates scores
-  await page.getByRole('button', { name: 'Thang 10', exact: true }).click();
-  await expect(netToggle).toContainText('7.55/10');
-  await internToggle.click();
-  await expect(internToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'true');
-
-  // Back to Gọn gàng collapses everything
-  await modeGroup.getByRole('button', { name: 'Gọn gàng' }).click();
-  await expect(netToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(internToggle).toHaveAttribute('aria-expanded', 'false');
+    const simulate = page.getByRole('button', { name: 'Thử tính GPA', exact: true });
+    await expect(simulate).toHaveCount(0);
+    await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+    await simulate.click();
+    const simulation = page.getByRole('dialog', { name: 'Thử tính GPA' });
+    await expect(simulation).toBeVisible();
+    await simulation.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await expect(networkToggle).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: 'Hệ 10', exact: true }).click();
+    await expect(network).toContainText('7,50 / 10');
+  }
 });
 
 test('official summary grades: create, scale-4-only scope, mixed sources, validation, PDF export & multi-row batch entry', async ({ session: page, account }) => {
@@ -250,8 +226,8 @@ test('official summary grades: create, scale-4-only scope, mixed sources, valida
 
   // 1. Add summary-only subject: Nguyên lý hệ điều hành (2 TC, 5.6, 2, C)
   await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
-  const dialog1 = page.getByRole('dialog', { name: 'Thêm môn học mới' });
-  await dialog1.getByLabel('Tên môn học').fill('Nguyên lý hệ điều hành');
+  const dialog1 = page.getByRole('dialog', { name: 'Thêm môn', exact: true });
+  await dialog1.getByLabel('Tên môn', { exact: true }).fill('Nguyên lý hệ điều hành');
   await dialog1.getByLabel('Tín chỉ').fill('2');
   await dialog1.getByLabel('Học kỳ').fill('HK1-2026');
   await dialog1.getByRole('button', { name: 'Nhập điểm tổng kết' }).click();
@@ -262,35 +238,37 @@ test('official summary grades: create, scale-4-only scope, mixed sources, valida
   await expect(dialog1.getByRole('alert')).toContainText('chưa có ánh xạ');
   await expect(dialog1.getByRole('button', { name: 'Lưu môn học' })).toBeDisabled();
 
-  await dialog1.getByLabel('Điểm hệ 10').fill('5.6');
-  await dialog1.getByLabel('Điểm hệ 4').fill('2');
+  await dialog1.getByLabel('Hệ 10', { exact: true }).fill('5.6');
+  await dialog1.getByLabel('Hệ 4', { exact: true }).fill('2');
   await dialog1.getByLabel('Điểm chữ').fill('C');
   await dialog1.getByRole('button', { name: 'Lưu môn học' }).click();
 
-  const osToggle = page.getByRole('button', { name: /^Nguyên lý hệ điều hành/ });
+  const osToggle = page.getByRole('article', { name: 'Nguyên lý hệ điều hành' });
   await expect(osToggle).toContainText('2 tín chỉ');
-  await expect(osToggle).toContainText('5.60/10');
-  await osToggle.click();
-  await expect(page.getByText('Kết quả trường công bố')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sửa điểm tổng kết' })).toBeVisible();
+  await expect(osToggle).toContainText('5,60 / 10');
+  await osToggle.getByRole('button', { name: 'Xem điểm môn Nguyên lý hệ điều hành' }).click();
+  await expect(osToggle.getByText('Điểm tổng kết', { exact: true })).toBeVisible();
+  await osToggle.getByRole('button', { name: 'Thêm điểm', exact: true }).click();
+  await expect(osToggle.getByRole('radio', { name: 'Điểm tổng kết', exact: true })).toBeVisible();
+  await osToggle.getByRole('button', { name: 'Hủy', exact: true }).click();
   await expect(page.getByText('Chuyên cần')).toHaveCount(0);
 
   // 2. Add scale-4-only subject (3 TC, 3.0) via API/UI and check scale-10 GPA scope + missing label
   await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
-  const dialog2 = page.getByRole('dialog', { name: 'Thêm môn học mới' });
-  await dialog2.getByLabel('Tên môn học').fill('Lập trình tổng kết');
+  const dialog2 = page.getByRole('dialog', { name: 'Thêm môn', exact: true });
+  await dialog2.getByLabel('Tên môn', { exact: true }).fill('Lập trình tổng kết');
   await dialog2.getByLabel('Tín chỉ').fill('3');
   await dialog2.getByLabel('Học kỳ').fill('HK1-2026');
   await dialog2.getByRole('button', { name: 'Nhập điểm tổng kết' }).click();
-  await dialog2.getByLabel('Điểm hệ 4').fill('3.0');
+  await dialog2.getByLabel('Hệ 4', { exact: true }).fill('3.0');
   await dialog2.getByRole('button', { name: 'Lưu môn học' }).click();
 
-  const progToggle = page.getByRole('button', { name: /^Lập trình tổng kết/ });
+  const progToggle = page.getByRole('article', { name: 'Lập trình tổng kết' });
   await expect(progToggle).toContainText('Chưa có điểm hệ 10');
-  await expect(page.getByText('GPA hệ 10 trên 2/5 tín chỉ')).toBeVisible();
+  await expect(page.getByText('GPA hệ 10 tính trên 2/5 tín chỉ đủ điều kiện')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Thang 4', exact: true }).click();
-  await expect(progToggle).toContainText('3.0/4');
+  await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
+  await expect(progToggle).toContainText('3,00 / 4');
 
   // 3. Mixed component + official summary subject: switch source and verify PDF endpoint succeeds
   const compSub = (await account.api('POST', '/academic/mon-hoc', { ten: 'Thuật toán', tinChi: 3, hocKy: 'HK1-2026' })).monHoc;
@@ -298,25 +276,25 @@ test('official summary grades: create, scale-4-only scope, mixed sources, valida
   await account.api('PUT', `/academic/mon-hoc/${compSub.id}`, { tongKetDiem10: 8.5, tongKetDiem4: 4.0, tongKetDiemChu: 'A', nguonDiem: 'tong_ket' });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Thang 10', exact: true }).click();
-  const algoToggle = page.getByRole('button', { name: /^Thuật toán/ });
-  await expect(algoToggle).toContainText('8.50/10');
-  await algoToggle.click();
-  await expect(page.getByText('Nguồn tính GPA:')).toBeVisible();
-  await page.getByRole('button', { name: 'Tạm tính từ thành phần', exact: true }).click();
-  await expect(algoToggle).toContainText('7.00/10');
-  await page.getByRole('button', { name: 'Trường công bố', exact: true }).click();
-  await expect(algoToggle).toContainText('8.50/10');
+  await page.getByRole('button', { name: 'Hệ 10', exact: true }).click();
+  const algoToggle = page.getByRole('article', { name: 'Thuật toán' });
+  await expect(algoToggle).toContainText('8,50 / 10');
+  await algoToggle.getByRole('button', { name: 'Xem điểm môn Thuật toán' }).click();
+  await expect(algoToggle.getByText('Tính GPA từ:', { exact: true })).toBeVisible();
+  await algoToggle.getByRole('button', { name: 'Điểm thành phần', exact: true }).click();
+  await expect(algoToggle).toContainText('7,00 / 10');
+  await algoToggle.getByRole('button', { name: 'Điểm tổng kết', exact: true }).click();
+  await expect(algoToggle).toContainText('8,50 / 10');
 
   const [pdfDownload] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Xuất bảng điểm ra file PDF' }).click(),
+    page.getByRole('button', { name: 'Xuất PDF' }).click(),
   ]);
   expect(pdfDownload.suggestedFilename()).toBe('bang-diem.pdf');
 
   // 4. Multi-row summary batch entry in TranscriptImportModal
   await page.getByRole('button', { name: 'Tùy chọn thêm môn học', exact: true }).first().click();
-  await page.getByRole('menuitem', { name: 'Nhập bảng điểm từ ảnh' }).click();
+  await page.getByRole('menuitem', { name: 'Quét bảng điểm', exact: true }).click();
   const importDialog = page.getByRole('dialog', { name: 'Quét bảng điểm từ ảnh' });
   await importDialog.getByRole('button', { name: 'Nhập nhiều dòng' }).click();
   await importDialog.getByPlaceholder('Tên môn học').fill('Kiến trúc máy tính');
@@ -325,7 +303,7 @@ test('official summary grades: create, scale-4-only scope, mixed sources, valida
   await importDialog.getByLabel(/Điểm chữ/).fill('B+');
   await importDialog.getByRole('button', { name: /Lưu 1 môn học/ }).click();
 
-  await expect(page.getByRole('button', { name: /^Kiến trúc máy tính/ })).toContainText('8.20/10');
+  await expect(page.getByRole('article', { name: 'Kiến trúc máy tính' })).toContainText('8,20 / 10');
 });
 
 test('exam schedule on timetable: week-scoped display, class overlap, cross-screen room edit, and cancellation', async ({ session: page, account }) => {

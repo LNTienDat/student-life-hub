@@ -24,13 +24,14 @@ test('study tabs open reader in two clicks, format python/citations, and align s
   await expect(page.getByRole('navigation', { name: 'Phân khu Học tập' })).toBeVisible();
   await expect(page.locator('main')).toContainText('Hệ quản trị');
 
-  const shortScore = page.locator('h3:has-text("Toán")').locator('../..').getByText('Chưa có điểm');
-  const longScore = page.locator('h3:has-text("Hệ quản trị")').locator('../..').getByText('Chưa có điểm');
+  const shortScore = page.locator('article').filter({ hasText: 'Toán' }).getByText('Chưa có điểm tổng kết', { exact: true });
+  const longScore = page.locator('article').filter({ hasText: 'Hệ quản trị' }).getByText('Chưa có điểm tổng kết', { exact: true });
   const shortBox = await shortScore.boundingBox();
   const longBox = await longScore.boundingBox();
-  expect(Math.abs(shortBox.y - longBox.y)).toBeLessThan(2);
+  expect(Math.abs(shortBox.x - longBox.x)).toBeLessThan(2);
 
-  await page.getByRole('button', { name: 'Thang 4', exact: true }).click();
+  await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   await page.getByRole('button', { name: 'Quy đổi điểm', exact: true }).click();
   const scaleDialog = page.getByRole('dialog', { name: 'Quy đổi điểm', exact: true });
   await expect(scaleDialog).toBeVisible();
@@ -66,7 +67,7 @@ test('study tabs open reader in two clicks, format python/citations, and align s
   await expect(chat.getByRole('log')).toContainText('Tra cứu tài liệu');
   await expect(chat.getByRole('log')).not.toContainText('Tài liệu Python Thứ Hai Không Liên Quan');
   await expect(chat.getByRole('button', { name: 'Chưa đúng' }).first()).toBeVisible();
-  await chat.getByRole('button', { name: 'Đóng' }).click();
+  await chat.getByRole('button', { name: 'Đóng trợ lý', exact: true }).click();
 
   // Citation highlighting via ?doan=1
   await page.goto(`/tai-lieu/${docId}?doan=1`);

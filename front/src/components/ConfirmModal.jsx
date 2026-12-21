@@ -121,17 +121,19 @@ export default function ConfirmModal({
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="relative w-full min-w-0 max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-700 p-5 sm:p-6 z-10 focus:outline-none"
           >
-            {/* Nút đóng góc phải */}
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isLoading}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors disabled:opacity-50"
-              title={tr("Đóng")}
-              aria-label={tr("Đóng")}
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {/* Chỉ hiện nút × khi không có nút Hủy ở chân hộp */}
+            {!cancelText && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isLoading}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors disabled:opacity-50"
+                title={tr("Đóng")}
+                aria-label={tr("Đóng")}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
 
             {/* Phần tiêu đề & Icon trực quan */}
             <div className="flex items-start gap-4">

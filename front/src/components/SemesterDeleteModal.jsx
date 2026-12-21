@@ -16,7 +16,7 @@ export default function SemesterDeleteModal({semester,onClose,onDeleted}){
    applyDeletedSemester(semester,data.hocKyHienTai,data.hocKyDaLuu);
    onDeleted(semester);onClose();
  }catch(failure){setError(failure.response?.data?.message||'Chưa xóa được học kỳ.');if(failure.response?.status===409){setPreview(null);setName('');setLoading(true);setAttempt(n=>n+1);}}finally{lock.current=false;setBusy(false);}}
- return <ModalDialog open title={tr("Xóa học kỳ?")} busy={busy} onClose={()=>{if(!busy)onClose();}}>
+ return <ModalDialog open showCloseButton={false} title={tr("Xóa học kỳ?")} busy={busy} onClose={()=>{if(!busy)onClose();}}>
   <p className="mb-3 break-words font-semibold dark:text-white">{semester}</p>
   {loading?<p role="status" className="text-sm text-slate-500">{tr("Đang kiểm tra dữ liệu…")}</p>:preview&&<form onSubmit={submit} className="space-y-4">
    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{tr("Xóa ")}{preview.soMon}{tr(" môn học, ")}{preview.soDiem}{tr(" điểm, ")}{preview.soBuoi}{tr(" lịch lặp và ")}{preview.soDieuChinh}{tr(" điều chỉnh riêng thuộc học kỳ này. Không thể hoàn tác.")}</p>
@@ -25,6 +25,9 @@ export default function SemesterDeleteModal({semester,onClose,onDeleted}){
    <div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={onClose} className="min-h-11 px-4 text-slate-500">{tr("Hủy")}</button><button type="submit" disabled={busy||normalizeSemester(name)!==semester} className="min-h-11 rounded-xl bg-rose-600 px-4 font-semibold text-white disabled:opacity-40">{busy?tr('Đang xóa…'):tr('Xóa học kỳ')}</button></div>
   </form>}
   {error&&<p role="alert" className="mt-3 text-sm text-rose-600">{tr(error)}</p>}
-  {!loading&&!preview&&<button type="button" onClick={()=>{setError('');setLoading(true);setAttempt(n=>n+1);}} className="mt-3 min-h-11 px-3 text-ink-600">{tr("Thử lại")}</button>}
+  {!preview&&<div className="mt-4 flex justify-end gap-2">
+   <button type="button" disabled={busy} onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm text-slate-500">{tr("Hủy")}</button>
+   {!loading&&<button type="button" onClick={()=>{setError('');setLoading(true);setAttempt(n=>n+1);}} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-ink-600">{tr("Thử lại")}</button>}
+  </div>}
  </ModalDialog>;
 }

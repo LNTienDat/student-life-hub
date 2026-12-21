@@ -288,9 +288,8 @@ export function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverrid
   const hasOfficialAny = hasOfficial10 || hasOfficial4 || Boolean(cleanLetter);
 
   let sourceMode = 'none';
-  if (mon?.nguonDiem === 'tong_ket' && hasOfficialAny) sourceMode = 'tong_ket';
+  if (hasOfficialAny) sourceMode = 'tong_ket';
   else if (hasComponents && mon?.nguonDiem !== 'tong_ket') sourceMode = 'thanh_phan';
-  else if (hasOfficialAny) sourceMode = 'tong_ket';
   else if (hasComponents) sourceMode = 'thanh_phan';
 
   const findLetterTier = (letter) => tiers.find((t) => String(t.letter).toUpperCase() === letter) || null;
@@ -489,7 +488,7 @@ export function calcOverallGpa(monHocs = [], scaleId = '8_level', customTiersOve
     totalCredits += credits;
     const resolved = resolveSubjectGrade(mon, scaleId, customTiersOverride);
     if (resolved.tichLuy === true && credits > 0) accumulatedCredits += credits;
-    if (resolved.sourceMode === 'none' || credits <= 0) continue;
+    if (resolved.sourceMode === 'none' || credits <= 0 || (resolved.sourceMode === 'thanh_phan' && !resolved.compComplete)) continue;
 
     if (resolved.quaMon === true) passedCount++;
     if (

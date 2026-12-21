@@ -151,6 +151,19 @@ describe('Academic Service Unit Tests', () => {
   });
 
   describe('tinhGPAService() với điểm tổng kết & loại trừ GPA', () => {
+    test('ưu tiên điểm tổng kết và bỏ điểm thành phần chưa đủ trọng số khỏi GPA', () => {
+      const res = tinhGPAService([
+        { ten: 'Điểm cũ đủ trọng số', tinChi: 2, nguonDiem: 'thanh_phan', diems: [{ diem: 8, trongSo: 100 }] },
+        { ten: 'Điểm cũ chưa đủ trọng số', tinChi: 20, nguonDiem: 'thanh_phan', diems: [{ diem: 10, trongSo: 30 }] },
+        { ten: 'Có điểm tổng kết', tinChi: 3, nguonDiem: 'thanh_phan', tongKetDiem10: 6.5, diems: [{ diem: 10, trongSo: 100 }] },
+      ], '8_level');
+
+      expect(res.credits10).toBe(5);
+      expect(res.gpaEligibleCredits).toBe(5);
+      expect(res.gpa).toBe('7.10');
+      expect(res.chiTiet[2].diem10).toBe(6.5);
+    });
+
     test('tính riêng từng hệ 10/4, giữ đúng nguồn điểm và bỏ qua môn không tính GPA', () => {
       const monHocs = [
         { ten: 'Toán', tinChi: 10, nguonDiem: 'thanh_phan', diems: [{ diem: 8.0, trongSo: 100 }] },

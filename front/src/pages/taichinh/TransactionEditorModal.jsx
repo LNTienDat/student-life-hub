@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles } from 'lucide-react';
+import { Cpu, Sparkles } from 'lucide-react';
 import CloseButton from '../../components/CloseButton';
 import useLanguage from '../../hooks/useLanguage';
 import { t as tr } from '../../i18n/language';
@@ -20,6 +20,7 @@ export default function TransactionEditorModal({
   edgeCategoryLabel = '',
   onApplyEdgePrediction,
   onRescanWithAI,
+  onRescanLocal,
   onLoaiChange,
   onDanhMucChange,
   onSoTienChange,
@@ -151,10 +152,20 @@ export default function TransactionEditorModal({
               <div className="space-y-3 lg:col-span-5">
                 <section aria-label={tr('Hóa đơn đang kiểm tra')} className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/40">
                   <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                    {receiptInfo.aiUsed
-                      ? tr('Đã trích xuất bằng AI · Kiểm tra trước khi lưu giao dịch.')
-                      : tr('Đọc trên thiết bị · Kiểm tra nội dung trước khi lưu giao dịch.')}
+                    {receiptInfo.manualFallback
+                      ? tr('Nhập tay theo ảnh hóa đơn · Kiểm tra nội dung trước khi lưu giao dịch.')
+                      : receiptInfo.aiUsed
+                        ? tr('Đã đọc trực tuyến · Kiểm tra trước khi lưu giao dịch.')
+                        : receiptInfo.fallbackFromOnline
+                          ? tr('Không đọc được trực tuyến — đã đọc trên thiết bị.')
+                          : tr('Đọc trên thiết bị · Kiểm tra nội dung trước khi lưu giao dịch.')}
                   </p>
+                  {receiptInfo.fallbackFromOnline && receiptInfo.techError && (
+                    <details className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <summary className="cursor-pointer font-medium hover:underline">{tr('Chi tiết lỗi')}</summary>
+                      <p className="mt-1 break-words font-mono">{receiptInfo.techError}</p>
+                    </details>
+                  )}
                   {receiptInfo.imageURL && (
                     <>
                       <div className="hidden lg:block overflow-hidden rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
@@ -168,7 +179,20 @@ export default function TransactionEditorModal({
                       </details>
                     </>
                   )}
-                  {receiptInfo.file && (!receiptInfo.aiUsed || receiptInfo.aiError) && (
+                  {receiptInfo.file && receiptInfo.scanMode === 'local' && !receiptInfo.manualFallback && (
+                    <div className="space-y-1.5 border-t border-slate-200/80 pt-2.5 dark:border-slate-700">
+                      <button
+                        type="button"
+                        disabled={aiScanning || saving}
+                        onClick={onRescanLocal}
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      >
+                        <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{aiScanning ? tr('Đang đọc hóa đơn…') : tr('Đọc lại trên thiết bị')}</span>
+                      </button>
+                    </div>
+                  )}
+                  {receiptInfo.file && receiptInfo.scanMode === 'gemini' && (!receiptInfo.aiUsed || receiptInfo.aiError) && (
                     <div className="space-y-1.5 border-t border-slate-200/80 pt-2.5 dark:border-slate-700">
                       <button
                         type="button"
@@ -177,15 +201,23 @@ export default function TransactionEditorModal({
                         className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
                       >
                         <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{aiScanning ? tr('Đang đọc bằng AI…') : tr('Đọc lại bằng AI')}</span>
+                        <span>{aiScanning ? tr('Đang đọc hóa đơn…') : tr('Thử lại trực tuyến')}</span>
                       </button>
                       <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                        {tr('Ảnh sẽ được gửi đến Google Gemini để trích xuất thông tin khi bấm đọc lại.')}
+                        {tr('Ảnh sẽ được gửi đến Google Gemini để đọc.')}
                       </p>
                     </div>
                   )}
-                  {receiptInfo.aiError && (
-                    <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{tr(receiptInfo.aiError)}</p>
+                  {(receiptInfo.aiError || receiptInfo.localError) && (
+                    <div role="alert" className="space-y-1 text-xs text-rose-600 dark:text-rose-300">
+                      <p>{tr(receiptInfo.aiError || receiptInfo.localError)}</p>
+                      {(receiptInfo.aiTechError || receiptInfo.localTechError) && (
+                        <details className="text-[11px]">
+                          <summary className="cursor-pointer font-medium hover:underline">{tr('Chi tiết lỗi')}</summary>
+                          <p className="mt-1 break-words font-mono">{receiptInfo.aiTechError || receiptInfo.localTechError}</p>
+                        </details>
+                      )}
+                    </div>
                   )}
                   {generalWarnings.map((msg) => (
                     <p key={msg} className="text-xs text-amber-700 dark:text-amber-300">{tr(msg)}</p>

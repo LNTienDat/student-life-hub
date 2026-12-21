@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFinanceCategories } from '../context/FinanceCategoryContext';
 import { Plus, Download, Camera, Wallet, Copy, Home, RotateCcw, List, BookmarkPlus, CalendarCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { scanReceiptWithAI } from '../services/visionOcr';
+import { recognizeReceipt } from '../services/receiptImage';
 import { predictFinanceCategory, trainFinanceSample } from '../services/edgeAiService';
 import FinanceKpiCards from './taichinh/FinanceKpiCards';
 import BudgetSection from './taichinh/BudgetSection';
@@ -135,7 +136,7 @@ function FinancePeriod({ period, onPeriodChange }) {
   const receiptImageUrl = receiptInfo?.imageURL || '';
   useEffect(() => () => { if (receiptImageUrl) URL.revokeObjectURL(receiptImageUrl); }, [receiptImageUrl]);
   async function rescanReceiptWithAI() {
-    if (!receiptInfo?.file || aiScanning || busy) return;
+    if (!receiptInfo?.file || receiptInfo.scanMode === 'local' || aiScanning || busy) return;
     setAiScanning(true);
     setFormError('');
     try {
@@ -154,12 +155,59 @@ function FinancePeriod({ period, onPeriodChange }) {
         text: ai.text || previous.text,
         warnings: ai.warnings || [],
         aiUsed: true,
+        fallbackFromOnline: false,
+        techError: '',
         aiError: '',
+        aiTechError: '',
+        manualFallback: false,
       }) : previous);
-      hienToast('success', 'AI đã đọc lại thông tin hóa đơn!');
+      hienToast('success', 'Đã đọc lại thông tin hóa đơn!');
     } catch (error) {
-      const msg = error?.response?.data?.message || error?.message || 'Chưa quét được bằng AI.';
-      setReceiptInfo((previous) => previous ? ({ ...previous, aiError: msg }) : previous);
+      const status = error?.response?.status;
+      const detailParts = [status ? `HTTP ${status}` : '', error?.response?.data?.message || error?.message || ''].filter(Boolean);
+      setReceiptInfo((previous) => previous ? ({
+        ...previous,
+        aiError: 'Chưa đọc được bằng dịch vụ trực tuyến. Bạn có thể sửa trực tiếp hoặc thử lại.',
+        aiTechError: detailParts.join(' · '),
+      }) : previous);
+    } finally {
+      setAiScanning(false);
+    }
+  }
+  async function rescanReceiptLocally() {
+    if (!receiptInfo?.file || aiScanning || busy) return;
+    setAiScanning(true);
+    setFormError('');
+    try {
+      const localRes = await recognizeReceipt(receiptInfo.file);
+      setDraft((previous) => previous ? ({
+        ...previous,
+        loai: localRes.loai || previous.loai,
+        danhMuc: localRes.danhMuc || previous.danhMuc,
+        soTien: localRes.soTien || previous.soTien,
+        anhHoaDonHash: localRes.anhHoaDonHash || previous.anhHoaDonHash,
+        moTa: localRes.moTa || previous.moTa,
+        ngayGiaoDich: localRes.ngayGiaoDich || previous.ngayGiaoDich,
+      }) : previous);
+      setReceiptInfo((previous) => previous ? ({
+        ...previous,
+        text: localRes.text || previous.text,
+        warnings: localRes.warnings || [],
+        aiUsed: false,
+        scanMode: 'local',
+        fallbackFromOnline: false,
+        aiError: '',
+        aiTechError: '',
+        localError: '',
+        localTechError: '',
+        manualFallback: false,
+      }) : previous);
+    } catch (error) {
+      setReceiptInfo((previous) => previous ? ({
+        ...previous,
+        localError: 'Chưa đọc được hóa đơn trên thiết bị. Hãy kiểm tra và nhập theo ảnh.',
+        localTechError: error?.message || '',
+      }) : previous);
     } finally {
       setAiScanning(false);
     }
@@ -767,7 +815,55 @@ function FinancePeriod({ period, onPeriodChange }) {
           />
         </div>
       </div>
-      <ReceiptImport open={receiptOpen} onClose={()=>setReceiptOpen(false)} onRecognized={(result,file)=>{setOriginal(null);setDraft({loai:result.loai||'chi',danhMuc:result.danhMuc,soTien:result.soTien,anhHoaDonHash:result.anhHoaDonHash,moTa:result.moTa,ngayGiaoDich:result.ngayGiaoDich});setFormError('');setReceiptInfo({imageURL:URL.createObjectURL(file),file,text:result.text,warnings:result.warnings,aiUsed:Boolean(result.aiUsed),aiError:''});}}/>
+      <ReceiptImport
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        onRecognized={(result, file) => {
+          setOriginal(null);
+          setDraft({
+            loai: result.loai || 'chi',
+            danhMuc: result.danhMuc || 'khac',
+            soTien: result.soTien || '',
+            anhHoaDonHash: result.anhHoaDonHash || '',
+            moTa: result.moTa || '',
+            ngayGiaoDich: result.ngayGiaoDich || '',
+          });
+          setFormError('');
+          setReceiptInfo({
+            imageURL: URL.createObjectURL(file),
+            file,
+            text: result.text || '',
+            warnings: result.warnings || [],
+            aiUsed: Boolean(result.aiUsed),
+            scanMode: result.scanMode || (result.aiUsed ? 'gemini' : 'local'),
+            fallbackFromOnline: Boolean(result.fallbackFromOnline),
+            techError: result.onlineTechError || '',
+            aiError: '',
+            aiTechError: '',
+            localError: '',
+            localTechError: '',
+          });
+        }}
+        onManualEntry={(file) => {
+          setReceiptOpen(false);
+          setOriginal(null);
+          setDraft(transactionDraft(null, period));
+          setFormError('');
+          setReceiptInfo(file ? {
+            imageURL: URL.createObjectURL(file),
+            file,
+            text: '',
+            warnings: [],
+            aiUsed: false,
+            scanMode: 'local',
+            manualFallback: true,
+            aiError: '',
+            aiTechError: '',
+            localError: '',
+            localTechError: '',
+          } : null);
+        }}
+      />
       <FinancePeriodPicker value={period} onChange={choosePeriod} disabled={busy} />
       <FinanceKpiCards
         thongKe={thongKe}
@@ -912,6 +1008,7 @@ function FinancePeriod({ period, onPeriodChange }) {
         edgeCategoryLabel={edgePrediction ? categoryLabel(edgePrediction.label, draft?.loai) : ''}
         onApplyEdgePrediction={() => edgePrediction && updateDraft('danhMuc', edgePrediction.label)}
         onRescanWithAI={rescanReceiptWithAI}
+        onRescanLocal={rescanReceiptLocally}
         onLoaiChange={(value) => updateDraft('loai', value)}
         onDanhMucChange={(value) => updateDraft('danhMuc', value)}
         onSoTienChange={(value) => updateDraft('soTien', value)}

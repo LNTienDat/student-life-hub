@@ -29,7 +29,8 @@ function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
     const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
     const credits = Number(mon.tinChi) || 0;
 
-    if (resolved.sourceMode !== 'none' && resolved.includedInGpa && credits > 0) {
+    const gradeReady = resolved.sourceMode === 'tong_ket' || (resolved.sourceMode === 'thanh_phan' && resolved.compComplete);
+    if (gradeReady && resolved.includedInGpa && credits > 0) {
       gpaEligibleCredits += credits;
       if (resolved.diem10 !== null) {
         tongDiem10TinChi += resolved.diem10 * credits;
@@ -107,7 +108,8 @@ function gpaTheoKyService(monHocs, scaleId = '5_level', customTiers = null) {
     const mon = { ...source, hocKy: normalizeSemester(source.hocKy) };
     const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
     const credits = Number(mon.tinChi) || 0;
-    if (resolved.sourceMode === 'none' || !resolved.includedInGpa || credits <= 0) return;
+    const gradeReady = resolved.sourceMode === 'tong_ket' || (resolved.sourceMode === 'thanh_phan' && resolved.compComplete);
+    if (!gradeReady || !resolved.includedInGpa || credits <= 0) return;
     if (resolved.diem10 === null && resolved.diem4 === null) return;
 
     if (!theoKy[mon.hocKy]) {

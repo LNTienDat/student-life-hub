@@ -100,12 +100,14 @@ async function themMonHoc(req, res) {
       return res.status(400).json({ message: `Số tín chỉ phải là số nguyên dương hợp lý (từ ${ACADEMIC.MIN_TIN_CHI_MON} đến ${ACADEMIC.MAX_TIN_CHI_MON})` });
     }
 
-    const summary = parseSummaryFields(req.body, { partial: false });
+    const allowEmptySubject = req.body.allowEmptySubject === true;
+    const summary = parseSummaryFields({ ...req.body, nguonDiem: req.body.nguonDiem ?? 'tong_ket' }, { partial: false });
     if (
       summary.nguonDiem === 'tong_ket' &&
       summary.tongKetDiem10 == null &&
       summary.tongKetDiem4 == null &&
-      summary.tongKetDiemChu == null
+      summary.tongKetDiemChu == null &&
+      !allowEmptySubject
     ) {
       return res.status(400).json({ message: 'Vui lòng nhập ít nhất một cột điểm tổng kết (hệ 10, hệ 4 hoặc điểm chữ).' });
     }
