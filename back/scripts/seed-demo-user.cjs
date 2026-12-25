@@ -234,7 +234,7 @@ async function seedDemoUser() {
     createdSubjectsByName[subj.ten] = created;
   }
 
-  // 4. Tạo Deadlines (Phục vụ test Neuro-Symbolic AI Study Planner & trang Deadline)
+  // 4. Tạo Deadlines cho trang Deadline
   await prisma.deadline.deleteMany({
     where: { idNguoiDung: userId },
   });

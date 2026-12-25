@@ -6,6 +6,7 @@ import { t as tr } from '../i18n/language';
 import timetableService from '../services/timetableService';
 import academicService from '../services/academicService';
 import { useToast } from '../context/ToastContext';
+import { SUMMARY_LETTER_OPTIONS, summaryInputForScale, validateSummaryInputs } from '../utils/gradeScale';
 
 function normalizeKey(ten, hocKy) {
   return `${String(ten || '').trim().normalize('NFC').toLocaleLowerCase('vi')}::${String(hocKy || '').trim().normalize('NFC').toLocaleLowerCase('vi')}`;
@@ -25,6 +26,7 @@ export default function SyncSubjectsFromTimetableModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [items, setItems] = useState([]);
+  const [inputScale, setInputScale] = useState('10');
 
   const fallbackSem = (semester || currentSemester || '').trim();
 
@@ -54,6 +56,9 @@ export default function SyncSubjectsFromTimetableModal({
             ten,
             hocKy,
             tinChi: 3,
+            grade10: '',
+            grade4: '',
+            gradeLetter: '',
             alreadyExists,
             selected: !alreadyExists,
           });
@@ -70,19 +75,31 @@ export default function SyncSubjectsFromTimetableModal({
   }, [open, semester, fallbackSem, existingSubjects]);
 
   const selected = items.filter((item) => item.selected);
-  const invalid = selected.some((item) => !item.ten.trim() || item.ten.trim().length > 100 || !item.hocKy.trim() || item.hocKy.trim().length > 100 || !Number.isInteger(Number(item.tinChi)) || Number(item.tinChi) < 1 || Number(item.tinChi) > 20);
+  const scoreKey = inputScale === '10' ? 'grade10' : inputScale === '4' ? 'grade4' : 'gradeLetter';
+  const invalid = selected.some((item) => {
+    if (!item.ten.trim() || item.ten.trim().length > 100 || !item.hocKy.trim() || item.hocKy.trim().length > 100 || !Number.isInteger(Number(item.tinChi)) || Number(item.tinChi) < 1 || Number(item.tinChi) > 20) return true;
+    return !validateSummaryInputs(summaryInputForScale(item[scoreKey], inputScale)).valid;
+  });
 
   async function handleImport() {
     if (saving || !selected.length || invalid) return;
     setSaving(true);
     setError('');
     try {
-      const { data } = await academicService.nhapHangLoat(selected.map((item) => ({
-        ten: item.ten.trim(),
-        tinChi: Number(item.tinChi),
-        hocKy: item.hocKy.trim(),
-        diems: [],
-      })));
+      const itemsToSave = selected.map((item) => {
+        const check = validateSummaryInputs(summaryInputForScale(item[scoreKey], inputScale));
+        return {
+          ten: item.ten.trim(),
+          tinChi: Number(item.tinChi),
+          hocKy: item.hocKy.trim(),
+          tongKetDiem10: check.tongKetDiem10,
+          tongKetDiem4: check.tongKetDiem4,
+          tongKetDiemChu: check.tongKetDiemChu,
+          nguonDiem: 'tong_ket',
+          diems: [],
+        };
+      });
+      const { data } = await academicService.nhapHangLoat(itemsToSave);
       hienToast('success', `Đã thêm ${data.createdSubjects} môn học từ Lịch học!`);
       onImported?.();
       onClose?.();
@@ -109,6 +126,14 @@ export default function SyncSubjectsFromTimetableModal({
           </p>
         )}
 
+        {!loading && items.length > 0 && (
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+            {tr('Thang điểm cho môn mới')}
+            <select value={inputScale} onChange={(e) => setInputScale(e.target.value)} disabled={saving} className="rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+              <option value="10">{tr('Hệ 10')}</option><option value="4">{tr('Hệ 4')}</option><option value="letter">{tr('Điểm chữ')}</option>
+            </select>
+          </label>
+        )}
         {!loading && items.length > 0 && (
           <div className="max-h-[50dvh] space-y-2 overflow-y-auto pr-1">
             {items.map((item) => (
@@ -149,6 +174,13 @@ export default function SyncSubjectsFromTimetableModal({
                   placeholder="HK1 2025-2026"
                   className="w-32 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
+                {inputScale === 'letter' ? (
+                  <select disabled={item.alreadyExists || saving} value={item.gradeLetter} onChange={(e) => setItems((prev) => prev.map((it) => it.key === item.key ? { ...it, gradeLetter: e.target.value } : it))} aria-label={tr('Điểm chữ') + ` ${item.ten}`} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                    <option value="">{tr('Điểm chữ')}</option>{SUMMARY_LETTER_OPTIONS.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+                  </select>
+                ) : (
+                  <input type="number" min="0" max={inputScale === '10' ? 10 : 4} step="any" disabled={item.alreadyExists || saving} value={item[scoreKey]} onChange={(e) => setItems((prev) => prev.map((it) => it.key === item.key ? { ...it, [scoreKey]: e.target.value } : it))} aria-label={`${tr('Điểm tổng kết')} ${inputScale === '10' ? tr('Hệ 10') : tr('Hệ 4')} ${item.ten}`} placeholder={inputScale === '10' ? '0–10' : '0–4'} className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                )}
               </div>
             ))}
           </div>
@@ -157,7 +189,7 @@ export default function SyncSubjectsFromTimetableModal({
         <div className="flex flex-col gap-2 pt-2">
           {selected.length > 0 && invalid && (
             <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
-              {tr("Nhập đủ Học kỳ và Tín chỉ (1–20) cho các môn đang chọn.")}
+              {tr("Kiểm tra tên môn, học kỳ, tín chỉ (1–20) và nhập điểm tổng kết hợp lệ cho các môn đang chọn.")}
             </p>
           )}
           <div className="flex justify-end gap-2.5">

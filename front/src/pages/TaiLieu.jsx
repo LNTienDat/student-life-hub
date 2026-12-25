@@ -217,8 +217,6 @@ export default function TaiLieu() {
 
   return (
     <div className="w-full min-w-0 space-y-5 pb-12">
-      <StudySectionTabs activeTab="documents" dueCount={globalDeckStats.dueNow} />
-
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">
@@ -248,6 +246,8 @@ export default function TaiLieu() {
           <span>{showForm ? tr('Đóng khung thêm') : tr('Thêm tài liệu')}</span>
         </button>
       </header>
+
+      <StudySectionTabs activeTab="documents" dueCount={globalDeckStats.dueNow} />
 
       {showForm && (
         <form

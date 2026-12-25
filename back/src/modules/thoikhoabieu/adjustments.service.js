@@ -1,4 +1,3 @@
-const {normalizeSemester}=require('../../utils/semester.util');
 const {parseVietnamDate,vietnamParts}=require('../../utils/date.util');
 const {httpError}=require('../../utils/transaction.util');
 function dateKey(value){const p=vietnamParts(value);return p.year+'-'+String(p.month).padStart(2,'0')+'-'+String(p.day).padStart(2,'0');}
@@ -34,7 +33,7 @@ async function assertNoDatedConflicts(client,userId,changedIds){
     for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
       const a=items[i],b=items[j];
       if(changedIds&&!changedIds.includes(a.id)&&!changedIds.includes(b.id))continue;
-      if(a.ngayHoc===b.ngayHoc&&(!a.hocKy||!b.hocKy||normalizeSemester(a.hocKy)===normalizeSemester(b.hocKy))&&a.gioBatDau<b.gioKetThuc&&a.gioKetThuc>b.gioBatDau)throw httpError(409,'Lịch ngày '+a.ngayHoc+' bị trùng giờ giữa '+a.tenMon+' và '+b.tenMon+'.');
+      if(a.ngayHoc===b.ngayHoc&&a.gioBatDau<b.gioKetThuc&&a.gioKetThuc>b.gioBatDau)throw httpError(409,'Lịch ngày '+a.ngayHoc+' bị trùng giờ giữa '+a.tenMon+' ('+a.gioBatDau+'–'+a.gioKetThuc+') và '+b.tenMon+' ('+b.gioBatDau+'–'+b.gioKetThuc+').');
     }
   }
 }

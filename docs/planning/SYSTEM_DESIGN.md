@@ -1,13 +1,13 @@
 # Thiết kế hệ thống LifeHub
-Đối chiếu mã nguồn ngày 29/10/2026. Đây là mô tả triển khai hiện tại để bổ sung hồ sơ đồ án; không giả định mọi dịch vụ online đã được nghiệm thu.
+Đối chiếu mã nguồn ngày 23/12/2026 để bổ sung hồ sơ đồ án; không giả định mọi dịch vụ online đã được nghiệm thu.
 
 ## Phạm vi chính
-Sinh viên quản lý học tập/điểm, học kỳ, lịch học, deadline, thu chi/ngân sách, hồ sơ, tài liệu ôn tập (SM-2) và trợ lý AI cá nhân. Module nhóm học tập trước đây đã được gỡ bỏ hoàn toàn khỏi schema CSDL, API backend và giao diện frontend.
+Sinh viên quản lý học tập/điểm, học kỳ, lịch học, deadline, thu chi/ngân sách, hồ sơ, tài liệu ôn tập (SM-2) và trợ lý AI cá nhân. Module nhóm học tập, liên kết chia sẻ thời khóa biểu công khai và biểu đồ GPA qua các học kỳ đã được gỡ khỏi luồng ứng dụng. Web không cung cấp manifest hoặc luồng cài LifeHub; service worker chỉ hỗ trợ trang offline và cập nhật web. Lịch học lặp kiểm tra xung đột thời gian giữa các học kỳ của cùng người dùng.
 
 ## Kiến trúc
 ```mermaid
 flowchart LR
-    User["Sinh viên: trình duyệt/PWA"] --> Front["React + Vite + Tailwind"]
+    User["Sinh viên: trình duyệt web"] --> Front["React + Vite + Tailwind"]
     Front <-->|REST API / JSON| Back["Express / Node.js"]
     Back <--> Prisma["Prisma ORM"]
     Prisma <--> PG[("PostgreSQL: local / Neon")]
@@ -19,7 +19,7 @@ flowchart LR
 Backend tổ chức theo module: route → xác thực/kiểm tra đầu vào → controller/service → Prisma.
 Quyền truy cập dữ liệu lấy từ tài khoản xác thực, không tin id người dùng trong nội dung gửi lên.
 Mật khẩu được băm bằng bcrypt; JWT chứa mốc đổi mật khẩu để từ chối phiên cũ.
-PWA dùng manifest/service worker; đọc/lưu dữ liệu vẫn cần máy chủ. Không tuyên bố hỗ trợ chỉnh sửa offline.
+Service worker phục vụ trang offline và cập nhật ứng dụng web; đọc/lưu dữ liệu vẫn cần máy chủ. Không có manifest cài đặt và không hỗ trợ chỉnh sửa offline.
 
 ## Use Case chính
 | Mã | Tác nhân | Chức năng | Quy tắc quan trọng |
@@ -31,7 +31,6 @@ PWA dùng manifest/service worker; đọc/lưu dữ liệu vẫn cần máy ch�
 | UC05 | Sinh viên | Quản lý deadline | Hoàn thành/mở lại thống nhất; ngày không có giờ tính đến cuối ngày |
 | UC06 | Sinh viên | Thu chi/danh mục/ngân sách/xuất báo cáo | Tiền đồng nguyên; danh mục ẩn không xóa lịch sử |
 | UC07 | Sinh viên | Tìm tài liệu/hỏi AI | Chỉ dùng tài liệu được phép; có nguồn, biết từ chối khi thiếu căn cứ |
-| UC08 | Người nhận link | Xem TKB chia sẻ | Phạm vi được cố định khi cấp link; tắt chia sẻ chặn link |
 
 ## ERD phần chính — quan hệ khóa ngoại thật
 ```mermaid
@@ -95,6 +94,5 @@ Chưa đo AI thật khi chưa xác nhận cấu hình miễn phí. Không gọi 
 ## Đối chiếu yêu cầu và kiểm thử
 UC01–UC06 có kiểm thử API/CSDL và các luồng trình duyệt trong front/e2e/core.spec.js.
 UC07 có bộ test RAG/API; chất lượng AI thật cần nghiệm thu riêng.
-UC08 có test phạm vi và thu hồi link chia sẻ ở backend.
 Quy trình nghiệm thu thủ công: docs/guides/USER_ACCEPTANCE_2026_10_29.md.
 Nguồn kết quả tự động phải ghi rõ ngày, môi trường và mô phỏng; không gán kết quả local cho bản online.

@@ -61,11 +61,10 @@ export default function ChinhSach() {
         <section id="dieu-khoan" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="flex items-center gap-2.5">
             <FileText className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            <h2 className="text-lg font-semibold">{tr('3. Điều khoản sử dụng & Chia sẻ lịch')}</h2>
+            <h2 className="text-lg font-semibold">{tr('3. Điều khoản sử dụng')}</h2>
           </div>
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             <li>{tr('Không tải lên tài liệu vi phạm pháp luật, chứa mã độc hoặc lạm dụng API AI/Email gây ảnh hưởng đến người dùng khác.')}</li>
-            <li>{tr('Liên kết chia sẻ Thời khóa biểu chỉ công khai đúng phạm vi học kỳ bạn đã chọn và có thể tắt hoặc tạo mã mới bất kỳ lúc nào.')}</li>
             <li>{tr('Khi phát hiện lỗi hoặc cần hỗ trợ, bạn có thể gửi trực tiếp trong mục Trợ giúp & Góp ý tại cuối trang Hồ sơ.')}</li>
           </ul>
         </section>

@@ -21,17 +21,42 @@ test('toGpa4 and toLetterGrade respect 8-level and 9-level university grading sc
   assert.equal(toLetterGrade(8.2, '8_level'), 'B+');
   assert.equal(toGpa4(6.6, '8_level'), 2.5);
   assert.equal(toLetterGrade(6.6, '8_level'), 'C+');
-  assert.equal(toGpa4(8.7, '9_level'), 3.7);
+  assert.equal(toGpa4(8.7, '9_level'), 4.0);
   assert.equal(toLetterGrade(9.1, '9_level'), 'A+');
+  assert.equal(toLetterGrade(8.5, '9_level'), 'A');
+  assert.equal(toLetterGrade(8.499, '9_level'), 'B+');
+  assert.equal(toGpa4(8.499, '9_level'), 3.5);
   assert.equal(toGpa4(8.2, '5_level'), 3.0);
 });
 
-test('convertInputTo10 handles scale 10, scale 4, and letter grades consistently', () => {
-  assert.equal(convertInputTo10('8.5', '10', '8_level'), 8.5);
-  assert.equal(convertInputTo10('3.5', '4', '8_level'), 8);
-  assert.equal(convertInputTo10('B+', 'letter', '8_level'), 8);
-  assert.equal(convertInputTo10('A+', 'letter', '9_level'), 9);
-  assert.equal(Number.isNaN(convertInputTo10('4.5', '4', '8_level')), true);
+test('LifeHub default scale covers every approved boundary and weights F as zero in GPA', () => {
+  const boundaries = [
+    [0, 'F', 0], [4, 'D', 1], [5, 'D+', 1.5], [5.5, 'C', 2],
+    [6.5, 'C+', 2.5], [7, 'B', 3], [8, 'B+', 3.5],
+    [8.5, 'A', 4], [9, 'A+', 4], [10, 'A+', 4],
+  ];
+  for (const [score, letter, gpa4] of boundaries) {
+    assert.equal(toLetterGrade(score), letter, `letter at ${score}`);
+    assert.equal(toGpa4(score), gpa4, `GPA 4 at ${score}`);
+  }
+
+  const overall = calcOverallGpa([
+    { ten: 'B+', tinChi: 3, nguonDiem: 'tong_ket', tongKetDiemChu: 'B+', diems: [] },
+    { ten: 'A', tinChi: 2, nguonDiem: 'tong_ket', tongKetDiemChu: 'A', diems: [] },
+    { ten: 'F', tinChi: 1, nguonDiem: 'tong_ket', tongKetDiemChu: 'F', diems: [] },
+  ]);
+  assert.equal(overall.gpa4, 3.08);
+  assert.equal(overall.gpaEligibleCredits, 6);
+  assert.equal(overall.accumulatedCredits, 5);
+  assert.equal(overall.credits10, 0);
+});
+
+test('convertInputTo10 preserves only an exact scale-10 source', () => {
+  assert.equal(convertInputTo10('8.499', '10'), 8.499);
+  assert.equal(Number.isNaN(convertInputTo10('3.5', '4')), true);
+  assert.equal(Number.isNaN(convertInputTo10('B+', 'letter')), true);
+  assert.equal(Number.isNaN(convertInputTo10('A+', 'letter')), true);
+  assert.equal(Number.isNaN(convertInputTo10('4.5', '4')), true);
 });
 
 test('calcOverallGpa summarizes credits, GPA 10/4, passed, and risk subjects accurately', () => {
@@ -106,8 +131,63 @@ test('resolveSubjectGrade, validateSummaryInputs, and calcOverallGpa handle offi
   assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: '' }).valid, false);
   assert.equal(validateSummaryInputs({ diem10: '11', diem4: '', diemChu: '' }).valid, false);
   assert.equal(validateSummaryInputs({ diem10: '', diem4: '4.5', diemChu: '' }).valid, false);
-  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'A+' }, '8_level').valid, false);
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'A+' }, '8_level').valid, true);
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'B+' }, '8_level').valid, true);
+  assert.equal(validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'F' }, '5_level').valid, true);
   assert.equal(validateSummaryInputs({ diem10: '5.6', diem4: '2', diemChu: 'c' }, '8_level').valid, true);
+  assert.equal(validateSummaryInputs({ diem10: '8.499', diem4: '3.5', diemChu: 'B+' }).valid, true);
+  const universityGrades = validateSummaryInputs({ diem10: '8.8', diem4: '3.5', diemChu: 'B+' });
+  assert.equal(universityGrades.valid, true);
+  assert.equal(universityGrades.tongKetDiem10, 8.8);
+  assert.equal(universityGrades.tongKetDiem4, 3.5);
+  assert.equal(universityGrades.tongKetDiemChu, 'B+');
+  const disagreeingSchoolTable = resolveSubjectGrade({
+    nguonDiem: 'tong_ket', tongKetDiem10: 8.8, tongKetDiem4: 3.5, tongKetDiemChu: 'B+', diems: [],
+  });
+  assert.equal(disagreeingSchoolTable.diem10, 8.8);
+  assert.equal(disagreeingSchoolTable.diem4, 3.5);
+  assert.equal(disagreeingSchoolTable.diemChu, 'B+');
+  assert.deepEqual(disagreeingSchoolTable.conflicts, []);
+  const invalidUniversityGrade = validateSummaryInputs({ diem10: '8.8', diem4: '4.5', diemChu: 'C+' });
+  assert.equal(invalidUniversityGrade.valid, false);
+  assert.deepEqual(invalidUniversityGrade.invalidFields, ['diem4']);
+  const invalidUniversityLetter = validateSummaryInputs({ diem10: '', diem4: '', diemChu: 'B++' });
+  assert.equal(invalidUniversityLetter.valid, false);
+  assert.deepEqual(invalidUniversityLetter.invalidFields, ['diemChu']);
+
+  const nineCourses = [
+    ['AI', 3, 5.8, 2, 'C'],
+    ['Multimedia', 2, 6.8, 2.5, 'C+'],
+    ['Mobile', 2, 6.5, 2.5, 'C+'],
+    ['Mobile lab', 1, 9.2, 4, 'A'],
+    ['IT law', 2, 8.3, 3.5, 'B+'],
+    ['Graphic design', 2, 6.1, 2, 'C'],
+    ['Graphic design lab', 1, 7.2, 3, 'B'],
+    ['Political economics', 2, 9.6, 4, 'A'],
+    ['Party history', 2, 8.8, 3.5, 'B+'],
+  ].map(([ten, tinChi, tongKetDiem10, tongKetDiem4, tongKetDiemChu]) => ({
+    ten, tinChi, tongKetDiem10, tongKetDiem4, tongKetDiemChu, nguonDiem: 'tong_ket', diems: [],
+  }));
+  const nineCourseGpa = calcOverallGpa(nineCourses);
+  assert.equal(nineCourseGpa.totalCredits, 17);
+  assert.equal(nineCourseGpa.gpa4, 2.88);
+  assert.equal(nineCourseGpa.gpa10, 7.41);
+
+  const preciseBoundary = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiem10: 8.499, diems: [] });
+  assert.equal(preciseBoundary.off10, 8.499);
+  assert.equal(preciseBoundary.diemChu, 'B+');
+  assert.equal(preciseBoundary.diem4, 3.5);
+  const exactLetterBoundary = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiem10: 8.5, diems: [] });
+  assert.equal(exactLetterBoundary.diemChu, 'A');
+  assert.equal(exactLetterBoundary.diem4, 4.0);
+
+  const onlyLetter = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiemChu: 'A+', diems: [] });
+  assert.equal(onlyLetter.diem10, null);
+  assert.equal(onlyLetter.diem4, 4.0);
+  assert.equal(onlyLetter.source10, 'missing');
+  const ambiguous4 = resolveSubjectGrade({ nguonDiem: 'tong_ket', tongKetDiem4: 4.0, diems: [] });
+  assert.equal(ambiguous4.diemChu, null);
+  assert.equal(ambiguous4.diem10, null);
 
   const mixed = [
     { ten: 'CSDL', tinChi: 10, nguonDiem: 'thanh_phan', diems: [{ diem: 8.5, trongSo: 100 }] },
@@ -152,7 +232,7 @@ test('grade preferences stay isolated per account in localStorage', () => {
     assert.equal(loadGradePrefs().displayMode, '4');
 
     store.set('user', JSON.stringify({ id: 202 }));
-    assert.equal(loadGradePrefs().scaleId, '8_level');
+    assert.equal(loadGradePrefs().scaleId, '9_level');
     assert.equal(loadGradePrefs().displayMode, '10');
   } finally {
     delete globalThis.localStorage;

@@ -295,14 +295,12 @@ export function validateImageRows(rows, semester, existing=[]) {
     if(!validTimes)errors.push('Kiểm tra giờ bắt đầu/kết thúc.');
     if(row.phongHoc.length>50||row.giangVien.length>100)errors.push('Phòng tối đa 50 ký tự; giảng viên tối đa 100 ký tự.');
     if(!duplicate && validTimes && [2,3,4,5,6,7,8].includes(Number(row.thu))) {
-      const existingPeers = normSemester ? existing.map(item => ({ ...item, _source: 'existing' })) : [];
+      const existingPeers = existing.map(item => ({ ...item, _source: 'existing' }));
       const draftPeers = rows
         .map((item, j) => ({ ...item, hocKy: semester, _idx: j, _source: 'draft' }))
         .filter((item) => item._idx !== index && item.selected && !duplicateFlags[item._idx].duplicate);
       const found = [...existingPeers, ...draftPeers].find((item) => {
-        const itemSem = normalized(item.hocKy);
         return Number(item.thu) === Number(row.thu)
-          && (!itemSem || !normSemester || itemSem === normSemester)
           && item.gioBatDau < row.gioKetThuc
           && item.gioKetThuc > row.gioBatDau;
       });

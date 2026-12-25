@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { normalizeSemester } = require('../../utils/semester.util');
 const prisma = require('../../prismaClient');
 const { serializable } = require('../../utils/transaction.util');
-const { guiEmailDatLaiMatKhau } = require('../../utils/email.util');
+const { guiEmailDatLaiMatKhau, checkRecoveryMailer } = require('../../utils/email.util');
 const { AUTH } = require('../../constants');
 const { validAvatar } = require('../../utils/avatar.util');
 
@@ -243,6 +243,16 @@ async function quenMatKhau(req, res) {
     }
     const email = normalizeEmail(req.body.email);
 
+    // Kiểm tra dịch vụ trước khi tìm tài khoản để lỗi cấu hình không tiết lộ email đã đăng ký.
+    try {
+      await checkRecoveryMailer();
+    } catch (error) {
+      console.warn('[Auth] Dịch vụ gửi thư chưa sẵn sàng.', error.code || 'EMAIL_UNKNOWN');
+      return res.status(503).json({
+        code: 'RECOVERY_MAIL_UNAVAILABLE',
+        message: 'Hệ thống tạm thời không thể gửi liên kết đặt lại mật khẩu. Vui lòng thử lại sau.',
+      });
+    }
     const nguoiDung = await prisma.nguoiDung.findUnique({ where: { email } });
 
     // Luôn trả về cùng 1 thông báo dù email có tồn tại hay không (tránh lộ thông tin)
@@ -267,12 +277,28 @@ async function quenMatKhau(req, res) {
     });
     if (!issued.count) return res.status(200).json(thongBaoChung);
 
-    const resetLink = `${process.env.FRONTEND_URL}/dat-lai-mat-khau?token=${tokenGoc}&email=${encodeURIComponent(email)}`;
+    let frontendUrl = '';
+    try {
+      const configuredUrl = new URL(process.env.FRONTEND_URL);
+      const isLocalDevelopment = process.env.NODE_ENV !== 'production' &&
+        ['localhost', '127.0.0.1'].includes(configuredUrl.hostname) && configuredUrl.protocol === 'http:';
+      if ((configuredUrl.protocol === 'https:' || isLocalDevelopment) && configuredUrl.pathname === '/' && !configuredUrl.search && !configuredUrl.hash) {
+        frontendUrl = configuredUrl.origin;
+      }
+    } catch {
+      // Clear any pending token below when the public web URL is invalid.
+    }
+    if (!frontendUrl) {
+      await prisma.nguoiDung.updateMany({ where: { id: nguoiDung.id, resetPasswordToken: tokenHash }, data: { resetPasswordToken: null, resetPasswordExpiry: null } });
+      console.warn('[Auth] Không thể tạo liên kết khôi phục vì FRONTEND_URL chưa được cấu hình HTTPS.');
+      return res.status(200).json(thongBaoChung);
+    }
+    const resetLink = `${frontendUrl}/dat-lai-mat-khau?token=${tokenGoc}&email=${encodeURIComponent(email)}`;
     try {
       await guiEmailDatLaiMatKhau(email, nguoiDung.ten, resetLink);
-    } catch {
+    } catch (error) {
       await prisma.nguoiDung.updateMany({ where: { id: nguoiDung.id, resetPasswordToken: tokenHash }, data: { resetPasswordToken: null, resetPasswordExpiry: null } });
-      console.warn('[Auth] Chưa chuyển được thư khôi phục.');
+      console.warn('[Auth] Chưa chuyển được thư khôi phục.', error?.code || 'EMAIL_UNKNOWN');
       return res.status(200).json(thongBaoChung);
     }
 
@@ -379,9 +405,6 @@ async function xoaDuLieu(req, res) {
           hocKyHienTai: '',
           hocKyDaLuu: [],
           tuDongXoaDeadline: false,
-          shareToken: null,
-          shareEnabled: false,
-          shareHocKy: null,
         },
         select: {
           id: true,

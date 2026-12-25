@@ -51,8 +51,7 @@ export default function ProfileExportCard() {
 
   async function exportGradesPdf() {
     const prefs = loadGradePrefs();
-    const apiScale = prefs.scaleId === 'custom' ? '8_level' : prefs.scaleId;
-    const res = await academicService.xuatBangDiemPDF('', apiScale);
+    const res = await academicService.xuatBangDiemPDF('', prefs.scaleId, prefs.scaleId === 'custom' ? prefs.customTiers : undefined);
     triggerBlobDownload('bang-diem-lifehub.pdf', new Blob([res.data], { type: 'application/pdf' }));
     hienToast('success', 'Đã tải bảng điểm PDF.');
   }

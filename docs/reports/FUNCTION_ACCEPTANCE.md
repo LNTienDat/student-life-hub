@@ -1,5 +1,7 @@
 # Kết quả kiểm thử chức năng — 21/10/2026
 
+> **Bản lưu trữ:** các bảng bên dưới phản ánh phiên bản ngày 21/10 và những đợt kiểm tra lịch sử. Nhóm học tập, chia sẻ TKB công khai và manifest/luồng cài PWA trong các bảng cũ không còn là chức năng hiện tại. Hãy dùng `PROJECT_STATUS.md` cùng kết quả rà soát mới nhất để chốt phạm vi hiện hành.
+
 > **Cập nhật online 30/10:** commit 3801331 đã Live, backend/frontend trùng phiên bản, Neon health tốt; CI GitHub đạt. Đã kiểm tra 8 nhóm API online và luồng giao diện/OCR mẫu. Email online, AI thật và điện thoại thật chưa đạt nghiệm thu. Xem [báo cáo mới](ONLINE_RELEASE_2026_10_30.md); các kết quả cũ bên dưới giữ làm lịch sử.
 
 > **Cập nhật tối ưu 24/10:** 203 bài tự động và 23 nhóm thao tác trình duyệt đạt trên mã local hiện tại. Xem [báo cáo và giới hạn](OPTIMIZATION_2026_10_24.md). Các kết quả 21/10 bên dưới là lịch sử.

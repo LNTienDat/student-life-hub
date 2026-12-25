@@ -6,8 +6,22 @@ jest.mock('../../src/prismaClient', () => ({
   giaoDich: { groupBy: jest.fn() }, nganSach: { findMany: jest.fn() }, thoiKhoaBieu: { findMany: jest.fn() },
 }));
 const prisma = require('../../src/prismaClient');
-const { layDuLieuSinhVien, timChuDe, traLoiDuLieu, layThuTrongTuan, formatTien } = require('../../src/modules/chatbot/chatbot.service');
+const { layDuLieuSinhVien, layDeadlineTheoKy, timChuDe, traLoiDuLieu, layThuTrongTuan, formatTien } = require('../../src/modules/chatbot/chatbot.service');
 const now = new Date('2026-10-31T18:00:00Z'); // Sunday Nov 1, 01:00 in Vietnam
+
+test('answers this week’s deadlines with priority and Vietnam week boundaries', async () => {
+  const question = 'tuần này tôi có deadline nào không, có quan trọng không';
+  expect(timChuDe(question)).toEqual(['deadline']);
+  prisma.deadline.findMany.mockResolvedValueOnce([{ tieuDe: 'Nộp bài', hanChot: now, doUuTien: 'cao', trangThai: 'dang_dien_hanh' }]);
+  prisma.deadline.count.mockResolvedValueOnce(1);
+  const period = await layDeadlineTheoKy(42, question, now);
+  expect(prisma.deadline.findMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: { idNguoiDung: 42, xoaLuc: null, hanChot: {
+      gte: new Date('2026-10-25T17:00:00Z'), lt: new Date('2026-11-01T17:00:00Z')
+    } }
+  }));
+  expect(traLoiDuLieu({ deadline: { period } }, question)).toContain('Khẩn cấp');
+});
 beforeEach(() => {
   jest.clearAllMocks();
   for (const model of ['monHoc', 'nganSach', 'thoiKhoaBieu']) prisma[model].findMany.mockResolvedValue([]);
@@ -109,7 +123,7 @@ test('next week returns all days rather than silently answering today', async ()
   expect(answer).toContain('Tuần sau: 1 buổi');
   expect(answer).toContain('02/11/2026');
   expect(answer).not.toContain('26/10/2026');
-  expect(timChuDe('Hôm qua chi bao nhiêu?')).toEqual([]);
+  expect(timChuDe('Hôm qua chi bao nhiêu?')).toEqual(['taiChinh']);
 });
 
  test.each(['Mai học môn gì?', 'Mai có lịch không?', 'Ngày mai mình học môn nào?', 'Hôm nay có học không?'])('recognizes natural schedule question: %s', question => {
@@ -163,4 +177,47 @@ test('generic finance query includes all-time and historical periods even when c
   expect(reply).toContain('422 900 đ');
   expect(reply).toContain('2018');
   expect(reply).toContain('T10/2026');
+});
+
+describe('Câu hỏi trên giao diện chat tự động', () => {
+  const { guiTinNhan } = require('../../src/modules/chatbot/chatbot.controller');
+  async function chat(tinNhan, extra = {}) {
+    const res = { set: jest.fn(), json: jest.fn(), status: jest.fn().mockReturnThis() };
+    await guiTinNhan({ user: { id: 42 }, body: { cheDo: 'auto', tinNhan, ...extra } }, res);
+    expect(res.status).not.toHaveBeenCalled();
+    return res.json.mock.calls[0][0];
+  }
+  test.each([
+    ['tuần này tôi có deadline nào không, có quan trọng không', 'deadline', 'Khẩn cấp'],
+    ['mai có hạn nộp nào ko', 'deadline', 'Ngày mai'],
+    ['TKB hôm nay?', 'lichHoc', 'Hôm nay'],
+    ['GPA hệ 4 của mình?', 'hocTap', 'hệ 4'],
+    ['Tháng này mình tiêu hết bao nhiêu?', 'taiChinh', 'Số dư'],
+  ])('%s', async (q, topic, expected) => {
+    prisma.deadline.findMany.mockResolvedValue([{ tieuDe: 'Nộp bài kiểm thử', doUuTien: 'cao', hanChot: now }]);
+    prisma.deadline.count.mockResolvedValue(1);
+    const answer = await chat(q, { nguCanhTaiLieu: { idTaiLieu: 'huong-dan-lifehub' } });
+    expect(answer).toMatchObject({ nguon: 'du_lieu', chuDe: topic, traLoi: expect.stringContaining(expected) });
+  });
+  test('chi tiêu hôm qua dùng giao dịch đúng ngày và đúng tài khoản', async () => {
+    prisma.giaoDich.groupBy.mockResolvedValue([{ loai: 'chi', _sum: { soTien: 35000 } }]);
+    const answer = await chat('Hôm qua tôi chi bao nhiêu?');
+    expect(answer.traLoi).toContain('Hôm qua bạn đã chi 35 000 đ');
+    const filter = prisma.giaoDich.groupBy.mock.calls[0][0].where;
+    expect(filter.idNguoiDung).toBe(42);
+    expect(filter.ngayGiaoDich.lt - filter.ngayGiaoDich.gte).toBe(86400000);
+  });
+  test('đổi tuần ngay sau câu hỏi lịch học', async () => {
+    const first = await chat('TKB hôm nay?');
+    const next = await chat('Còn tuần sau?', { chuDeTruoc: first.chuDe });
+    expect(next.traLoi).toContain('Tuần sau');
+  });
+  test.each([['Quên mk làm sao?', 'email đã đăng ký'], ['Thêm môn ở đâu?', 'Điểm & môn học']])('%s', async (q, expected) => {
+    expect(await chat(q)).toMatchObject({ nguon: 'tai_lieu', traLoi: expect.stringContaining(expected) });
+  });
+  test('hiển thị đúng ba điểm môn trường cung cấp', async () => {
+    prisma.monHoc.findMany.mockResolvedValue([{ ten: 'Toán cao cấp', tinChi: 3, diems: [], nguonDiem: 'tong_ket', tongKetDiem10: 8.8, tongKetDiem4: 3.5, tongKetDiemChu: 'B+' }]);
+    const answer = await chat('Điểm môn Toán cao cấp?');
+    expect(answer.traLoi).toContain('8.8/10 · 3.5/4 · B+');
+  });
 });

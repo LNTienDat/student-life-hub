@@ -1,12 +1,10 @@
 const CACHE_PREFIX = 'lifehub-public-';
 const CACHE_NAME = CACHE_PREFIX + '__BUILD_VERSION__';
-const PUBLIC_FILES = ['/offline.html', '/offline.js', '/icons/app-192.png', '/icons/app-512.png', '/icons/app-maskable-512.png', '/icons/apple-touch-icon.png'];
+const PUBLIC_FILES = ['/offline.html', '/offline.js', '/icons/app-192.png'];
 const APP_ROUTES = new Set(['/', '/dashboard', '/deadline', '/mon-hoc', '/tai-chinh', '/lich-hoc', '/thoi-khoa-bieu', '/tai-lieu', '/on-tap', '/chon-ngau-nhien', '/chinh-sach', '/ho-so', '/login', '/register', '/quen-mat-khau', '/dat-lai-mat-khau']);
 
 function isAppRoute(pathname) {
-  return APP_ROUTES.has(pathname)
-    || /^\/tai-lieu\/[1-9]\d*$/.test(pathname)
-    || /^\/chia-se-tkb\/[^/]+$/.test(pathname);
+  return APP_ROUTES.has(pathname) || /^\/tai-lieu\/[1-9]\d*$/.test(pathname);
 }
 
 self.addEventListener('install', (event) => {

@@ -1,5 +1,7 @@
 # Báo cáo sửa 5 phát hiện rà soát — 28/10/2026
 
+> Ghi chú lịch sử: chức năng chia sẻ TKB được kiểm tra trong báo cáo này đã được gỡ khỏi phiên bản hiện tại.
+
 Đã xử lý A1–A5 trong [báo cáo rà soát](FULL_AUDIT_2026_10_28.md). Chỉ local; chưa commit/push/deploy, không đổi GitHub hoặc Render.
 
 ## Thay đổi và kết quả

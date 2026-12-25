@@ -378,7 +378,7 @@ function Profile() {
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-900 dark:text-white">{tr('Xóa dữ liệu')}</p>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                  {tr('Xóa dữ liệu LifeHub của bạn. Bạn vẫn có thể đăng nhập.')}
+                  {tr('Xóa dữ liệu của bạn. Bạn vẫn có thể đăng nhập.')}
                 </p>
               </div>
               <button
@@ -560,7 +560,7 @@ function Profile() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {dangerAction === 'delete'
               ? tr('Xóa vĩnh viễn tài khoản và dữ liệu của bạn.')
-              : tr('Xóa dữ liệu LifeHub của bạn. Bạn vẫn có thể đăng nhập.')}
+              : tr('Xóa dữ liệu của bạn. Bạn vẫn có thể đăng nhập.')}
           </p>
 
           {dangerError && (

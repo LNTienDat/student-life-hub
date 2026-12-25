@@ -114,6 +114,68 @@ test('PUT /academic/mon-hoc/:id rejects clearing all summary scores even when ng
   expect(cleared.status).toBe(400);
 });
 
+test('academic API accepts plus letter grades, keeps raw 10-point precision, and rejects contradictory summary fields', async () => {
+  const exact = await call('post', '/academic/mon-hoc', {
+    ten: 'Môn ranh giới 8.499',
+    tinChi: 3,
+    hocKy: 'HK1 2026-2027',
+    tongKetDiem10: 8.499,
+  });
+  expect(exact.status).toBe(201);
+  expect(Number(exact.body.monHoc.tongKetDiem10)).toBeCloseTo(8.499, 3);
+
+  const withPlus = await call('post', '/academic/mon-hoc', {
+    ten: 'Môn điểm chữ cộng',
+    tinChi: 2,
+    hocKy: 'HK1 2026-2027',
+    tongKetDiemChu: 'B+',
+  });
+  expect(withPlus.status).toBe(201);
+  const edited = await call('put', `/academic/mon-hoc/${withPlus.body.monHoc.id}`, { tongKetDiemChu: 'C+' });
+  expect(edited.status).toBe(200);
+  expect(edited.body.monHoc.tongKetDiemChu).toBe('C+');
+
+  const conflict = await call('post', '/academic/mon-hoc', {
+    ten: 'Môn sai thang quy đổi',
+    tinChi: 2,
+    hocKy: 'HK1 2026-2027',
+    tongKetDiem10: 8.86,
+    tongKetDiemChu: 'B+',
+  });
+  expect(conflict.status).toBe(400);
+  expect(conflict.body.message).toContain('không khớp');
+});
+
+test('transcript batch import requires summary-only grades and makes existing-score replacement explicit', async () => {
+  const existing = await call('post', '/academic/mon-hoc', {
+    ten: 'Môn nhập ảnh đã có điểm',
+    tinChi: 2,
+    hocKy: 'HK1 2026-2027',
+    tongKetDiem10: 8.86,
+  });
+  expect(existing.status).toBe(201);
+  const id = existing.body.monHoc.id;
+
+  const components = await call('post', '/academic/mon-hoc/import-batch', {
+    items: [{ ten: 'Môn thành phần bị chặn', tinChi: 2, hocKy: 'HK1 2026-2027', tongKetDiem10: 8, diems: [{ loaiDanhGia: 'Giữa kỳ', diem: 8, trongSo: 30 }] }],
+  });
+  expect(components.status).toBe(400);
+
+  const conflict = await call('post', '/academic/mon-hoc/import-batch', {
+    items: [{ ten: 'Môn nhập ảnh đã có điểm', tinChi: 2, hocKy: 'HK1 2026-2027', tongKetDiemChu: 'B+' }],
+  });
+  expect(conflict.status).toBe(400);
+  expect(conflict.body.message).toContain('Thay thế toàn bộ điểm tổng kết');
+
+  const replaced = await call('post', '/academic/mon-hoc/import-batch', {
+    items: [{ ten: 'Môn nhập ảnh đã có điểm', tinChi: 2, hocKy: 'HK1 2026-2027', tongKetDiemChu: 'B+', replaceSummary: true }],
+  });
+  expect(replaced.status).toBe(200);
+  const saved = await prisma.monHoc.findUnique({ where: { id } });
+  expect(saved.tongKetDiem10).toBeNull();
+  expect(saved.tongKetDiemChu).toBe('B+');
+});
+
 test('GET /thong-bao formats scale-4-only risk subjects cleanly without null/10', async () => {
   const created = await call('post', '/academic/mon-hoc', {
     ten: 'Môn chỉ nhập hệ 4',

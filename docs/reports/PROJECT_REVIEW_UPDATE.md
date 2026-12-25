@@ -1,5 +1,7 @@
 # Rà soát toàn bộ dự án và phần mới — 20/10/2026
 
+> Ghi chú lưu trữ: nội dung dưới đây phản ánh trạng thái tại thời điểm đánh giá. Chức năng chia sẻ TKB được mô tả ở đây đã được gỡ khỏi phiên bản hiện tại.
+
 ## Kết luận
 
 Mã local có hai tính năng mới: nhóm học tập và chia sẻ thời khóa biểu. Chúng đã có giao diện, API, schema và tám bài kiểm thử bổ sung, nhưng **chưa đủ điều kiện triển khai/nghiệm thu**: thiếu migration, lint không đạt và có lỗi phân quyền đã tái hiện.

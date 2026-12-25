@@ -12,7 +12,7 @@ export default function lifeHubPwa() {
         const output = bundle[name];
         hash.update(name).update(output.type === 'chunk' ? output.code : output.source);
       }
-      for (const file of ['manifest.webmanifest', 'offline.html', 'offline.js', 'theme-init.js', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-maskable-512.png', 'icons/apple-touch-icon.png']) {
+      for (const file of ['offline.html', 'offline.js', 'theme-init.js', 'icons/app-192.png']) {
         hash.update(readFileSync(fileURLToPath(new URL(`../public/${file}`, import.meta.url))));
       }
       const template = readFileSync(new URL('./service-worker.js', import.meta.url), 'utf8');

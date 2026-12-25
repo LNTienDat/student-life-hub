@@ -23,7 +23,7 @@ Ngày cập nhật: 19/10/2026. Website đã chạy tại [student-life-hub-inx4
 2. Tạo PostgreSQL trên Neon Free dành riêng cho Student Life Hub theo phần bên dưới. Nhập chuỗi kết nối trực tiếp trong Render; không đưa chuỗi kết nối vào GitHub hoặc nội dung công khai.
 3. Trên Render chọn **New → Blueprint**, kết nối đúng repo Student Life Hub, nhánh đã được cập nhật và tệp `render.yaml` ở gốc repo.
 4. Nhập `DATABASE_URL`, xem lại danh sách tài nguyên và giá trước khi bấm tạo. Định nghĩa hiện chỉ tạo một web service `free`; không chứa database, worker, cron hoặc dịch vụ của bài tập khác.
-5. Sau khi triển khai, kiểm tra URL HTTPS do Render cấp, `/api/health`, đăng ký/đăng nhập, lưu deadline, nhập tệp và cài PWA trên điện thoại.
+5. Sau khi triển khai, kiểm tra URL HTTPS do Render cấp, `/api/health`, đăng ký/đăng nhập, lưu deadline, nhập tệp và dùng web trên điện thoại.
 
 Nếu tạo Web Service thủ công thay Blueprint:
 

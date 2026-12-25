@@ -13,7 +13,7 @@ export function simulateWhatIfGpa({
   subjects = [],
   overrides = {},
   hypotheticalSubjects = [],
-  scaleId = '8_level',
+  scaleId = '9_level',
 } = {}) {
   const realOverview = calcOverallGpa(subjects, scaleId);
   const current = {
@@ -141,7 +141,7 @@ export function solveTargetGpaPath({
   subjects = [],
   hypotheticalSubjects = [],
   targetGpa4 = 3.2,
-  scaleId = '8_level',
+  scaleId = '9_level',
 } = {}) {
   const parsedTarget = Number(targetGpa4);
   const target = Math.min(4.0, Math.max(0, Number.isFinite(parsedTarget) ? parsedTarget : 3.2));

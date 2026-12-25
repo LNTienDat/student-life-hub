@@ -189,34 +189,6 @@
           }
         }
       },
-      "PlannerGenerateRequest": {
-        "type": "object",
-        "properties": {
-          "prompt": {
-            "type": "string",
-            "maxLength": 600
-          },
-          "weekStart": {
-            "type": "string",
-            "example": "2026-11-23"
-          },
-          "semester": {
-            "type": "string",
-            "example": "HK1 - 2026"
-          },
-          "useAI": {
-            "type": "boolean",
-            "default": true
-          },
-          "dongYGuiAI": {
-            "type": "boolean",
-            "default": false
-          },
-          "constraints": {
-            "type": "object"
-          }
-        }
-      },
       "StudyPackRequest": {
         "type": "object",
         "properties": {
@@ -1205,72 +1177,6 @@
         }
       }
     },
-    "/api/thoi-khoa-bieu/share/public/{token}": {
-      "get": {
-        "summary": "Xem thời khóa biểu công khai theo liên kết chia sẻ đã phát hành",
-        "tags": [
-          "Timetable"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Thời khóa biểu công khai theo học kỳ đã chọn"
-          },
-          "404": {
-            "description": "Liên kết không tồn tại hoặc đã tắt"
-          }
-        }
-      }
-    },
-    "/api/thoi-khoa-bieu/share/trang-thai": {
-      "get": {
-        "summary": "Kiểm tra trạng thái liên kết chia sẻ thời khóa biểu",
-        "tags": [
-          "Timetable"
-        ],
-        "responses": {
-          "200": {
-            "description": "Trạng thái chia sẻ và token hiện tại"
-          }
-        }
-      }
-    },
-    "/api/thoi-khoa-bieu/share/bat": {
-      "post": {
-        "summary": "Bật hoặc tạo mới liên kết chia sẻ thời khóa biểu cho một học kỳ",
-        "tags": [
-          "Timetable"
-        ],
-        "responses": {
-          "200": {
-            "description": "Đã bật chia sẻ và trả về liên kết"
-          }
-        }
-      }
-    },
-    "/api/thoi-khoa-bieu/share/tat": {
-      "post": {
-        "summary": "Tắt liên kết chia sẻ thời khóa biểu công khai",
-        "tags": [
-          "Timetable"
-        ],
-        "responses": {
-          "200": {
-            "description": "Đã tắt chia sẻ"
-          }
-        }
-      }
-    },
     "/api/chatbot/trang-thai": {
       "get": {
         "summary": "Kiểm tra trạng thái sẵn sàng của trợ lý AI",
@@ -1388,47 +1294,6 @@
           },
           "400": {
             "description": "Dữ liệu yêu cầu không hợp lệ"
-          }
-        }
-      }
-    },
-    "/api/planner/generate": {
-      "post": {
-        "summary": "Tạo lịch ôn tập tối ưu trong tuần tránh trùng lịch học bằng Neuro-Symbolic solver",
-        "tags": [
-          "Study Planner"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlannerGenerateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Danh sách phiên ôn tập đề xuất và tóm tắt ràng buộc"
-          },
-          "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ"
-          }
-        }
-      }
-    },
-    "/api/planner/apply-deadlines": {
-      "post": {
-        "summary": "Lưu các phiên ôn tập đã chọn thành Deadline cá nhân",
-        "tags": [
-          "Study Planner"
-        ],
-        "responses": {
-          "201": {
-            "description": "Đã lưu các phiên ôn tập vào Deadline"
-          },
-          "400": {
-            "description": "Danh sách phiên không hợp lệ"
           }
         }
       }

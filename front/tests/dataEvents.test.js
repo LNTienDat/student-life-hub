@@ -23,7 +23,7 @@ test('successful mutations clear stale caches; preview, reads, prediction and fa
   assert.equal(changes, 1);
   assert.equal(getCache('dashboard_cache'), null);
   setCache('dashboard_cache', { gpa: 'stale' });
-  await api.post('/planner/apply-deadlines', { sessions: [] });
+  await api.post('/deadline', {});
   assert.equal(changes, 2);
   assert.equal(getCache('dashboard_cache'), null);
   api.defaults.adapter = async () => { throw new Error('offline'); };

@@ -90,3 +90,17 @@ test.each([
   expect(global.fetch).toHaveBeenCalledTimes(1);
   expect((await request(app).get('/api/auth/ho-so').set('Authorization','Bearer '+a.token)).status).toBe(200);
 });
+
+test('weekly deadline question from the chat panel reads the signed-in account even with a document selected', async () => {
+  await prisma.deadline.createMany({ data: [
+    { idNguoiDung: a.id, tieuDe: 'Nộp bài kiểm thử', doUuTien: 'cao', hanChot: new Date() },
+    { idNguoiDung: b.id, tieuDe: 'Việc riêng tài khoản B', hanChot: new Date() },
+  ] });
+  const res = await ask(a, { cheDo: 'auto', tinNhan: 'Tuần này tôi có deadline nào không, có quan trọng không',
+    nguCanhTaiLieu: { idTaiLieu: 'huong-dan-lifehub', phamVi: 'tai_lieu' } });
+  expect(res.status).toBe(200);
+  expect(res.body.nguon).toBe('du_lieu');
+  expect(res.body.traLoi).toContain('Nộp bài kiểm thử');
+  expect(res.body.traLoi).toContain('Khẩn cấp');
+  expect(res.body.traLoi).not.toContain('Việc riêng tài khoản B');
+});

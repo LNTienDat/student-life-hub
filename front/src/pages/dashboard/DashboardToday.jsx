@@ -3,7 +3,7 @@ import useLanguage from '../../hooks/useLanguage';
 import { monday, addDays } from '../thoikhoabieu/weekUtils';
 import { useEffect, useMemo, useState } from 'react';
 import useDataRevision from '../../hooks/useDataRevision';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   CalendarRange,
@@ -36,6 +36,16 @@ function LoadingOrError({ result, loading, children }) {
 
 export default function DashboardToday({ userId, semester, onLoadedSummary }) {
   useLanguage();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const openDeadlineLink = (event, id) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const params = new URLSearchParams(location.search);
+    params.set('highlight', String(id));
+    params.set('highlightAt', String(event.timeStamp));
+    navigate(`/deadline?${params.toString()}`);
+  };
   const externalRevision = useDataRevision();
   const [now, setNow] = useState(() => new Date());
   const [revision, setRevision] = useState(0);
@@ -204,7 +214,7 @@ export default function DashboardToday({ userId, semester, onLoadedSummary }) {
                             {tr('Phòng')} {meta.examRoom}
                           </span>
                         )}
-                        <Link to={`/deadline?open=${item.id}`} className="block break-words text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-violet-600 dark:hover:text-violet-300">{item.tieuDe}</Link>
+                        <Link to={`/deadline?highlight=${item.id}`} onClick={(event) => openDeadlineLink(event, item.id)} className="block break-words text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-violet-600 dark:hover:text-violet-300">{item.tieuDe}</Link>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <p className={`text-xs ${late ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{late ? tr('Quá hạn · ') : today ? tr('Hôm nay · ') : ''}{formatDeadlineDate(item.hanChot)}</p>
@@ -292,7 +302,8 @@ export default function DashboardToday({ userId, semester, onLoadedSummary }) {
                   {bucket.exams.map((ex) => (
                     <Link
                       key={ex.id}
-                      to={`/deadline?open=${ex.id}`}
+                      to={`/deadline?highlight=${ex.id}`}
+                      onClick={(event) => openDeadlineLink(event, ex.id)}
                       className="flex flex-col rounded-xl border border-rose-200 bg-rose-50/70 p-2.5 text-xs hover:bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/30"
                     >
                       <span className="font-semibold text-rose-700 dark:text-rose-300">
@@ -308,7 +319,8 @@ export default function DashboardToday({ userId, semester, onLoadedSummary }) {
                   {bucket.deadlines.map((dl) => (
                     <Link
                       key={dl.id}
-                      to={`/deadline?open=${dl.id}`}
+                      to={`/deadline?highlight=${dl.id}`}
+                      onClick={(event) => openDeadlineLink(event, dl.id)}
                       className="flex flex-col rounded-xl border border-amber-200/80 bg-amber-50/60 p-2.5 text-xs hover:bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/30"
                     >
                       <span className="font-semibold text-amber-800 dark:text-amber-300">

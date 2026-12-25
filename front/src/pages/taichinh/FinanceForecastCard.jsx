@@ -162,7 +162,7 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
                     }}
                     className="fixed z-[120] select-text rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-700 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
-                    <p>{tr('Gợi ý mỗi ngày = số tiền còn lại trong tháng ÷ số ngày còn lại sau hôm nay của tháng (tính từ tổng thu trừ tổng chi).')}</p>
+                    <p>{tr('Gợi ý mỗi ngày = số tiền còn lại ÷ số ngày còn lại sau hôm nay của tháng.')}</p>
                     <p className="mt-1.5 font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
                       {`${formatMoney(remainingBalance)} ÷ ${daysLeft} ≈ ${formatMoney(perDay)}/${tr('ngày')}`}
                     </p>

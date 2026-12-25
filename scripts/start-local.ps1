@@ -12,7 +12,22 @@ function Test-Port([int]$Port) {
     finally { $client.Dispose() }
 }
 function Test-Backend {
-    try { return (Invoke-RestMethod 'http://127.0.0.1:5000/api/health' -TimeoutSec 3).status -eq 'ok' } catch { return $false }
+    try {
+        $health = Invoke-RestMethod 'http://127.0.0.1:5000/api/health' -TimeoutSec 3
+        return $health.status -eq 'ok' -and $health.chatbotRevision -eq 'project-chat-v2'
+    } catch { return $false }
+}
+function Get-LifeHubBackendProcess {
+    try {
+        $version = Invoke-RestMethod 'http://127.0.0.1:5000/api/version' -TimeoutSec 3
+        if ($version.application -ne 'LifeHub' -or $version.environment -ne 'local') { return $null }
+        $listeners = @(Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
+        if ($listeners.Count -ne 1) { return $null }
+        $ownerId = [int]$listeners[0]
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerId" -ErrorAction Stop
+        if ($owner.ExecutablePath -ne $nodePath -or $owner.CommandLine -notmatch 'app\.js') { return $null }
+        return $owner
+    } catch { return $null }
 }
 function Test-Frontend {
     try { $page = Invoke-WebRequest "$url/login" -UseBasicParsing -TimeoutSec 3; return $page.StatusCode -eq 200 -and $page.Content.Contains('/@vite/client') } catch { return $false }
@@ -24,14 +39,33 @@ try {
     $backendPid = $null
     $frontendPid = $null
     if (Test-Port 5000) {
-        if (-not (Test-Backend)) { throw 'Cong 5000 dang duoc su dung nhung API chua san sang. Khong dung tien trinh khac.' }
-    } else {
+        if (-not (Test-Backend)) {
+            $oldBackend = Get-LifeHubBackendProcess
+            if (-not $oldBackend) { throw 'Cong 5000 dang ban va khong xac minh duoc backend LifeHub. Hay dong cua so backend dang chay cong 5000 roi mo lai.' }
+            $backendFile = Join-Path $taskRoot 'back\app.js'
+            $isThisProject = $oldBackend.CommandLine.IndexOf($backendFile, [StringComparison]::OrdinalIgnoreCase) -ge 0
+            if (-not $isThisProject) {
+                Write-Output "Phat hien backend LifeHub cu (PID $($oldBackend.ProcessId))."
+                $answer = Read-Host 'Khoi dong lai backend nay de cap nhat? Nhap Y de dong y'
+                if ($answer -ne 'Y') { throw 'Da huy khoi dong lai backend cu.' }
+            }
+            $currentBackend = Get-LifeHubBackendProcess
+            if (-not $currentBackend -or $currentBackend.ProcessId -ne $oldBackend.ProcessId -or $currentBackend.CreationDate -ne $oldBackend.CreationDate) {
+                throw 'Tien trinh cong 5000 da thay doi. Hay mo lai Mo_LifeHub.cmd.'
+            }
+            Stop-Process -Id $oldBackend.ProcessId -ErrorAction Stop
+            for ($attempt=0; $attempt -lt 20 -and (Test-Port 5000); $attempt++) { Start-Sleep -Milliseconds 250 }
+            if (Test-Port 5000) { throw 'Cong 5000 chua duoc giai phong. Hay kiem tra backend dang chay lai.' }
+        }
+    }
+    if (-not (Test-Port 5000)) {
         $readLocalDatabase = "const fs=require('fs'),path=require('path'),root=process.argv[1],d=require(path.join(root,'back/node_modules/dotenv')).parse(fs.readFileSync(path.join(root,'back/.env')));const u=new URL(d.DATABASE_URL);if(!['localhost','127.0.0.1'].includes(u.hostname)||(u.port&&u.port!=='5432')||u.pathname!=='/student_life_hub')throw Error('Expected local project database');u.hostname='127.0.0.1';process.stdout.write(u.toString());"
         $env:DATABASE_URL = & $nodePath -e $readLocalDatabase $taskRoot
         if ($LASTEXITCODE -ne 0 -or -not $env:DATABASE_URL) { throw 'Khong xac nhan duoc CSDL local; chua khoi dong backend.' }
         $env:NODE_ENV='development'; $env:PORT='5000'; $env:CHATBOT_AI_ENABLED='true'; $env:ENABLE_CRON_JOBS='false'; $env:SERVE_FRONTEND='false'
         $env:FRONTEND_URL=$url; $env:ADDITIONAL_FRONTEND_URLS='http://localhost:5173'
-        $process = Start-Process -FilePath $nodePath -ArgumentList 'app.js' -WorkingDirectory (Join-Path $taskRoot 'back') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtimeDir 'backend.out.log') -RedirectStandardError (Join-Path $runtimeDir 'backend.err.log')
+        $backendFile = Join-Path $taskRoot 'back\app.js'
+        $process = Start-Process -FilePath $nodePath -ArgumentList ('"{0}"' -f $backendFile) -WorkingDirectory (Join-Path $taskRoot 'back') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtimeDir 'backend.out.log') -RedirectStandardError (Join-Path $runtimeDir 'backend.err.log')
         $backendPid=$process.Id
     }
     if (Test-Port 5173) {

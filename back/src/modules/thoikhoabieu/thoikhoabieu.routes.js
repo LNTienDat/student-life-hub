@@ -9,21 +9,10 @@ const {
   suaBuoiHoc,
   xoaBuoiHoc,
   xoaNhieuBuoiHoc,
-  batChiaSeTKB,
-  tatChiaSeTKB,
-  layTrangThaiChiaSe,
-  xemTKBChiaSe,
 } = require('./thoikhoabieu.controller');
-
-// PUBLIC: Không cần auth để xem TKB chia sẻ
-router.get('/share/public/:token', xemTKBChiaSe);
 
 // Các route bên dưới đều cần đăng nhập
 router.use(xacThuc);
-
-router.post('/share/bat', batChiaSeTKB);
-router.post('/share/tat', tatChiaSeTKB);
-router.get('/share/trang-thai', layTrangThaiChiaSe);
 
 const { datDieuChinh, xoaDieuChinh } = require('./adjustments.controller');
 router.put('/:id/dieu-chinh', datDieuChinh);

@@ -35,12 +35,12 @@ test('empty GPA is distinguishable from a real zero score', async () => {
   const result = await call('get', '/api/academic/gpa');
   expect(result.body.hasGrades).toBe(false);
 });
-test('concurrent grade writes cannot exceed 100% total weight', async () => {
+test('component grade writes are rejected because only final grades are supported', async () => {
   const mon = await prisma.monHoc.create({ data: { idNguoiDung: owner.id, ten: 'Concurrent grades', tinChi: 3, hocKy: 'QA' } });
   const responses = await Promise.all([1, 2].map(n => call('post', '/api/academic/diem', { idMonHoc: mon.id, loaiDanhGia: `Grade ${n}`, diem: 8, trongSo: 70 })));
-  expect(responses.map(r => r.status).sort()).toEqual([201, 400]);
+  expect(responses.map(r => r.status)).toEqual([410, 410]);
   const saved = await prisma.diem.findMany({ where: { idMonHoc: mon.id } });
-  expect(saved.reduce((sum, d) => sum + d.trongSo, 0)).toBe(70);
+  expect(saved).toHaveLength(0);
 });
 test('concurrent class creation rejects conflicts, while imports stay atomic', async () => {
   const data = { tenMon: 'Concurrent classes', thu: 4, gioBatDau: '07:00', gioKetThuc: '09:00', hocKy: 'Conflict QA' };
@@ -48,16 +48,13 @@ test('concurrent class creation rejects conflicts, while imports stay atomic', a
   expect(result.map(r => r.status).sort()).toEqual([201, 409]);
   const csv = 'tenMon,thu,gioBatDau,gioKetThuc,phongHoc,giangVien,hocKy\nConflict,4,08:00,10:00,A1,QA,Conflict QA';
   const imported = await call('post', '/api/imports/commit', { kind: 'timetable', filename: 'conflict.csv', content: Buffer.from(csv).toString('base64') });
-  expect(imported.status).toBe(400);
+  expect(imported.status).toBe(409);
   expect(await prisma.thoiKhoaBieu.count({ where: { idNguoiDung: owner.id, hocKy: 'CONFLICT QA' } })).toBe(1);
 });
-test('sharing can be disabled and re-enabling rotates the revoked link', async () => {
-  const first = (await call('post', '/api/thoi-khoa-bieu/share/bat', {})).body.shareToken;
-  await call('post', '/api/thoi-khoa-bieu/share/tat', {});
-  const second = (await call('post', '/api/thoi-khoa-bieu/share/bat', {})).body.shareToken;
-  expect(second).not.toBe(first);
-  expect((await call('get', `/api/thoi-khoa-bieu/share/public/${first}`, undefined, null)).status).toBe(404);
-  expect((await call('get', `/api/thoi-khoa-bieu/share/public/${second}`, undefined, null)).status).toBe(200);
+test('legacy public timetable links no longer expose schedule data', async () => {
+  const response = await call('get', '/api/thoi-khoa-bieu/share/public/legacy-token', undefined, null);
+  expect([401, 404]).toContain(response.status);
+  expect(response.body).not.toHaveProperty('thoiKhoaBieu');
 });
 test('reset links are normalized, consumed once, and invalidate old sessions', async () => {
   const raw = await resetToken(other);

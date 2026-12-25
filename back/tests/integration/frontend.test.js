@@ -17,7 +17,8 @@ test('combined service serves the SPA on root and deep links while preserving AP
     const response = await request(app).get(route);
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('text/html');
-    expect(response.text).toContain('manifest.webmanifest');
+    expect(response.text).not.toContain('manifest.webmanifest');
+    expect(response.text).not.toContain('apple-touch-icon');
     expect(response.headers['cache-control']).toContain('no-cache');
   }
   expect((await request(app).get('/api/example')).body).toEqual({ ok: true });

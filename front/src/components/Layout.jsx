@@ -101,9 +101,10 @@ function Layout({ children }) {
       return;
     }
     if (prev.pathname !== location.pathname) {
-      window.scrollTo(0, 0);
+      const hasDeadlineTarget = location.pathname === '/deadline' && new URLSearchParams(location.search).has('highlight');
+      if (!hasDeadlineTarget) window.scrollTo(0, 0);
     }
-  }, [location.pathname, location.key, navigationType]);
+  }, [location.pathname, location.search, location.key, navigationType]);
 
   useEffect(() => {
     let active = true;
@@ -145,6 +146,22 @@ function Layout({ children }) {
     const next = [...new Set([...daXemId, ...ids])].slice(-500);
     setSeenState({ key: notificationKey, ids: next });
     try { localStorage.setItem(notificationKey, JSON.stringify(next)); } catch { /* Reading notifications still works without storage. */ }
+  }
+  function openNotification(item, event) {
+    remember([item.id]);
+    setChuongMo(false);
+    if (item.loai === 'deadline') {
+      if (!item.deadlineId) {
+        navigate('/deadline');
+        return;
+      }
+      const params = new URLSearchParams(location.search);
+      params.set('highlight', String(item.deadlineId));
+      params.set('highlightAt', String(event.timeStamp));
+      navigate(`/deadline?${params.toString()}`);
+      return;
+    }
+    navigate(item.loai === 'hoc_tap' ? '/mon-hoc' : '/tai-chinh');
   }
   const soChuaXem = thongBaos.filter((item) => !daXemId.includes(item.id)).length;
   const isStudyPath = (p) => p === '/mon-hoc' || p === '/on-tap' || p === '/tai-lieu' || p.startsWith('/tai-lieu/');
@@ -249,7 +266,7 @@ function Layout({ children }) {
               <div className="max-h-[60dvh] overflow-y-auto">
                 {notificationError ? <p role="alert" className="p-5 text-sm text-rose-600 dark:text-rose-400">{tr("Chưa tải được thông báo. Kiểm tra kết nối rồi mở lại trang.")}</p>
                   : thongBaos.length === 0 ? <p className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">{tr("Bạn chưa có thông báo mới.")}</p>
-                    : thongBaos.map(item => <button type="button" key={item.id} onClick={() => { remember([item.id]); setChuongMo(false); navigate(item.loai === 'deadline' ? (item.deadlineId ? `/deadline?open=${item.deadlineId}` : '/deadline') : item.loai === 'hoc_tap' ? '/mon-hoc' : '/tai-chinh'); }} className={`flex w-full items-start gap-3 border-t border-slate-100 px-4 py-3 text-left dark:border-slate-700 ${!daXemId.includes(item.id) ? 'bg-ink-50 dark:bg-slate-700/50' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'}`}>
+                    : thongBaos.map(item => <button type="button" key={item.id} onClick={(event) => openNotification(item, event)} className={`flex w-full items-start gap-3 border-t border-slate-100 px-4 py-3 text-left dark:border-slate-700 ${!daXemId.includes(item.id) ? 'bg-ink-50 dark:bg-slate-700/50' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'}`}>
                       <span className="mt-0.5 shrink-0">{iconFor(item.loai)}</span><span className="min-w-0"><span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{(() => { const rawTitle = String(item.tieuDe || ''); const title = item.loai === 'deadline' ? rawTitle.replace(/^Deadline sắp hết hạn:\s*/u, 'Deadline: ') : rawTitle; return title.length > 44 ? title.slice(0, 44).trimEnd() + '…' : title; })()}</span><span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">{item.loai === 'deadline' ? dinhDangNgay(item.thoiGian) || tr('Chưa xác định ngày') : item.moTa}</span></span>
                     </button>)}
               </div>

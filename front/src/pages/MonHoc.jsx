@@ -13,32 +13,31 @@ import SplitActionButton from '../components/SplitActionButton';
 import { useAuth } from '../context/AuthContext';
 import { useCurrentSemester } from '../context/SemesterContext';
 import { useSemester } from '../hooks/useSemester';
-import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import academicService from '../services/academicService';
 import { clearCache } from '../services/apiCache';
 import ConfirmModal from '../components/ConfirmModal';
+import GradeScaleReference from '../components/GradeScaleReference';
 import { useToast } from '../context/ToastContext';
 import { BookOpen, Plus, Download, Camera, CalendarSync, FileSpreadsheet, Settings, ChevronDown } from 'lucide-react';
 import {
   loadGradePrefs,
   saveGradePrefs,
   calcOverallGpa,
+  summaryInputForScale,
+  validateSummaryInputs,
   classifyGpa4,
   classifyGpa10,
   getScaleLabel,
 } from '../utils/gradeScale';
 
-const SubjectGpaChart = lazy(() => import('./monhoc/SubjectGpaChart'));
 import SubjectForm from './monhoc/SubjectForm';
 import SubjectCard from './monhoc/SubjectCard';
 import { PageSkeleton } from '../components/Skeleton';
 
 const DEFAULT_GRADE_DRAFT = {
-  tongKetDiem10: '',
-  tongKetDiem4: '',
-  tongKetDiemChu: '',
-  tichLuy: '',
-  tinhVaoGpa: true,
+  inputScale: '10',
+  value: '',
 };
 
 function MonHoc() {
@@ -48,13 +47,14 @@ function MonHoc() {
   const { currentSemester } = useCurrentSemester();
   const [gradePrefs, setGradePrefs] = useState(() => loadGradePrefs(user?.id));
   const [danhSach, setDanhSach] = useState([]);
-  const [gpaTheoKy, setGpaTheoKy] = useState([]);
   const [dangTai, setDangTai] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const externalRevision = useDataRevision({ externalOnly: true });
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
+  const gradeOriginalRef = useRef(null);
+  const [gradeDirty, setGradeDirty] = useState(false);
 
   const [hienFormThem, setHienFormThem] = useSessionDraft('MonHoc.jsx:hienFormThem', false);
   const [dangSuaId, setDangSuaId] = useSessionDraft('MonHoc.jsx:dangSuaId', null);
@@ -67,18 +67,15 @@ function MonHoc() {
   const [tinChi, setTinChi] = useSessionDraft('MonHoc.jsx:tinChi', '');
   const [hocKy, setHocKy] = useSessionDraft('MonHoc.jsx:hocKy', '');
   const [gradeDraft, setGradeDraft] = useSessionDraft('MonHoc.jsx:gradeDraft', DEFAULT_GRADE_DRAFT);
-  const {
-    tongKetDiem10,
-    tongKetDiem4,
-    tongKetDiemChu,
-    tichLuy,
-    tinhVaoGpa,
-  } = { ...DEFAULT_GRADE_DRAFT, ...(gradeDraft || {}) };
-  const setTongKetDiem10 = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), tongKetDiem10: v })), [setGradeDraft]);
-  const setTongKetDiem4 = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), tongKetDiem4: v })), [setGradeDraft]);
-  const setTongKetDiemChu = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), tongKetDiemChu: v })), [setGradeDraft]);
-  const setTichLuy = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), tichLuy: v })), [setGradeDraft]);
-  const setTinhVaoGpa = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), tinhVaoGpa: v })), [setGradeDraft]);
+  const savedGradeDraft = gradeDraft || DEFAULT_GRADE_DRAFT;
+  const gradeInputScale = ['10', '4', 'letter'].includes(savedGradeDraft.inputScale)
+    ? savedGradeDraft.inputScale
+    : savedGradeDraft.tongKetDiemChu ? 'letter' : savedGradeDraft.tongKetDiem4 != null && savedGradeDraft.tongKetDiem4 !== '' ? '4' : '10';
+  const gradeInputValue = savedGradeDraft.value !== undefined
+    ? savedGradeDraft.value
+    : (gradeInputScale === 'letter' ? savedGradeDraft.tongKetDiemChu : gradeInputScale === '4' ? savedGradeDraft.tongKetDiem4 : savedGradeDraft.tongKetDiem10) ?? '';
+  const setGradeInputScale = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), inputScale: v, value: '' })), [setGradeDraft]);
+  const setGradeInputValue = useCallback((v) => setGradeDraft((p) => ({ ...DEFAULT_GRADE_DRAFT, ...(p || {}), value: v })), [setGradeDraft]);
 
   const [modalXacNhan, setModalXacNhan] = useState({
     isOpen: false,
@@ -118,15 +115,10 @@ function MonHoc() {
   const loadVersion = useRef(0);
   const taiDuLieu = useCallback(() => {
     const version = ++loadVersion.current;
-    const apiScale = gradePrefs.scaleId === 'custom' ? '8_level' : gradePrefs.scaleId;
-    return Promise.all([
-      academicService.layDanhSachMonHoc(semester),
-      academicService.gpaTheoKy(apiScale),
-    ]).then(([resMonHoc, resGpaKy]) => {
+    return academicService.layDanhSachMonHoc(semester).then((resMonHoc) => {
       if (version !== loadVersion.current) return;
       setLoadError('');
       setDanhSach(resMonHoc.data.monHocs || []);
-      setGpaTheoKy(resGpaKy.data.theoKy || []);
     }).catch((error) => {
       if (version === loadVersion.current) {
         setLoadError(error.response?.data?.message || 'Chưa tải được dữ liệu. Kiểm tra kết nối và thử lại.');
@@ -137,7 +129,7 @@ function MonHoc() {
         setHasLoaded(true);
       }
     });
-  }, [semester, gradePrefs.scaleId]);
+  }, [semester]);
 
   useEffect(() => {
     const counter = loadVersion;
@@ -150,25 +142,13 @@ function MonHoc() {
     [danhSach, gradePrefs.scaleId, gradePrefs.customTiers]
   );
 
-  const chartGpaTheoKy = useMemo(() => {
-    if (gradePrefs.scaleId !== 'custom' || semester) return gpaTheoKy;
-    const bySem = new Map();
-    for (const mon of danhSach) {
-      const k = mon.hocKy || 'Khác';
-      if (!bySem.has(k)) bySem.set(k, []);
-      bySem.get(k).push(mon);
-    }
-    return [...bySem.entries()].map(([hocKy, items]) => {
-      const sum = calcOverallGpa(items, 'custom', gradePrefs.customTiers);
-      return { hocKy, gpa: sum.gpa10 ?? 0, gpaHe4: sum.gpa4 ?? 0 };
-    });
-  }, [gpaTheoKy, danhSach, gradePrefs.scaleId, gradePrefs.customTiers, semester]);
-
   function dongForm() {
     if (saveLock.current) return;
     setHienFormThem(false);
     setDangSuaId(null);
     setGradeDraft(DEFAULT_GRADE_DRAFT);
+    gradeOriginalRef.current = null;
+    setGradeDirty(false);
   }
 
   function moFormSua(mon) {
@@ -176,12 +156,16 @@ function MonHoc() {
     setTenMon(mon.ten);
     setTinChi(mon.tinChi);
     setHocKy(mon.hocKy);
+    gradeOriginalRef.current = {
+      id: mon.id,
+      tongKetDiem10: mon.tongKetDiem10 ?? null,
+      tongKetDiem4: mon.tongKetDiem4 ?? null,
+      tongKetDiemChu: mon.tongKetDiemChu ?? null,
+    };
+    setGradeDirty(false);
     setGradeDraft({
-      tongKetDiem10: mon.tongKetDiem10 != null ? String(mon.tongKetDiem10) : '',
-      tongKetDiem4: mon.tongKetDiem4 != null ? String(mon.tongKetDiem4) : '',
-      tongKetDiemChu: mon.tongKetDiemChu || '',
-      tichLuy: mon.tichLuy === true ? true : mon.tichLuy === false ? false : '',
-      tinhVaoGpa: mon.tinhVaoGpa !== false,
+      inputScale: mon.tongKetDiem10 != null ? '10' : mon.tongKetDiem4 != null ? '4' : 'letter',
+      value: mon.tongKetDiem10 != null ? String(mon.tongKetDiem10) : mon.tongKetDiem4 != null ? String(mon.tongKetDiem4) : mon.tongKetDiemChu || '',
     });
     setDangSuaId(mon.id);
     setHienFormThem(true);
@@ -192,7 +176,9 @@ function MonHoc() {
     setTenMon('');
     setTinChi('');
     setHocKy(semester || currentSemester);
-    setGradeDraft(DEFAULT_GRADE_DRAFT);
+    gradeOriginalRef.current = null;
+    setGradeDirty(false);
+    setGradeDraft({ inputScale: gradePrefs.inputScale || '10', value: '' });
     setDangSuaId(null);
     setHienFormThem(true);
   }
@@ -207,25 +193,27 @@ function MonHoc() {
         ten: tenMon,
         tinChi: Number(tinChi),
         hocKy,
-        tinhVaoGpa: Boolean(tinhVaoGpa),
-        tichLuy: tichLuy === '' ? null : Boolean(tichLuy),
       };
-      let payload = basePayload;
-      const s10 = String(tongKetDiem10 ?? '').trim();
-      const s4 = String(tongKetDiem4 ?? '').trim();
-      const sChu = String(tongKetDiemChu ?? '').trim().toUpperCase();
-      if (s10 || s4 || sChu) {
-        payload = {
-          ...basePayload,
-          tongKetDiem10: s10 === '' ? null : Number(s10.replace(',', '.')),
-          tongKetDiem4: s4 === '' ? null : Number(s4.replace(',', '.')),
-          tongKetDiemChu: sChu === '' ? null : sChu,
-          tichLuy: tichLuy === '' ? null : Boolean(tichLuy),
-          nguonDiem: 'tong_ket',
-        };
-      } else if (!dangSuaId) {
-        payload = { ...basePayload, nguonDiem: 'tong_ket', allowEmptySubject: true };
-      }
+      const editingOriginal = dangSuaId && String(gradeOriginalRef.current?.id) === String(dangSuaId);
+      const gradeCheck = editingOriginal && !gradeDirty
+        ? { valid: true, ...gradeOriginalRef.current }
+        : validateSummaryInputs(summaryInputForScale(gradeInputValue, gradeInputScale), gradePrefs.scaleId, gradePrefs.customTiers);
+      if (!gradeCheck.valid) throw new Error(gradeCheck.error);
+      const gradeFields = editingOriginal
+        ? {
+            tongKetDiem10: gradeDirty && gradeInputScale === '10' ? gradeCheck.tongKetDiem10 : gradeOriginalRef.current.tongKetDiem10,
+            tongKetDiem4: gradeDirty && gradeInputScale === '4' ? gradeCheck.tongKetDiem4 : gradeOriginalRef.current.tongKetDiem4,
+            tongKetDiemChu: gradeDirty && gradeInputScale === 'letter' ? gradeCheck.tongKetDiemChu : gradeOriginalRef.current.tongKetDiemChu,
+          }
+        : {
+            tongKetDiem10: gradeCheck.tongKetDiem10,
+            tongKetDiem4: gradeCheck.tongKetDiem4,
+            tongKetDiemChu: gradeCheck.tongKetDiemChu,
+          };
+      const payload = {
+        ...basePayload,
+        ...(editingOriginal && !gradeDirty ? {} : { ...gradeFields, nguonDiem: 'tong_ket' }),
+      };
 
       if (dangSuaId) {
         await academicService.suaMonHoc(dangSuaId, payload);
@@ -238,6 +226,8 @@ function MonHoc() {
       setHienFormThem(false);
       setDangSuaId(null);
       setGradeDraft(DEFAULT_GRADE_DRAFT);
+      gradeOriginalRef.current = null;
+      setGradeDirty(false);
       if (semester && normalizeSemester(hocKy) !== semester) setSemester(hocKy.trim());
       else taiDuLieu();
     } catch (error) {
@@ -312,8 +302,7 @@ function MonHoc() {
   async function xuLyXuatBangDiem() {
     try {
       setDangXuatPDF(true);
-      const apiScale = gradePrefs.scaleId === 'custom' ? '8_level' : gradePrefs.scaleId;
-      const res = await academicService.xuatBangDiemPDF(semester, apiScale);
+      const res = await academicService.xuatBangDiemPDF(semester, gradePrefs.scaleId, gradePrefs.scaleId === 'custom' ? gradePrefs.customTiers : undefined);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
@@ -336,13 +325,14 @@ function MonHoc() {
 
   const gpaDisplayText = !overview.hasGrades
     ? '--'
-    : gradePrefs.displayMode === '4'
+    : gradePrefs.displayMode !== '10'
       ? (overview.gpa4 !== null ? `${formatGpa(overview.gpa4)} / 4` : tr('Chưa có điểm hệ 4'))
       : (overview.gpa10 !== null ? `${formatGpa(overview.gpa10)} / 10` : tr('Chưa có điểm hệ 10'));
 
-  const activeScaleCredits = gradePrefs.displayMode === '4' ? overview.credits4 : overview.credits10;
+  const gpaDisplayMode = gradePrefs.displayMode === 'letter' ? '4' : gradePrefs.displayMode;
+  const activeScaleCredits = gpaDisplayMode === '4' ? overview.credits4 : overview.credits10;
   const gpaScopeLabel = overview.gpaEligibleCredits > 0 && activeScaleCredits < overview.gpaEligibleCredits
-    ? tr('GPA hệ {0} tính trên {1}/{2} tín chỉ đủ điều kiện', gradePrefs.displayMode, activeScaleCredits, overview.gpaEligibleCredits)
+    ? tr('GPA hệ {0} tính trên {1}/{2} tín chỉ đủ điều kiện', gpaDisplayMode, activeScaleCredits, overview.gpaEligibleCredits)
     : '';
 
   const addSubjectMenuItems = [
@@ -407,7 +397,10 @@ function MonHoc() {
           <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">
             {tr('Học tập')}
           </h1>
-          <StudySectionTabs activeTab="grades" />
+          <div className="flex flex-wrap items-center gap-2">
+            <StudySectionTabs activeTab="grades" />
+            <GradeScaleReference />
+          </div>
         </header>
 
         {/* Lỗi cập nhật khi đã có dữ liệu trước đó */}
@@ -427,31 +420,33 @@ function MonHoc() {
         {/* Dải tóm tắt GPA & cài đặt thang điểm */}
         {danhSach.length > 0 && (
           <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700/60 dark:bg-slate-800">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
               {overview.hasGrades ? (
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-sm">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {semester ? tr('GPA học kỳ') : tr('GPA tích lũy')}
-                    </span>
-                    <span className="font-display text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-                      {gpaDisplayText}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">{tr('Đã có điểm')}</span>
-                    <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
-                      {overview.gradedCredits} / {overview.totalCredits} {tr('tín chỉ')}
-                    </span>
+                <div className="min-w-0 text-sm">
+                  <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {semester ? tr('GPA học kỳ') : tr('GPA tích lũy')}
+                      </span>
+                      <span className="font-display text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                        {gpaDisplayText}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">{tr('Đã có điểm')}</span>
+                      <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                        {overview.gradedCredits} / {overview.totalCredits} {tr('tín chỉ')}
+                      </span>
+                    </div>
                   </div>
                   {gpaScopeLabel && (
-                    <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                    <p className="mt-1 max-w-full break-words text-xs font-medium text-amber-700 dark:text-amber-300">
                       {gpaScopeLabel}
-                    </span>
+                    </p>
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <div className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                   <span className="font-medium text-slate-600 dark:text-slate-300">
                     {semester ? tr('GPA học kỳ') : tr('GPA tích lũy')}:{' '}
                     <span className="text-slate-400 dark:text-slate-500">{tr('Chưa có điểm')}</span>
@@ -462,7 +457,7 @@ function MonHoc() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 xl:justify-end">
                 <div
                   role="group"
                   aria-label={tr('Chọn hệ điểm hiển thị')}
@@ -471,6 +466,7 @@ function MonHoc() {
                   {[
                     ['10', tr('Hệ 10')],
                     ['4', tr('Hệ 4')],
+                    ['letter', tr('Điểm chữ')],
                   ].map(([mode, label]) => {
                     const active = gradePrefs.displayMode === mode;
                     return (
@@ -499,6 +495,26 @@ function MonHoc() {
                   <span>{tr('Chi tiết')}</span>
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${gpaDetailsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
+                <button
+                  type="button"
+                  disabled={dangXuatPDF}
+                  title={tr('Xuất bảng điểm PDF')}
+                  onClick={() => { if (!dangXuatPDF) xuLyXuatBangDiem(); }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <span>{dangXuatPDF ? tr('Đang xuất...') : tr('Xuất PDF')}</span>
+                </button>
+                <SplitActionButton
+                  mode="split"
+                  label={tr('Thêm môn')}
+                  icon={Plus}
+                  expanded={hienFormThem}
+                  menuAriaLabel={tr('Tùy chọn thêm môn học')}
+                  onPrimaryClick={moFormThem}
+                  buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
+                  menuItems={addSubjectMenuItems}
+                />
               </div>
             </div>
 
@@ -556,21 +572,15 @@ function MonHoc() {
           tenMon={tenMon}
           tinChi={tinChi}
           hocKy={hocKy}
-          tongKetDiem10={tongKetDiem10}
-          tongKetDiem4={tongKetDiem4}
-          tongKetDiemChu={tongKetDiemChu}
-          tichLuy={tichLuy}
-          tinhVaoGpa={tinhVaoGpa}
+          gradeInputScale={gradeInputScale}
+          gradeInputValue={gradeInputValue}
           scaleId={gradePrefs.scaleId}
           customTiers={gradePrefs.customTiers}
           onTenMonChange={setTenMon}
           onTinChiChange={setTinChi}
           onHocKyChange={setHocKy}
-          onTongKetDiem10Change={setTongKetDiem10}
-          onTongKetDiem4Change={setTongKetDiem4}
-          onTongKetDiemChuChange={setTongKetDiemChu}
-          onTichLuyChange={setTichLuy}
-          onTinhVaoGpaChange={setTinhVaoGpa}
+          onGradeInputScaleChange={(value) => { setGradeInputScale(value); setGradeInputValue(''); setGradeDirty(true); }}
+          onGradeInputValueChange={(value) => { setGradeInputValue(value); setGradeDirty(true); }}
           onSubmit={xuLySubmit}
           onCancel={dongForm}
           saving={saving}
@@ -589,7 +599,7 @@ function MonHoc() {
             <h2 className="text-base sm:text-lg font-display font-semibold text-slate-800 dark:text-slate-200">
               {semester ? tr('Học kỳ này chưa có môn') : tr('Bạn chưa có môn học')}
             </h2>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <SplitActionButton
                 mode="split"
                 label={tr('Thêm môn')}
@@ -608,28 +618,6 @@ function MonHoc() {
               <h2 className="font-display text-base font-semibold text-slate-800 dark:text-slate-100">
                 {tr('Môn học')} ({danhSach.length})
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={dangXuatPDF}
-                  title={tr('Xuất bảng điểm PDF')}
-                  onClick={() => { if (!dangXuatPDF) xuLyXuatBangDiem(); }}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                  <span>{dangXuatPDF ? tr('Đang xuất...') : tr('Xuất PDF')}</span>
-                </button>
-                <SplitActionButton
-                  mode="split"
-                  label={tr('Thêm môn')}
-                  icon={Plus}
-                  expanded={hienFormThem}
-                  menuAriaLabel={tr('Tùy chọn thêm môn học')}
-                  onPrimaryClick={moFormThem}
-                  buttonClassName="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-500 hover:to-indigo-500"
-                  menuItems={addSubjectMenuItems}
-                />
-              </div>
             </div>
 
             {groupedSubjects.map((group) => (
@@ -645,12 +633,6 @@ function MonHoc() {
               </section>
             ))}
 
-            {/* Biểu đồ GPA qua các học kỳ (dưới danh sách) */}
-            {chartGpaTheoKy.length > 1 && (
-              <Suspense fallback={null}>
-                <SubjectGpaChart gpaTheoKy={chartGpaTheoKy} displayMode={gradePrefs.displayMode} />
-              </Suspense>
-            )}
           </div>
         )}
       </div>
@@ -661,6 +643,7 @@ function MonHoc() {
           onClose={() => setTranscriptOpen(false)}
           defaultSemester={semester || currentSemester}
           scaleId={gradePrefs.scaleId}
+          customTiers={gradePrefs.customTiers}
           existingSubjects={danhSach}
           onImported={(info) => {
             clearCache('dashboard_cache');

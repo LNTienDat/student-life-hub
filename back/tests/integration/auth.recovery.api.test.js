@@ -1,11 +1,11 @@
-jest.mock('../../src/utils/email.util', () => ({ guiEmailDatLaiMatKhau: jest.fn() }));
+jest.mock('../../src/utils/email.util', () => ({ guiEmailDatLaiMatKhau: jest.fn(), checkRecoveryMailer: jest.fn() }));
 const request = require('supertest');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const app = require('../../app');
 const prisma = require('../../src/prismaClient');
-const { guiEmailDatLaiMatKhau: mail } = require('../../src/utils/email.util');
+const { guiEmailDatLaiMatKhau: mail, checkRecoveryMailer } = require('../../src/utils/email.util');
 const { gioiHanDangNhap } = require('../../src/middlewares/rateLimit.middleware');
 const originalFrontend = process.env.FRONTEND_URL;
 const password = 'Recovery-before-2026', newPassword = 'Recovery-after-2026';
@@ -24,6 +24,7 @@ beforeAll(() => {
 beforeEach(async () => {
   for (const ip of ['127.0.0.1','::ffff:127.0.0.1','::1']) gioiHanDangNhap.resetKey(ip);
   mail.mockReset(); mail.mockResolvedValue(undefined);
+  checkRecoveryMailer.mockReset().mockResolvedValue(undefined);
   user = await prisma.nguoiDung.create({ data: { ten: 'Recovery test', email: crypto.randomUUID() + '@example.invalid', matKhau: await bcrypt.hash(password, 4) } });
   ids.push(user.id);
   oldSession = jwt.sign({ id:user.id, matKhauDoiLuc:user.matKhauDoiLuc.getTime() }, process.env.JWT_SECRET);
@@ -49,6 +50,29 @@ test('forgot-password stores only a hash, normalized recipient, limited expiry a
   const missing = await post('quen-mat-khau',{email:crypto.randomUUID()+'@example.invalid'});
   expect(missing.body).toEqual(response.body); expect(mail).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(response.body)).not.toContain(raw);
+});
+test('sender outage affects all addresses equally and leaves an earlier reset link usable', async () => {
+  await forgot();
+  const token = rawLink();
+  checkRecoveryMailer.mockRejectedValue(Object.assign(new Error('private'), { code: 'EMAIL_SMTP_AUTH' }));
+  const response = await forgot();
+  const unknown = await post('quen-mat-khau', { email: 'recovery-absent@example.invalid' });
+  expect(response.status).toBe(503);
+  expect(response.body.code).toBe('RECOVERY_MAIL_UNAVAILABLE');
+  expect(unknown.status).toBe(response.status);
+  expect(unknown.body).toEqual(response.body);
+  expect(mail).toHaveBeenCalledTimes(1);
+  expect((await reset(token)).status).toBe(200);
+});
+test('forgot-password clears the token when the public web address is not configured', async () => {
+  process.env.FRONTEND_URL = '';
+  const response = await forgot();
+  process.env.FRONTEND_URL = 'http://127.0.0.1:5173';
+  const row = await saved();
+  expect(response.status).toBe(200);
+  expect(mail).not.toHaveBeenCalled();
+  expect(row.resetPasswordToken).toBeNull();
+  expect(row.resetPasswordExpiry).toBeNull();
 });
 test('mail failure clears its reset link and preserves password/session', async () => {
   mail.mockRejectedValueOnce(new Error('private-mail-credential'));

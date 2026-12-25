@@ -39,7 +39,7 @@ async function hoiGemini({ tinNhan, lichSu = [], duLieu, trichDoan }) {
   const today = dateKey(Number.isFinite(reference.getTime()) ? reference : new Date());
   const dates = { muiGio: 'Asia/Ho_Chi_Minh', homNay: today, homQua: plusDays(today, -1), ngayMai: plusDays(today, 1), ngayKia: plusDays(today, 2), tuanNay: { tuNgay: weekStart(today), denNgay: plusDays(weekStart(today), 6) } };
   const generationConfig = { temperature: 0.3, maxOutputTokens: CHATBOT.MAX_OUTPUT_TOKENS };
-  if (/kế hoạch|ke hoach|lịch ôn|lich on|sắp xếp|sap xep/i.test(tinNhan)) generationConfig.maxOutputTokens = 1000;
+  if (/kế hoạch|ke hoach|sắp xếp|sap xep/i.test(tinNhan)) generationConfig.maxOutputTokens = 1000;
   if (config.model === 'gemini-3.5-flash-lite') generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL', includeThoughts: false };
   if (trichDoan) {
     generationConfig.maxOutputTokens = 900;

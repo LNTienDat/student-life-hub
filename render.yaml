@@ -23,6 +23,14 @@ services:
         value: "true"
       - key: ENABLE_CRON_JOBS
         value: "false"
+      - key: FRONTEND_URL
+        value: https://student-life-hub-web.onrender.com
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: DATABASE_URL

@@ -1,5 +1,3 @@
-const { normalizeSemester } = require('../../utils/semester.util');
-
 const DAY_LABELS = {
   2: 'Thứ 2',
   3: 'Thứ 3',
@@ -11,7 +9,7 @@ const DAY_LABELS = {
 };
 
 function overlaps(a, b) {
-  return a.thu === b.thu && (!a.hocKy || !b.hocKy || normalizeSemester(a.hocKy) === normalizeSemester(b.hocKy)) && a.gioBatDau < b.gioKetThuc && a.gioKetThuc > b.gioBatDau;
+  return Number(a.thu) === Number(b.thu) && a.gioBatDau < b.gioKetThuc && a.gioKetThuc > b.gioBatDau;
 }
 
 function findOverlap(target, others = []) {

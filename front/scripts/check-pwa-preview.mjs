@@ -11,25 +11,23 @@ try {
   await new Promise((resolve, reject) => { api.once('error', reject); api.listen(0, '127.0.0.1', resolve); });
   app = await preview({ preview: { host: '127.0.0.1', port: 0, open: false, proxy: { '/api': { target: `http://127.0.0.1:${api.address().port}`, changeOrigin: true } } } });
   const origin = `http://127.0.0.1:${app.httpServer.address().port}`;
-  const manifestResponse = await fetch(`${origin}/manifest.webmanifest`);
-  assert.equal(manifestResponse.status, 200);
-  const manifest = await manifestResponse.json();
-  assert.equal(manifest.display, 'standalone');
-  for (const icon of manifest.icons) {
-    const response = await fetch(new URL(icon.src, origin));
-    assert.equal(response.status, 200);
-    assert.ok(response.headers.get('content-type').includes('image/png'));
-  }
+  const index = await fetch(`${origin}/`);
+  assert.equal(index.status, 200);
+  const html = await index.text();
+  assert.match(html, /icons\/app\.svg/);
+  assert.doesNotMatch(html, /manifest\.webmanifest|apple-touch-icon/);
+  const legacyManifest = await fetch(`${origin}/manifest.webmanifest`);
+  assert.ok(!legacyManifest.headers.get('content-type')?.includes('application/manifest+json'));
   const worker = await fetch(`${origin}/sw.js`);
   assert.ok(worker.headers.get('content-type').includes('javascript'));
   assert.ok(!(await worker.text()).includes('__BUILD_VERSION__'));
   const offline = await fetch(`${origin}/offline.html`);
   assert.ok((await offline.text()).includes('Chưa có kết nối mạng'));
   const deepLink = await fetch(`${origin}/deadline`);
-  assert.ok((await deepLink.text()).includes('manifest.webmanifest'));
+  assert.doesNotMatch(await deepLink.text(), /manifest\.webmanifest|apple-touch-icon/);
   const proxy = await fetch(`${origin}/api/health`);
   assert.deepEqual(await proxy.json(), { path: '/api/health', ok: true });
-  console.log('PASS: built manifest, icons, worker, offline page, SPA deep links and same-origin API proxy.');
+  console.log('PASS: web entry has no install manifest, worker/offline page, SPA deep links and same-origin API proxy.');
 } finally {
   if (app) { app.httpServer.closeAllConnections(); await new Promise((resolve) => app.httpServer.close(resolve)); }
   api.closeAllConnections();

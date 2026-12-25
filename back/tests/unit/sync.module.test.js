@@ -213,28 +213,7 @@ describe('/api/sync endpoints', () => {
   });
 });
 
-describe('Zod route validation on planner and RAG endpoints', () => {
-  test('POST /api/planner/generate and /apply-deadlines reject invalid inputs via Zod before touching DB', async () => {
-    const plannerRoutes = require('../../src/modules/planner/planner.routes');
-    const app = buildTestApp('/api/planner', plannerRoutes);
-    const auth = makeAuthHeader(42);
-
-    const resGen = await request(app)
-      .post('/api/planner/generate')
-      .set('Authorization', auth)
-      .send({ prompt: 'a'.repeat(601) });
-    expect(resGen.status).toBe(400);
-    expect(resGen.body.message).toContain('600');
-    expect(prisma.thoiKhoaBieu.findMany).not.toHaveBeenCalled();
-
-    const resApply = await request(app)
-      .post('/api/planner/apply-deadlines')
-      .set('Authorization', auth)
-      .send({ sessions: [] });
-    expect(resApply.status).toBe(400);
-    expect(resApply.body.message).toContain('1 đến 20');
-  });
-
+describe('Zod route validation on RAG endpoints', () => {
   test('POST /api/tai-lieu/:id/tao-on-tap rejects topic over 160 chars via Zod', async () => {
     const ragRoutes = require('../../src/modules/rag/rag.routes');
     const app = buildTestApp('/api/tai-lieu', ragRoutes);

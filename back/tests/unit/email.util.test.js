@@ -1,6 +1,6 @@
 jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
 const nodemailer = require('nodemailer');
-const { guiEmail, guiEmailDatLaiMatKhau } = require('../../src/utils/email.util');
+const { guiEmail, guiEmailDatLaiMatKhau, checkRecoveryMailer, verifySmtp } = require('../../src/utils/email.util');
 const env = { ...process.env };
 const originalFetch = global.fetch;
 beforeEach(() => { process.env = { ...env, EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'test@example.com', RESEND_API_KEY: 'test-key' }; global.fetch = jest.fn(); });
@@ -43,6 +43,30 @@ test('SMTP bounds waiting and closes after failure', async () => {
  expect(close).toHaveBeenCalledTimes(1);
  expect(nodemailer.createTransport.mock.calls[0][0].connectionTimeout).toBe(10000);
 });
+test('Gmail verifies with STARTTLS and strips spaces from grouped app passwords', async () => {
+  const verify = jest.fn().mockResolvedValue(true), close = jest.fn();
+  nodemailer.createTransport.mockReturnValue({ verify, close });
+  await verifySmtp({ EMAIL_HOST: 'smtp.gmail.com', EMAIL_USER: 'test@gmail.com', EMAIL_PASS: 'abcd efgh ijkl mnop' });
+  expect(nodemailer.createTransport).toHaveBeenCalledWith(expect.objectContaining({
+    requireTLS: true, port: 587, auth: { user: 'test@gmail.com', pass: 'abcdefghijklmnop' },
+  }));
+  expect(verify).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test('a Gmail login failure is shared and sanitized without attempting delivery', async () => {
+  Object.assign(process.env, { EMAIL_PROVIDER: 'smtp', EMAIL_HOST: 'smtp.gmail.com', EMAIL_USER: 'test@gmail.com', EMAIL_PASS: 'invalid', RENDER: 'false' });
+  const verify = jest.fn().mockRejectedValue(Object.assign(new Error('sensitive'), { responseCode: 535 }));
+  const close = jest.fn(), sendMail = jest.fn();
+  nodemailer.createTransport.mockReturnValue({ verify, sendMail, close });
+  for (let i = 0; i < 2; i++) {
+    await expect(checkRecoveryMailer()).rejects.toMatchObject({ code: 'EMAIL_SMTP_AUTH', message: 'Email delivery unavailable' });
+  }
+  expect(verify).toHaveBeenCalledTimes(1);
+  expect(sendMail).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 test('reset link and name are escaped and unsafe protocols rejected', async () => {
  global.fetch.mockResolvedValue({ok:true,json:async()=>({id:'ok'})});
  await guiEmailDatLaiMatKhau('r@example.com','<script>','https://example.com/reset?token=x&email=y');

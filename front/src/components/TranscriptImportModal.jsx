@@ -16,7 +16,8 @@ export default function TranscriptImportModal({
   open,
   onClose,
   defaultSemester = '',
-  scaleId = '8_level',
+  scaleId = '9_level',
+  customTiers = null,
   existingSubjects = [],
   onImported,
 }) {
@@ -91,7 +92,7 @@ export default function TranscriptImportModal({
         hocKy: r.hocKy || sem,
         diems: [],
         nguonDiem: 'tong_ket',
-        allowEmptySubject: false,
+        replaceSummary: false,
       }));
       setSaveResult(null);
       setRows(prepared);
@@ -128,11 +129,10 @@ export default function TranscriptImportModal({
         hocKy: sem,
         mode: 'tong_ket',
         nguonDiem: 'tong_ket',
-        allowEmptySubject: false,
+        replaceSummary: false,
         tongKetDiem10: '',
         tongKetDiem4: '',
         tongKetDiemChu: '',
-        tichLuy: null,
         diems: [],
       },
     ]);
@@ -154,40 +154,37 @@ export default function TranscriptImportModal({
     );
   }
 
+  function validateTranscriptRow(row) {
+    const courseName = row.ten?.trim() || tr('Môn chưa đặt tên');
+    const errorForCourse = (message) => `${tr('Môn')} “${courseName}” — ${tr(message)}`;
+    const name = row.ten?.trim() || '';
+    const hocKy = (row.hocKy || fallbackSemester)?.trim() || '';
+    const credits = Number(row.tinChi);
+    if (!name || name.length > 100) return errorForCourse('Tên môn cần có từ 1–100 ký tự.');
+    if (!hocKy || hocKy.length > 100) return errorForCourse('Học kỳ cần có từ 1–100 ký tự.');
+    if (!Number.isInteger(credits) || credits < 1 || credits > 20) return errorForCourse('Tín chỉ phải là số nguyên từ 1–20.');
+    if (!rowHasSummary(row)) return errorForCourse('Nhập ít nhất một điểm tổng kết hợp lệ.');
+    const gradeCheck = validateSummaryInputs(
+      { diem10: row.tongKetDiem10, diem4: row.tongKetDiem4, diemChu: row.tongKetDiemChu }
+    );
+    return gradeCheck.valid ? '' : errorForCourse(gradeCheck.error);
+  }
+
   function formatRowPreview(r) {
     const sem = (r.hocKy || fallbackSemester || '').trim() || tr('Chưa rõ kỳ');
     const name = r.ten?.trim() || tr('Môn chưa đặt tên');
     const hasSum = rowHasSummary(r);
     const parts = [];
     if (hasSum) {
-      if (String(r.tongKetDiem10 ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiem10}/10`);
-      else if (String(r.tongKetDiem4 ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiem4}/4`);
-      else if (String(r.tongKetDiemChu ?? '').trim() !== '') parts.push(`Tổng kết ${r.tongKetDiemChu}`);
+      if (String(r.tongKetDiem10 ?? '').trim() !== '') parts.push(tr('Tổng kết {0}', `${r.tongKetDiem10}/10`));
+      else if (String(r.tongKetDiem4 ?? '').trim() !== '') parts.push(tr('Tổng kết {0}', `${r.tongKetDiem4}/4`));
+      else if (String(r.tongKetDiemChu ?? '').trim() !== '') parts.push(tr('Tổng kết {0}', r.tongKetDiemChu));
     }
     const gradeDesc = parts.length ? parts.join(' · ') : tr('Thiếu điểm');
     return `${name} · ${sem} · ${gradeDesc}`;
   }
 
-  const hasInvalidSelected = selectedRows.some((r) => {
-    const credits = Number(r.tinChi);
-    const tenTrim = r.ten?.trim() || '';
-    const hocKyTrim = (r.hocKy || fallbackSemester)?.trim() || '';
-    if (!tenTrim || tenTrim.length > 100 || !hocKyTrim || hocKyTrim.length > 100 || !Number.isInteger(credits) || credits < 1 || credits > 20) {
-      return true;
-    }
-    const hasSum = rowHasSummary(r);
-    if (!hasSum && !r.allowEmptySubject) {
-      return true;
-    }
-    if (hasSum) {
-      const check = validateSummaryInputs(
-        { diem10: r.tongKetDiem10, diem4: r.tongKetDiem4, diemChu: r.tongKetDiemChu },
-        scaleId
-      );
-      if (!check.valid) return true;
-    }
-    return false;
-  });
+  const hasInvalidSelected = selectedRows.some((row) => Boolean(validateTranscriptRow(row)));
 
   function formatSaveMessage(data) {
     const parts = [];
@@ -207,8 +204,7 @@ export default function TranscriptImportModal({
         const hasSum = rowHasSummary(r);
         const check = hasSum
           ? validateSummaryInputs(
-              { diem10: r.tongKetDiem10, diem4: r.tongKetDiem4, diemChu: r.tongKetDiemChu },
-              scaleId
+              { diem10: r.tongKetDiem10, diem4: r.tongKetDiem4, diemChu: r.tongKetDiemChu }
             )
           : { tongKetDiem10: null, tongKetDiem4: null, tongKetDiemChu: null };
         return {
@@ -219,10 +215,11 @@ export default function TranscriptImportModal({
             tongKetDiem10: check.tongKetDiem10,
             tongKetDiem4: check.tongKetDiem4,
             tongKetDiemChu: check.tongKetDiemChu,
-            tichLuy: r.tichLuy ?? null,
           } : {}),
           nguonDiem: 'tong_ket',
-          allowEmptySubject: Boolean(r.allowEmptySubject),
+          gradeScale: scaleId,
+          ...(scaleId === 'custom' ? { customGradeTiers: customTiers } : {}),
+          replaceSummary: Boolean(r.replaceSummary),
           diems: [],
         };
       });
@@ -364,6 +361,10 @@ export default function TranscriptImportModal({
               {rows.map((row) => {
                 const effSemester = row.hocKy || fallbackSemester;
                 const isExisting = existingSet.has(normalizeKey(row.ten, effSemester));
+                const rowGradeCheck = validateSummaryInputs(
+                  { diem10: row.tongKetDiem10, diem4: row.tongKetDiem4, diemChu: row.tongKetDiemChu }
+                );
+                const rowError = row.selected ? validateTranscriptRow(row) : '';
                 const hasSum = rowHasSummary(row);
                 const missingScore = !hasSum;
                 return (
@@ -422,28 +423,17 @@ export default function TranscriptImportModal({
                       </button>
                     </div>
 
-                    {missingScore && (
-                      <label className="flex cursor-pointer items-center gap-2 pl-6 text-xs text-slate-600 dark:text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(row.allowEmptySubject)}
-                          onChange={(e) => updateRow(row.id, { allowEmptySubject: e.target.checked })}
-                          className="h-3.5 w-3.5 accent-indigo-600"
-                        />
-                        <span>{tr('Chỉ thêm môn (chưa nhập điểm)')}</span>
-                      </label>
-                    )}
-
                     <div className="grid grid-cols-1 gap-2 pl-6 text-xs sm:grid-cols-3">
-                        <label className="space-y-1">
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm hệ 10')}</span>
-                          <input
+                      <label className="space-y-1">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Điểm hệ 10')}</span>
+                        <input
                             type="text"
                             value={row.tongKetDiem10 ?? ''}
                             onChange={(e) => updateRow(row.id, { tongKetDiem10: e.target.value })}
                             placeholder="0–10"
                             aria-label={`${tr('Điểm hệ 10')} ${row.ten}`}
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                            aria-invalid={rowGradeCheck.invalidFields?.includes('diem10') || undefined}
+                            className={`w-full rounded-lg border px-2 py-1 dark:bg-slate-800 dark:text-white ${rowGradeCheck.invalidFields?.includes('diem10') ? 'border-rose-500 bg-rose-50 dark:border-rose-400' : 'border-slate-200 bg-slate-50 dark:border-slate-700'}`}
                           />
                         </label>
                         <label className="space-y-1">
@@ -454,7 +444,8 @@ export default function TranscriptImportModal({
                             onChange={(e) => updateRow(row.id, { tongKetDiem4: e.target.value })}
                             placeholder="0–4"
                             aria-label={`${tr('Điểm hệ 4')} ${row.ten}`}
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                            aria-invalid={rowGradeCheck.invalidFields?.includes('diem4') || undefined}
+                            className={`w-full rounded-lg border px-2 py-1 dark:bg-slate-800 dark:text-white ${rowGradeCheck.invalidFields?.includes('diem4') ? 'border-rose-500 bg-rose-50 dark:border-rose-400' : 'border-slate-200 bg-slate-50 dark:border-slate-700'}`}
                           />
                         </label>
                         <label className="space-y-1">
@@ -465,12 +456,28 @@ export default function TranscriptImportModal({
                             maxLength={4}
                             value={row.tongKetDiemChu ?? ''}
                             onChange={(e) => updateRow(row.id, { tongKetDiemChu: e.target.value.toUpperCase() })}
-                            placeholder="A, B+, C..."
+                            placeholder="A+, B+, C+..."
                             aria-label={`${tr('Điểm chữ')} ${row.ten}`}
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 uppercase dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                            aria-invalid={rowGradeCheck.invalidFields?.includes('diemChu') || undefined}
+                            className={`w-full rounded-lg border px-2 py-1 uppercase dark:bg-slate-800 dark:text-white ${rowGradeCheck.invalidFields?.includes('diemChu') ? 'border-rose-500 bg-rose-50 dark:border-rose-400' : 'border-slate-200 bg-slate-50 dark:border-slate-700'}`}
                           />
                         </label>
                     </div>
+                    {rowError && (
+                      <p role="alert" className="ml-6 text-xs text-rose-600 dark:text-rose-300">{rowError}</p>
+                    )}
+
+                    {isExisting && (
+                      <label className="ml-6 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(row.replaceSummary)}
+                          onChange={(e) => updateRow(row.id, { replaceSummary: e.target.checked })}
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                        />
+                        <span>{tr('Thay thế toàn bộ điểm tổng kết đã lưu của môn này')}</span>
+                      </label>
+                    )}
 
 
                   </div>
@@ -492,7 +499,7 @@ export default function TranscriptImportModal({
 
             {hasInvalidSelected && (
               <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">
-                {tr("Kiểm tra các môn đang chọn: tên môn, học kỳ, tín chỉ (1–20), điểm tổng kết hợp lệ hoặc chọn Chỉ thêm môn.")}
+                {tr("Sửa các ô được báo lỗi hoặc bỏ chọn dòng đó trước khi lưu.")}
               </p>
             )}
 

@@ -252,4 +252,4 @@ function verifiedAnswer(raw, sources) {
   }
   return result;
 }
-module.exports = { LIMITS, VECTOR_DIM, terms, embedText, cosineSimilarity, clean, chunkPages, contentHash, retrieve, verifiedAnswer, isFollowUpQuery };
+module.exports = { normalize, LIMITS, VECTOR_DIM, terms, embedText, cosineSimilarity, clean, chunkPages, contentHash, retrieve, verifiedAnswer, isFollowUpQuery };

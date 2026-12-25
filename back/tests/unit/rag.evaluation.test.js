@@ -40,7 +40,7 @@ const cases = [
   { question: 'Ngân sách cảnh báo chi tiêu', expected: 6, guideOnly: false },
   { question: 'Xuất Excel tháng đang chọn', expected: 7, guideOnly: false },
   { question: 'Đăng nhập nhiều tab tài khoản', expected: 8, guideOnly: false },
-  { question: 'Bản cài PWA kết nối mạng', expected: 9, guideOnly: false },
+  { question: 'Dùng LifeHub trên web khi mất mạng', expected: 9, guideOnly: false },
   { question: 'Thư viện mượn sách tối đa bao nhiêu cuốn?', expected: 99, guideOnly: false },
   { question: 'Phân biệt trình biên dịch và trình thông dịch?', expected: 101, guideOnly: false },
   { question: 'quantum superconducting qubit', expected: null, guideOnly: false },

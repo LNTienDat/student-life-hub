@@ -41,8 +41,6 @@ Dự án được xây dựng phục vụ học phần **Đồ án Cơ sở 2**.
 - Quản lý lịch học lặp hằng tuần từ Thứ 2 đến Chủ nhật, kiểm tra chống trùng khung giờ.
 - Điều chỉnh lịch theo từng ngày cụ thể (`DieuChinhLich`: báo nghỉ, học bù hoặc đổi phòng/giờ cho riêng một ngày mà không làm hỏng lịch lặp gốc).
 - Nhập thời khóa biểu từ tệp `CSV` hoặc **nhận diện từ ảnh chụp lịch học** (`TimetableImageImport`), xuất tệp lịch `.ics` chuẩn hoặc thêm nhanh vào Google Calendar (`icsExport.js`).
-- Phát hành liên kết chia sẻ thời khóa biểu công khai theo phạm vi học kỳ cố định (`/chia-se-tkb/:token`).
-- Tích hợp công cụ **Xếp lịch ôn tập thông minh** (`StudyPlannerModal`) và chuyển các phiên ôn đã chọn thành công việc trong mục Deadline.
 
 ### Quản lý Deadline (`/deadline`)
 - Tạo, sửa, xóa, đánh dấu hoàn thành/mở lại công việc gắn với từng môn học; hỗ trợ danh sách bước con (`ChecklistEditor`).
@@ -70,30 +68,27 @@ Dự án được xây dựng phục vụ học phần **Đồ án Cơ sở 2**.
 ### Tài khoản, Thông báo, Giao diện & Tiện ích khác
 - **Xác thực & Hồ sơ (`/login`, `/register`, `/quen-mat-khau`, `/dat-lai-mat-khau`, `/ho-so`):** Đăng ký/đăng nhập bằng JWT (tự động vô hiệu hóa phiên cũ khi đổi mật khẩu thông qua mốc `matKhauDoiLuc`), khôi phục mật khẩu qua email, đổi email xác thực bằng mật khẩu, cập nhật thông tin trường/ngành/khóa và ảnh đại diện.
 - **Thông báo & Cron job:** Chuông thông báo trong ứng dụng (`/api/thong-bao`); lập lịch tự động (`node-cron`, múi giờ `Asia/Ho_Chi_Minh`) gửi email nhắc deadline sắp đến hạn trong 24 giờ lúc `07:00` và cảnh báo vượt ngân sách lúc `08:00` hằng ngày (hỗ trợ cả `SMTP` và `Resend HTTPS API`).
-- **Trải nghiệm người dùng:** Giao diện Sáng/Tối (`ThemeContext`), chuyển đổi ngôn ngữ **Tiếng Việt / English** (`front/src/i18n/`), tiện ích chọn ngẫu nhiên sinh viên hoạt họa Canvas (`/chon-ngau-nhien`), trang chính sách dữ liệu (`/chinh-sach`), hỗ trợ cài đặt PWA và trang dự phòng khi mất mạng (`offline.html`).
+- **Trải nghiệm người dùng:** Giao diện Sáng/Tối (`ThemeContext`), chuyển đổi ngôn ngữ **Tiếng Việt / English** (`front/src/i18n/`), tiện ích chọn ngẫu nhiên sinh viên hoạt họa Canvas (`/chon-ngau-nhien`), trang chính sách dữ liệu (`/chinh-sach`) và trang dự phòng khi mất mạng (`offline.html`).
 
 ---
 
 ## 3. Các công nghệ thông minh tích hợp
 
-1. **Neuro-Symbolic AI — Xếp lịch ôn tập tối ưu (`back/src/modules/planner/`):**
-   - Tầng *Neural* (`neural.parser.js`) phân tích yêu cầu tiếng Việt tự nhiên qua Gemini JSON Schema (tự chuyển về bộ phân tích quy tắc nội bộ khi không dùng AI) thành tập tham số ràng buộc.
-   - Tầng *Symbolic* (`symbolic.solver.js`) giải bài toán phân bổ khung giờ xác định: chấm điểm ưu tiên môn học (theo hạn deadline và điểm thành phần hiện tại), kiểm chứng **0 trùng lịch học trên lớp** (kể cả lịch điều chỉnh trong tuần) và **0 tự chồng giờ**, kèm giải thích lý do chọn từng phiên.
-2. **EdgeAI — Phân loại tự học trên trình duyệt & OCR cục bộ (`front/src/utils/edgeClassifier.js`, `front/src/services/`):**
+1. **EdgeAI — Phân loại tự học trên trình duyệt & OCR cục bộ (`front/src/utils/edgeClassifier.js`, `front/src/services/`):**
    - Mô hình phân loại văn bản đa thức kết hợp đặc trưng từ đơn, cặp từ (`bigram`), cụm 3 ký tự (`trigram`), khoảng số tiền và khoảng thời gian hạn chót chạy trực tiếp trên trình duyệt với độ trễ vài phần mười mili-giây, hoạt động cả khi ngoại tuyến, tự học bổ sung (online learning) và **đồng bộ theo tài khoản qua PostgreSQL** (`/api/sync/edge-ai`, `aiSyncService.js`).
    - Nhận diện chữ từ ảnh hóa đơn và thời khóa biểu ngay trên trình duyệt bằng mạng nơ-ron **LSTM WebAssembly** (`tesseract.js` v7) kết hợp tiền xử lý ảnh cục bộ (`receiptPreprocess.js`, `timetableImage.js`).
-3. **AI Agent Tool-Calling & Nhận diện giọng nói (`back/src/modules/chatbot/agent.service.js`, `front/src/components/AgentActionCard.jsx`, `front/src/utils/speechRecognition.js`):**
+2. **AI Agent Tool-Calling & Nhận diện giọng nói (`back/src/modules/chatbot/agent.service.js`, `front/src/components/AgentActionCard.jsx`, `front/src/utils/speechRecognition.js`):**
    - Phân tích câu lệnh tự nhiên thành lời gọi công cụ có cấu trúc (`create_transaction`, `create_deadline`, `create_class_session`, `set_budget`) thông qua Gemini Function Calling hoặc bộ tách lệnh cục bộ; luôn yêu cầu người dùng xác nhận trên thẻ giao diện trước khi ghi vào CSDL.
    - Tích hợp Web Speech API chuyển giọng nói thành bản nháp văn bản có thể chỉnh sửa trực tiếp hoặc nói nối tiếp nhiều câu.
-4. **Hybrid RAG & Sinh học liệu tự động (`back/src/modules/rag/`):**
+3. **Hybrid RAG & Sinh học liệu tự động (`back/src/modules/rag/`):**
    - Chia đoạn tài liệu có chồng lấn (`chunkPages`), truy xuất kết hợp điểm từ khóa **BM25** và độ tương đồng cosine trên **Vector Embedding 64 chiều** (`rag.text.js`), kiểm chứng mã nguồn trích dẫn `[S1]` và số liệu trước khi trả kết quả (`rag.service.js`).
    - Sinh tự động bộ câu hỏi trắc nghiệm 4 lựa chọn và thẻ lật Flashcard từ trích đoạn tài liệu (`study.service.js`) qua Gemini Structured Output hoặc bộ trích xuất cục bộ dự phòng.
-5. **Thuật toán lặp lại ngắt quãng SuperMemo-2 (`front/src/utils/sm2.js`, `front/src/services/studyDeckService.js`):**
+4. **Thuật toán lặp lại ngắt quãng SuperMemo-2 (`front/src/utils/sm2.js`, `front/src/services/studyDeckService.js`):**
    - Tính toán chu kỳ ôn tập thẻ ghi nhớ (`interval`, `repetitions`, hệ số `easeFactor` tối thiểu `1.3`) dựa trên 4 mức phản hồi (`Quên`, `Khó`, `Tốt`, `Dễ`) theo ngày lịch Việt Nam, kèm **đồng bộ đa thiết bị theo cơ chế offline-first** qua `/api/sync/sm2` (`BoTheOnTap`).
-6. **Phân tích dự báo định lượng & Giả lập What-If (`back/src/modules/finance/analytics.service.js`, `front/src/utils/gpaSimulator.js`):**
+5. **Phân tích dự báo định lượng & Giả lập What-If (`back/src/modules/finance/analytics.service.js`, `front/src/utils/gpaSimulator.js`):**
    - Ước tính tốc độ chi tiêu mỗi ngày (Burn Rate kết hợp trung bình tháng và 7 ngày gần nhất), dự phóng tổng chi cuối tháng, hạn mức chi an toàn mỗi ngày còn lại, và phát hiện khoản chi đột biến bằng kiểm định **Z-score** kết hợp khoảng tứ phân vị **Tukey IQR**.
    - Mô phỏng kịch bản điểm số thời gian thực cho các học phần chưa đủ 100% trọng số và các học phần dự kiến học tiếp theo.
-7. **AI Vision Multimodal OCR (`back/src/modules/imports/visionOcr.service.js`):**
+6. **AI Vision Multimodal OCR (`back/src/modules/imports/visionOcr.service.js`):**
    - Đọc và chuẩn hóa dữ liệu từ ảnh chụp hóa đơn, thời khóa biểu và bảng điểm đại học bằng Google Gemini Vision JSON Schema (hỗ trợ tự động quy đổi trọng số thập phân về phần trăm, loại bỏ cột điểm tổng kết trùng lặp khi đã đủ điểm thành phần, và thử lại khi dịch vụ gặp lỗi `503` tạm thời).
 
 ---
@@ -123,7 +118,7 @@ Do_An_2_SLH/
 │   ├── .env.example               # Mẫu biến môi trường Backend
 │   ├── prisma/
 │   │   ├── schema.prisma          # Lược đồ CSDL 12 bảng (NguoiDung, MonHoc, Diem, Deadline, GiaoDich, NganSach, ThoiKhoaBieu, DieuChinhLich, TaiLieuRag, BoTheOnTap, MoHinhEdgeAi, DanhMucTaiChinh)
-│   │   └── migrations/            # Lịch sử migration PostgreSQL (17 bản migration)
+│   │   └── migrations/            # Lịch sử migration PostgreSQL (22 bản migration)
 │   ├── scripts/
 │   │   ├── seed-demo-user.cjs     # Script nạp bộ dữ liệu mẫu đầy đủ cho một tài khoản email
 │   │   └── functional-audit.cjs   # Script rà soát chức năng backend
@@ -138,18 +133,17 @@ Do_An_2_SLH/
 │   │       ├── auth/              # Đăng ký, đăng nhập, hồ sơ, mật khẩu, đổi email
 │   │       ├── semester/          # Quản lý học kỳ lưu trữ và học kỳ hiện hành
 │   │       ├── academic/          # Môn học, điểm số, GPA, cảnh báo nguy cơ, xuất PDF
-│   │       ├── thoikhoabieu/      # Lịch học tuần, kiểm tra trùng giờ, điều chỉnh theo ngày, chia sẻ TKB
+│   │       ├── thoikhoabieu/      # Lịch học tuần, kiểm tra trùng giờ và điều chỉnh theo ngày
 │   │       ├── deadline/          # Quản lý công việc, checklist, hoàn thành và tự động dọn dẹp
 │   │       ├── finance/           # Giao dịch, ngân sách, danh mục, phân tích dự báo/bất thường, xuất Excel
 │   │       ├── rag/               # Đọc PDF/TXT/MD, Hybrid BM25 + Vector 64D, kiểm chứng nguồn, sinh Quiz/Flashcard
-│   │       ├── planner/           # Neuro-Symbolic Study Planner (neural.parser.js + symbolic.solver.js)
 │   │       ├── chatbot/           # Trợ lý ảo hợp nhất, kết nối Gemini API và AI Agent Tool-Calling
 │   │       ├── imports/           # Nhập CSV/Excel và nhận diện ảnh AI Vision (hóa đơn, TKB, bảng điểm)
 │   │       ├── sync/              # Đồng bộ bộ thẻ ôn tập & mô hình gợi ý cá nhân lên PostgreSQL
 │   │       ├── thongbao/          # Tổng hợp thông báo trong ứng dụng & kích hoạt thử email
 │   │       └── feedback/          # Gửi góp ý / phản hồi từ người dùng
 │   └── tests/
-│       ├── unit/                  # 26 bộ kiểm thử đơn vị (Jest)
+│       ├── unit/                  # 28 bộ kiểm thử đơn vị (Jest)
 │       └── integration/           # Kiểm thử tích hợp API & cơ sở dữ liệu
 ├── front/                         # Ứng dụng Frontend (React 19 + Vite 8 + TailwindCSS)
 │   ├── Dockerfile & nginx.conf    # Đóng gói container Frontend phục vụ qua Nginx Alpine
@@ -157,11 +151,11 @@ Do_An_2_SLH/
 │   ├── vite.config.js             # Cấu hình proxy /api, plugin PWA, plugin OCR và tách gói bundle
 │   ├── playwright.config.js       # Cấu hình kiểm thử trình duyệt E2E cô lập
 │   ├── ocr/ & pwa/                # Plugin Vite đóng gói tài nguyên Tesseract WASM và Service Worker
-│   ├── public/                    # Biểu tượng ứng dụng, manifest.webmanifest, offline.html
+│   ├── public/                    # Favicon và trang offline của web
 │   ├── src/
 │   │   ├── App.jsx                # Định tuyến ứng dụng (Lazy loading các trang)
-│   │   ├── pages/                 # Các màn hình: Dashboard, MonHoc, ThoiKhoaBieu, Deadline, TaiChinh, TaiLieu, Profile, ChiaSeTKB, RandomPicker, ChinhSach...
-│   │   ├── components/            # Thành phần giao diện dùng chung & các hộp thoại thông minh (Chatbot, AgentActionCard, StudyPlannerModal, RagStudyModal, WhatIfGpaModal, EdgeAiStatusCard...)
+│   │   ├── pages/                 # Các màn hình: Dashboard, MonHoc, ThoiKhoaBieu, Deadline, TaiChinh, TaiLieu, Profile, RandomPicker, ChinhSach...
+│   │   ├── components/            # Thành phần giao diện dùng chung & các hộp thoại thông minh (Chatbot, AgentActionCard, RagStudyModal, WhatIfGpaModal, EdgeAiStatusCard...)
 │   │   ├── context/               # AuthContext, ThemeContext, SemesterContext, FinanceCategoryContext, ToastContext...
 │   │   ├── services/              # Lớp gọi API (có xử lý cold-start & cache), OCR cục bộ, quản lý bộ thẻ SM-2, EdgeAI
 │   │   ├── utils/                 # Bộ phân loại EdgeAI, thuật toán SM-2, giả lập GPA, thang điểm, giọng nói, xuất ICS
@@ -244,7 +238,7 @@ docker compose up --build -d
 |---|---|
 | `GEMINI_API_KEY` | Khóa API Google Gemini phục vụ tư vấn AI, AI Vision quét ảnh, sinh Quiz/Flashcard bằng AI và phân tích câu tự nhiên. |
 | `GEMINI_MODEL` | Tên model Gemini sử dụng (mặc định: `gemini-3.5-flash-lite`). |
-| `CHATBOT_AI_ENABLED` | Đặt `true` để bật kết nối tới Gemini API; nếu `false` hoặc không có khóa API, các chức năng tra cứu dữ liệu, RAG cục bộ, EdgeAI, SM-2, dự báo tài chính và bộ giải lịch ôn vẫn hoạt động độc lập. |
+| `CHATBOT_AI_ENABLED` | Đặt `true` để bật kết nối tới Gemini API; nếu `false` hoặc không có khóa API, các chức năng tra cứu dữ liệu, RAG cục bộ, EdgeAI, SM-2 và dự báo tài chính vẫn hoạt động độc lập. |
 | `EMAIL_PROVIDER` | `smtp` (dùng `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`), `resend` (dùng `RESEND_API_KEY` + `EMAIL_FROM`), hoặc `mock` để mô phỏng khi phát triển. Production yêu cầu dịch vụ gửi thật. |
 | `ENABLE_CRON_JOBS` | Đặt `true` để bật lịch gửi email nhắc deadline (07:00) và cảnh báo ngân sách (08:00). |
 | `SWAGGER_USER`, `SWAGGER_PASSWORD` | Nếu thiết lập cả hai, trang tài liệu API `/api-docs` sẽ yêu cầu xác thực HTTP Basic Auth. |

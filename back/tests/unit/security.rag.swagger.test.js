@@ -121,8 +121,6 @@ describe('Swagger documentation protection (Basic Auth)', () => {
       '/api/hoc-ky/kiem-tra-xoa',
       '/api/finance/du-bao',
       '/api/tai-lieu/{id}/tao-on-tap',
-      '/api/planner/generate',
-      '/api/planner/apply-deadlines',
       '/api/imports/ocr-ai',
       '/api/sync/sm2',
       '/api/sync/edge-ai',

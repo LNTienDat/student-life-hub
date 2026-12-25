@@ -18,7 +18,10 @@ function isRetryableConflict(error) {
 async function serializable(prisma, action) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try { return await prisma.$transaction(action, { isolationLevel: 'Serializable' }); }
-    catch (error) { if (!isRetryableConflict(error) || attempt === 2) throw error; }
+    catch (error) {
+      if (!isRetryableConflict(error)) throw error;
+      if (attempt === 2) throw httpError(409, 'Dữ liệu vừa được thay đổi đồng thời. Hãy tải lại rồi thử lại.');
+    }
   }
 }
 function httpError(statusCode, message) { return Object.assign(new Error(message), { statusCode }); }

@@ -24,7 +24,6 @@ api.defaults.adapter = async (config) => {
   let data = {};
   if (config.url === '/academic/mon-hoc') data = { monHocs: subjects };
   if (config.url === '/academic/gpa') data = { gpa: '7.50' };
-  if (config.url === '/academic/gpa-theo-ky') data = { theoKy: [{ hocKy: 'HK1 2026–2027', gpa: '7.50' }] };
   if (config.url === '/academic/canh-bao') data = { monNguyCo: [] };
   if (config.url === '/deadline' || config.url === '/deadline/sap-toi') data = { deadlines: tasks };
   if (config.url === '/thoi-khoa-bieu') data = { thoiKhoaBieu: classes };

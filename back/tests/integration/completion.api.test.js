@@ -47,10 +47,11 @@ expect((await call(a,'post','/finance/giao-dich',{...body,choPhepTrungHoaDon:tru
 expect((await call(a,'post','/finance/giao-dich',{...body,choPhepTrungHoaDon:'true'})).status).toBe(400);
 const replies=await Promise.all([call(a,'post','/finance/giao-dich',{...body,anhHoaDonHash:'b'.repeat(64)}),call(a,'post','/finance/giao-dich',{...body,anhHoaDonHash:'b'.repeat(64)})]);expect(replies.map(r=>r.status).sort()).toEqual([201,409]);
 });
-test('semester aliases share subject/GPA/view scope, and overlap detection covers old lowercase labels',async()=>{
+test('semester aliases share subject/view scope and timetable overlap checks ignore semester labels',async()=>{
 await prisma.thoiKhoaBieu.deleteMany({where:{idNguoiDung:a.id}});
 const old=await prisma.thoiKhoaBieu.create({data:{idNguoiDung:a.id,tenMon:'Old',hocKy:'hk1',thu:2,gioBatDau:'07:00',gioKetThuc:'09:00'}});
 expect((await makeClass(a,'Conflicting',2,'08:00','10:00',' Hk1 ')).status).toBe(409);
+expect((await makeClass(a,'Other semester conflict',2,'08:00','10:00','HK2 2026-2027')).status).toBe(409);
 const view=await call(a,'get','/thoi-khoa-bieu?hocKy=HK1');expect(view.body.thoiKhoaBieu.map(r=>r.id)).toContain(old.id);expect(view.body.thoiKhoaBieu[0].hocKy).toBe('HK1');
 const subject=await call(a,'post','/academic/mon-hoc',{ten:'Test',tinChi:3,hocKy:' hk1 '});
 expect(subject.status).toBe(201);expect((await call(a,'get','/academic/mon-hoc?hocKy=hk1')).body.monHocs).toHaveLength(1);
@@ -79,8 +80,6 @@ change=await call(a,'put',edit(),{ngayGoc:'2026-10-26',loai:'doi',ngayMoi:'2026-
 const projected=(await call(a,'get','/thoi-khoa-bieu?tuNgay=2026-10-26')).body.thoiKhoaBieu.find(x=>x.id===mon.id);expect(projected).toMatchObject({thu:3,ngayHoc:'2026-10-27',phongHoc:'B202',gioBatDau:'10:00'});
 expect((await prisma.thoiKhoaBieu.findUnique({where:{id:mon.id}})).gioBatDau).toBe('07:00');
 expect((await call(a,'put','/thoi-khoa-bieu/'+mon.id,{thu:4})).status).toBe(409);
-const share=(await call(a,'post','/thoi-khoa-bieu/share/bat',{hocKy:'HK1'})).body.shareToken;
-expect((await request(app).get('/api/thoi-khoa-bieu/share/public/'+share+'?tuNgay=2026-10-26')).body.thoiKhoaBieu.find(x=>x.id===mon.id).phongHoc).toBe('B202');
 expect((await call(b,'delete','/thoi-khoa-bieu/dieu-chinh/'+change.body.dieuChinh.id)).status).toBe(404);
 expect((await call(a,'delete','/thoi-khoa-bieu/dieu-chinh/'+change.body.dieuChinh.id)).status).toBe(200);
 expect((await call(a,'get','/thoi-khoa-bieu?tuNgay=2026-10-26')).body.thoiKhoaBieu.find(x=>x.id===mon.id).thu).toBe(2);

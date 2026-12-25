@@ -326,6 +326,7 @@ function Chatbot({ userId }) {
     try {
       const res = await api.post('/chatbot/hoi-dap', {
         tinNhan: content,
+        chuDeTruoc: tinNhans.at(-1)?.chuDe,
         lichSu,
         cheDo,
         dongYGuiAI: dongY,

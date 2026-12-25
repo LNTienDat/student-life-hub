@@ -1,12 +1,14 @@
 # 📌 STUDENT LIFE HUB - TRẠNG THÁI DỰ ÁN
 
-> **Nâng cấp công nghệ & rà soát toàn diện 16/12/2026 (cập nhật cục bộ):** Hoàn thiện 7 nhóm công nghệ thông minh (Neuro-Symbolic Study Planner, EdgeAI phân loại ngoại tuyến + đồng bộ đa thiết bị qua PostgreSQL, AI Agent Tool-Calling & nhận diện giọng nói, Hybrid RAG BM25 + Vector 64D & sinh Quiz/Flashcard, lặp lại ngắt quãng SuperMemo-2 đồng bộ tài khoản, dự báo tài chính WLS/Z-score/IQR & giả lập GPA tương lai, AI Vision Multimodal OCR). Nâng cấp các thư viện lên bản tương thích mới (`React 19.3.1`, `Vite 8.4.2`, `Framer Motion 15.0.2`, `Express 5.3.0`, `Prisma 7.10.1` + `@prisma/adapter-pg`, `Helmet 9.0.0`, `Dotenv 18.0.10`, `PDFKit 0.17.2`, `Playwright 1.66.0`), chuẩn hóa kiểm tra đầu vào bằng Zod, nâng Docker lên `node:24-alpine` (`USER node`), cập nhật OpenAPI `1.2.0` (`43` đường dẫn API, gồm `/api/holidays`), gỡ bỏ hoàn toàn 4 bảng nhóm học tập (`12` bảng nghiệp vụ, `21` bản migration kèm composite indexes) và hoàn thiện từ điển song ngữ Việt/Anh (`1.814` khóa). Kiểm thử tự động trên CSDL kiểm thử cô lập `mobile_1793371189715_test` xem chi tiết tại `BAO_CAO_TONG_QUAN_VA_CONG_NGHE_LIFEHUB.md`.
+> **Cập nhật hiện tại:** Bố cục thanh GPA đã được ổn định; chia sẻ TKB công khai, xếp lịch ôn AI và luồng “Cài LifeHub” đã được gỡ khỏi mã đang chạy. Migration xóa ba cột chia sẻ, không xóa lịch học/điều chỉnh; đã áp dụng trên CSDL kiểm thử riêng, chưa áp dụng CSDL local chính hoặc online. Kết quả rà soát và phần còn cần nghiệm thu: [báo cáo chốt dự án](docs/reports/AUDIT_CLOSEOUT_2026_12_23.md).
+
+> **Nâng cấp công nghệ & rà soát toàn diện 16/12/2026 (cập nhật cục bộ):** Hoàn thiện 6 nhóm công nghệ thông minh (EdgeAI phân loại ngoại tuyến + đồng bộ đa thiết bị qua PostgreSQL, AI Agent Tool-Calling & nhận diện giọng nói, Hybrid RAG BM25 + Vector 64D & sinh Quiz/Flashcard, lặp lại ngắt quãng SuperMemo-2 đồng bộ tài khoản, dự báo tài chính WLS/Z-score/IQR & giả lập GPA tương lai, AI Vision Multimodal OCR). Nâng cấp các thư viện lên bản tương thích mới (`React 19.3.1`, `Vite 8.4.2`, `Framer Motion 15.0.2`, `Express 5.3.0`, `Prisma 7.10.1` + `@prisma/adapter-pg`, `Helmet 9.0.0`, `Dotenv 18.0.10`, `PDFKit 0.17.2`, `Playwright 1.66.0`), chuẩn hóa kiểm tra đầu vào bằng Zod, nâng Docker lên `node:24-alpine` (`USER node`), cập nhật OpenAPI `1.2.0` (`37` đường dẫn, `50` thao tác API, gồm `/api/holidays`), gỡ bỏ hoàn toàn 4 bảng nhóm học tập (`12` bảng nghiệp vụ, `22` bản migration kèm composite indexes) và hoàn thiện từ điển song ngữ Việt/Anh. Kiểm thử tự động trên CSDL kiểm thử cô lập `mobile_1793371189715_test` xem chi tiết tại `BAO_CAO_TONG_QUAN_VA_CONG_NGHE_LIFEHUB.md`.
 
 > **Online 30/10:** Đã push nhánh riêng tư và triển khai commit 3801331; backend/frontend cùng phiên bản, health tốt. Sao lưu Neon trước 9 migration mới. 8 nhóm API online, đăng nhập/đăng xuất/Quay lại và OCR bill mẫu đạt; sửa banner cập nhật PWA. CI GitHub thành công. Email online, AI thật và điện thoại thật còn cần nghiệm thu. [Báo cáo](docs/reports/ONLINE_RELEASE_2026_10_30.md). Các ghi chú “chỉ local” bên dưới là lịch sử trước đợt triển khai này.
 
 > **Sao lưu và kiểm thử độc lập 28/10 — chỉ local:** Thêm Sao_Luu_CSDL.cmd và công cụ khôi phục sang CSDL thử mới, chặn ghi đè/tệp hỏng. 281 backend + 17 nhóm sao lưu/khôi phục đạt; bổ sung tình huống lỗi email đặt lại mật khẩu và AI. Không dùng dữ liệu thật, không gọi dịch vụ ngoài, chưa push/deploy. [Báo cáo](docs/reports/INDEPENDENT_WORK_2026_10_28.md).
 
-> **Đã sửa 5 phát hiện 28/10 — chỉ local:** Chatbot áp dụng nghỉ/đổi lịch theo ngày; bộ lọc thu/chi không giữ danh mục sai; chặn ghi nhanh từ ngân sách danh mục đã ẩn; chia sẻ TKB lưu phạm vi học kỳ cố định; cập nhật hướng dẫn RAG. Migration local thêm shareHocKy, số bản ghi giữ nguyên. 271 backend + 74 frontend + 8 PWA/bản dựng và 23 nhóm trình duyệt/API/CSDL thử đạt. Link chia sẻ cũ cần bật lại. [Báo cáo và cách thử](docs/reports/AUDIT_FIXES_2026_10_28.md).
+> **Đã sửa 5 phát hiện 28/10 — ghi chú lịch sử:** Chatbot áp dụng nghỉ/đổi lịch theo ngày; bộ lọc thu/chi không giữ danh mục sai; chặn ghi nhanh từ ngân sách danh mục đã ẩn; khi đó chia sẻ TKB lưu phạm vi học kỳ cố định; cập nhật hướng dẫn RAG. Link chia sẻ cũ được nhắc trong báo cáo lịch sử đã bị gỡ trong cập nhật hiện tại. [Báo cáo](docs/reports/AUDIT_FIXES_2026_10_28.md).
 
 > **Rà soát tổng thể 28/10 — chưa sửa phát hiện:** 265 backend + 73 frontend + 8 PWA/bản dựng và lint/build đạt; 13 nhóm API/giao diện/CSDL thử bổ sung phát hiện 5 điểm ở chatbot lịch theo ngày, bộ lọc thu/chi, ngân sách danh mục đã ẩn, phạm vi chia sẻ TKB và hướng dẫn RAG. Không push/deploy, không dùng dữ liệu thật. [Kết quả và thứ tự sửa](docs/reports/FULL_AUDIT_2026_10_28.md).
 
@@ -64,9 +66,9 @@
 
 > **Cập nhật lần cuối**: 2026-10-24
 
-> **Sửa lỗi mới nhất:** [BUGFIX_REPORT.md](docs/reports/BUGFIX_REPORT.md) — 115 bài kiểm thử và 119 kịch bản mở rộng đạt trên database thử riêng; migration nhóm/chia sẻ đã bổ sung. Các nhận xét ngày 20/10 bên dưới là lịch sử trước đợt sửa. Chưa triển khai bản sửa này lên online.
+> **Báo cáo sửa lỗi trước đây (lưu trữ):** [BUGFIX_REPORT.md](docs/reports/BUGFIX_REPORT.md) — các kết quả 115 bài kiểm thử và 119 kịch bản thuộc phiên bản cũ. Module nhóm học tập đã được gỡ; chia sẻ TKB công khai cũng đã được gỡ và có migration thu hồi cột. Không dùng các dòng này làm trạng thái nghiệm thu mới.
 
-> **Phần mới trong mã local:** nhóm học tập và chia sẻ thời khóa biểu; chưa nghiệm thu hoặc triển khai. Xem [PROJECT_REVIEW_UPDATE.md](docs/reports/PROJECT_REVIEW_UPDATE.md) về migration còn thiếu, kiểm thử và lỗi phân quyền đã tái hiện.
+> **Ghi chú lịch sử:** [PROJECT_REVIEW_UPDATE.md](docs/reports/PROJECT_REVIEW_UPDATE.md) mô tả trạng thái nhóm học tập và chia sẻ TKB ở thời điểm đánh giá cũ. Chức năng chia sẻ công khai đã được gỡ trong cập nhật hiện tại.
 
 > **Nghiệm thu hiện tại:** theo [MODULE_COMPLETION.md](docs/planning/MODULE_COMPLETION.md), thực hiện tuần tự từng phần, bắt đầu với tài khoản và dữ liệu cá nhân. Checklist tính năng cũ bên dưới chỉ ghi nhận mã đã triển khai, không xác nhận đã nghiệm thu trên bản online. Kết quả rà soát UX: [UX_REVIEW.md](docs/reports/UX_REVIEW.md).
 
@@ -81,7 +83,7 @@
 
 - **Tiến độ tổng thể**: Đã hoàn thiện toàn bộ chức năng cốt lõi, 7 mô-đun công nghệ thông minh, đồng bộ đa thiết bị và bộ kiểm thử tự động (Unit, PWA, Build, Integration).
 - **Danh mục chức năng**: 37 chức năng nền tảng + 7 mô-đun công nghệ thông minh nâng cao.
-- **Database**: 12 Model Prisma (`NguoiDung`, `MonHoc`, `Diem`, `Deadline`, `GiaoDich`, `NganSach`, `DanhMucTaiChinh`, `ThoiKhoaBieu`, `DieuChinhLich`, `TaiLieuRag`, `BoTheOnTap`, `MoHinhEdgeAi` — 12 bảng nghiệp vụ, 21 bản migration; đã gỡ bỏ module nhóm học tập `Nhom*`).
+- **Database**: 12 Model Prisma (`NguoiDung`, `MonHoc`, `Diem`, `Deadline`, `GiaoDich`, `NganSach`, `DanhMucTaiChinh`, `ThoiKhoaBieu`, `DieuChinhLich`, `TaiLieuRag`, `BoTheOnTap`, `MoHinhEdgeAi` — 12 bảng nghiệp vụ, 22 bản migration; đã gỡ bỏ module nhóm học tập `Nhom*` và các cột chia sẻ TKB công khai).
 - **Backend API**: 43 đường dẫn OpenAPI 3.0 (`/api-docs`, phiên bản `1.2.0`).
 - **Frontend**: 16 tệp JSX trong `front/src/pages/` chuẩn Responsive + Dark Mode + Song ngữ Tiếng Việt / English (`1.814` khóa trong `en.json`) + PWA Offline.
 

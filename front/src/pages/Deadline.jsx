@@ -8,9 +8,8 @@ import { useSearchParams } from 'react-router-dom';
 import deadlineService from '../services/deadlineService';
 import { clearCache } from '../services/apiCache';
 import ConfirmModal from '../components/ConfirmModal';
-import DeadlineDetailModal from '../components/DeadlineDetailModal';
 import SplitActionButton from '../components/SplitActionButton';
-import { decodeDeadlineMeta, encodeDeadlineMeta, tonightSnoozeIso } from '../utils/deadlineMeta';
+import { decodeDeadlineMeta, encodeDeadlineMeta } from '../utils/deadlineMeta';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { predictDeadlinePriority, trainDeadlineSample, syncDeadlineHistory } from '../services/edgeAiService';
@@ -80,7 +79,13 @@ function Deadline() {
   const setSubmitUrl = useCallback((v) => setMetaDraft((p) => ({ ...DEFAULT_META_DRAFT, ...(p || {}), submitUrl: v })), [setMetaDraft]);
   const setNote = useCallback((v) => setMetaDraft((p) => ({ ...DEFAULT_META_DRAFT, ...(p || {}), note: v })), [setMetaDraft]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const openParamId = searchParams.get('open');
+  const highlightParamId = searchParams.get('highlight');
+  const highlightToken = searchParams.get('highlightAt') || '';
+  const highlightRequestKey = highlightParamId ? `${highlightParamId}:${highlightToken}` : '';
+  const processedHighlightRef = useRef('');
+  const highlightTimerRef = useRef({ requestKey: '', timer: null, fired: false });
+  const currentView = highlightParamId ? 'list' : cheDoXem;
+  const currentPriorityFilter = highlightParamId ? 'all' : mucQuanTrongLoc;
 
   // State modal xác nhận
   const [modalXacNhan, setModalXacNhan] = useState({
@@ -137,10 +142,10 @@ function Deadline() {
     };
   }, [thangXemLich]);
   const holidayRequestKey = `${holidayRange.from}:${holidayRange.to}:${holidayRetry}`;
-  const holidayLoading = cheDoXem === 'calendar' && showHolidays && holidayLoadedKey !== holidayRequestKey;
+  const holidayLoading = currentView === 'calendar' && showHolidays && holidayLoadedKey !== holidayRequestKey;
 
   useEffect(() => {
-    if (cheDoXem !== 'calendar' || !showHolidays) return undefined;
+    if (currentView !== 'calendar' || !showHolidays) return undefined;
     let cancelled = false;
     const cacheKey = `slh:vn-holidays-cache:v1:${holidayRange.from}:${holidayRange.to}`;
     deadlineService.layNgayLe(holidayRange.from, holidayRange.to)
@@ -204,7 +209,7 @@ function Deadline() {
     return () => {
       cancelled = true;
     };
-  }, [cheDoXem, showHolidays, holidayRange.from, holidayRange.to, holidayRequestKey]);
+  }, [currentView, showHolidays, holidayRange.from, holidayRange.to, holidayRequestKey]);
 
   const loadVersion = useRef(0);
   const taiDuLieu = useCallback(() => {
@@ -422,63 +427,84 @@ function Deadline() {
     setThangXemLich(new Date(thangXemLich.getFullYear(), thangXemLich.getMonth() + denta, 1));
   }
 
-  const danhSachLoc = useMemo(() => selectDeadlines(danhSach, mucQuanTrongLoc), [danhSach, mucQuanTrongLoc]);
-  const detailItem = useMemo(
-    () => (openParamId ? danhSach.find((d) => String(d.id) === String(openParamId)) || null : null),
-    [danhSach, openParamId]
-  );
+  const danhSachLoc = useMemo(() => selectDeadlines(danhSach, currentPriorityFilter), [danhSach, currentPriorityFilter]);
+  useEffect(() => {
+    if (!highlightParamId || highlightToken === 'done') {
+      if (!highlightParamId) {
+        processedHighlightRef.current = '';
+        if (highlightTimerRef.current.timer) window.clearTimeout(highlightTimerRef.current.timer);
+        highlightTimerRef.current = { requestKey: '', timer: null, fired: false };
+      }
+      return undefined;
+    }
+    if (highlightTimerRef.current.requestKey !== highlightRequestKey) {
+      if (highlightTimerRef.current.timer) window.clearTimeout(highlightTimerRef.current.timer);
+      highlightTimerRef.current = { requestKey: highlightRequestKey, timer: null, fired: false };
+    }
+    if (dangTai || loadError) return undefined;
+    const item = danhSach.find((deadline) => String(deadline.id) === String(highlightParamId));
+    if (!item) {
+      const missingKey = `missing:${highlightRequestKey}`;
+      if (processedHighlightRef.current !== missingKey) {
+        processedHighlightRef.current = missingKey;
+        hienToast('error', 'Deadline này không còn tồn tại hoặc bạn không có quyền xem.');
+      }
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (next.get('highlight') === String(highlightParamId) && (next.get('highlightAt') || '') === highlightToken) {
+          next.delete('highlight');
+          next.delete('highlightAt');
+        }
+        return next;
+      }, { replace: true });
+      return undefined;
+    }
+    const row = document.getElementById(`deadline-${highlightParamId}`);
+    if (!row) return undefined;
+    if (processedHighlightRef.current !== highlightRequestKey) {
+      processedHighlightRef.current = highlightRequestKey;
+      const completedGroup = row.closest('details');
+      if (completedGroup) completedGroup.open = true;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      row.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    }
+    if (!highlightTimerRef.current.fired && !highlightTimerRef.current.timer) {
+      highlightTimerRef.current.timer = window.setTimeout(() => {
+        highlightTimerRef.current = { requestKey: highlightRequestKey, timer: null, fired: true };
+        setSearchParams((previous) => {
+          const next = new URLSearchParams(previous);
+          if (next.get('highlight') === String(highlightParamId) && (next.get('highlightAt') || '') === highlightToken) {
+            next.set('highlightAt', 'done');
+          }
+          return next;
+        }, { replace: true });
+      }, 2000);
+    }
+    return undefined;
+  }, [highlightParamId, highlightToken, highlightRequestKey, dangTai, loadError, danhSach, setSearchParams, hienToast]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current.timer) window.clearTimeout(highlightTimerRef.current.timer);
+      highlightTimerRef.current = { requestKey: '', timer: null, fired: false };
+    };
+  }, []);
 
   function openDetail(item) {
     if (!item?.id) return;
-    setSearchParams({ open: String(item.id) });
-  }
-  function closeDetail() {
-    if (openParamId) setSearchParams({});
-  }
-
-  async function capNhatChecklist(item, nextChecklist) {
-    if (saveLock.current) return;
-    saveLock.current = true;
-    setSaving(true);
-    const prevChecklist = item.checklist;
-    setDanhSach((prev) => prev.map((d) => (d.id === item.id ? { ...d, checklist: nextChecklist } : d)));
-    try {
-      const res = await deadlineService.suaDeadline(item.id, { checklist: nextChecklist });
-      if (res?.data?.deadline) {
-        setDanhSach((prev) => prev.map((d) => (d.id === item.id ? res.data.deadline : d)));
-      }
-      clearCache('dashboard_cache');
-    } catch (error) {
-      setDanhSach((prev) => prev.map((d) => (d.id === item.id ? { ...d, checklist: prevChecklist } : d)));
-      hienToast('error', error.response?.data?.message || 'Chưa cập nhật được checklist.');
-    } finally {
-      saveLock.current = false;
-      setSaving(false);
-    }
-  }
-
-  async function capNhatMeta(item, patch) {
-    if (saveLock.current) return;
-    saveLock.current = true;
-    setSaving(true);
-    try {
-      const cur = decodeDeadlineMeta(item.moTa);
-      const nextMoTa = encodeDeadlineMeta({ ...cur, ...patch });
-      await deadlineService.suaDeadline(item.id, { moTa: nextMoTa || '' });
-      clearCache('dashboard_cache');
-      await taiDuLieu();
-      hienToast('success', patch.snoozeUntil ? 'Đã hẹn nhắc lại tối nay (20:00).' : 'Đã cập nhật lịch nhắc.');
-    } catch (error) {
-      hienToast('error', error.response?.data?.message || 'Chưa cập nhật được lịch nhắc.');
-    } finally {
-      saveLock.current = false;
-      setSaving(false);
-    }
+    setCheDoXem('list');
+    setMucQuanTrongLoc('all');
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('highlight', String(item.id));
+      next.set('highlightAt', String(Date.now()));
+      return next;
+    });
   }
   const tongChuaHoanThanh = danhSach.filter(d => d.trangThai !== 'hoan_thanh').length;
   const dangDienHanh = danhSachLoc.filter(d => d.trangThai !== 'hoan_thanh');
   const daHoanThanh = danhSachLoc.filter(d => d.trangThai === 'hoan_thanh');
-  const tenMucLoc = DEADLINE_PRIORITIES.find(level => level.value === mucQuanTrongLoc)?.label;
+  const tenMucLoc = DEADLINE_PRIORITIES.find(level => level.value === currentPriorityFilter)?.label;
 
   return (
     <>
@@ -531,19 +557,19 @@ function Deadline() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="group" aria-label={tr("Mức quan trọng")} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {[{value:'all',label:'Tất cả'},...DEADLINE_PRIORITIES].map(level=>{
-              const active=mucQuanTrongLoc===level.value;
+              const active=currentPriorityFilter===level.value;
               const selected={all:'border-violet-600 bg-violet-600 text-white shadow-sm font-semibold',cao:'border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-200 font-semibold',binh_thuong:'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200 font-semibold',thap:'border-emerald-400 bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200 font-semibold'};
-              return <button key={level.value} type="button" aria-pressed={active} onClick={()=>setMucQuanTrongLoc(level.value)} className={'min-h-11 rounded-xl border px-4 text-sm font-medium transition-all '+(active?(selected[level.value]||selected.all):'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{tr(level.label)}</button>;
+              return <button key={level.value} type="button" aria-pressed={active} onClick={()=>{setSearchParams({}, { replace: true });setMucQuanTrongLoc(level.value);}} className={'min-h-11 rounded-xl border px-4 text-sm font-medium transition-all '+(active?(selected[level.value]||selected.all):'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{tr(level.label)}</button>;
             })}
           </div>
           <div className="grid w-full grid-cols-2 items-center gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:w-auto">
             <button
               type="button"
-              onClick={() => setCheDoXem('list')}
+              onClick={() => { setSearchParams({}, { replace: true }); setCheDoXem('list'); }}
               aria-label={tr("Xem dạng danh sách")}
-              aria-pressed={cheDoXem === 'list'}
+              aria-pressed={currentView === 'list'}
               className={`flex min-h-10 justify-center items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                cheDoXem === 'list'
+                currentView === 'list'
                   ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm font-semibold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
@@ -551,11 +577,11 @@ function Deadline() {
               <List className="w-4 h-4 shrink-0" />{tr("Danh sách")}</button>
             <button
               type="button"
-              onClick={() => setCheDoXem('calendar')}
+              onClick={() => { setSearchParams({}, { replace: true }); setCheDoXem('calendar'); }}
               aria-label={tr("Xem dạng lịch")}
-              aria-pressed={cheDoXem === 'calendar'}
+              aria-pressed={currentView === 'calendar'}
               className={`flex min-h-10 justify-center items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                cheDoXem === 'calendar'
+                currentView === 'calendar'
                   ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm font-semibold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
               }`}
@@ -569,14 +595,14 @@ function Deadline() {
             <input type="checkbox" checked={tuDongXoa} onChange={luuTuyChon} disabled={saving} className="h-5 w-5 accent-violet-600 rounded" />{tr("Tự xóa việc đã hoàn thành sau 24 giờ")}</label>
         </div>}
 
-        {!dangTai&&!loadError&&cheDoXem==='calendar'&&mucQuanTrongLoc!=='all'&&danhSachLoc.length===0&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800">
+        {!dangTai&&!loadError&&currentView==='calendar'&&currentPriorityFilter!=='all'&&danhSachLoc.length===0&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800">
           <span>{tr("Không có deadline ở mức ")}{tr(tenMucLoc)}.</span>
           <button type="button" onClick={()=>setMucQuanTrongLoc('all')} className="min-h-11 font-medium text-ink-600 dark:text-ink-300">{tr("Xem tất cả mức")}</button>
         </div>}
 
         {loadError ? <DataLoadError message={loadError} onRetry={taiDuLieu} /> : dangTai ? (
           <PageSkeleton />
-        ) : cheDoXem === 'calendar' ? (
+        ) : currentView === 'calendar' ? (
           <DeadlineCalendarView
             disabled={saving}
             thangXemLich={thangXemLich}
@@ -598,8 +624,10 @@ function Deadline() {
         ) : (
           <DeadlineListView
             autoDelete={tuDongXoa}
+            highlightedId={highlightToken !== 'done' ? highlightParamId : null}
+            highlightRequestKey={highlightRequestKey}
             disabled={saving}
-            emptyMessage={mucQuanTrongLoc === 'all' ? undefined : tr('Không có công việc chưa hoàn thành ở mức {0}.', tr(tenMucLoc))}
+            emptyMessage={currentPriorityFilter === 'all' ? undefined : tr('Không có công việc chưa hoàn thành ở mức {0}.', tr(tenMucLoc))}
             dangDienHanh={dangDienHanh}
             daHoanThanh={daHoanThanh}
             onHoanThanh={xuLyHoanThanh}
@@ -609,19 +637,6 @@ function Deadline() {
           />
         )}
       </div>
-
-      <DeadlineDetailModal
-        item={detailItem}
-        open={Boolean(detailItem)}
-        onClose={closeDetail}
-        saving={saving}
-        onUpdateChecklist={capNhatChecklist}
-        onUpdateRemindMinutes={(item, minutes) => capNhatMeta(item, { remindMinutes: minutes })}
-        onUpdateExamRoom={(item, room) => capNhatMeta(item, { isExam: true, examRoom: room })}
-        onSnoozeTonight={(item) => capNhatMeta(item, { snoozeUntil: tonightSnoozeIso() })}
-        onEdit={(item) => { closeDetail(); moFormSua(item); }}
-        onToggleDone={(item) => { xuLyHoanThanh(item.id, item.trangThai === 'hoan_thanh'); closeDetail(); }}
-      />
 
       {/* Modal xác nhận xóa hiện đại */}
       <ConfirmModal

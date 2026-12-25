@@ -41,7 +41,7 @@ router.post('/commit', async (req, res) => {
   try { res.json(await commitImport(prisma, req.user.id, await parseUpload(req.body))); }
   catch (error) {
     if (error.code) { logError('[imports]', error); return res.status(503).json({ message: 'Chưa nhập được. Vui lòng thử lại.' }); }
-    res.status(400).json({ message: error.message, preview: error.preview });
+    res.status(error.statusCode || 400).json({ message: error.message, preview: error.preview });
   }
 });
 module.exports = router;

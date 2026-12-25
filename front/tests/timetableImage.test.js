@@ -46,7 +46,7 @@ test('existing duplicates are skipped; within-file and existing overlaps block b
   assert.equal(withinFileDup[0].duplicate,false);assert.equal(withinFileDup[1].duplicate,true);assert.deepEqual(withinFileDup[1].errors,[]);
   assert.match(validateImageRows([row(),row({id:'r2',phongHoc:'B202'})],'HK1')[1].errors.join(' '),/Trùng/);
   assert.match(validateImageRows([row(),row({id:'r2',tenMon:'Vật lý'})],'HK1')[1].errors.join(' '),/Trùng/);
-  assert.deepEqual(validateImageRows([row()],'HK2',existing)[0].errors,[]);
+  assert.match(validateImageRows([row()],'HK2',existing)[0].errors.join(' '),/Trùng/);
   assert.match(validateImageRows([row({tenMon:'Khác'})],'HK1',[{...existing[0],hocKy:''}])[0].errors.join(' '),/Trùng/);
 });
 test('only explicitly selected edited rows enter UTF-8 CSV with escaped commas and quotes',()=>{

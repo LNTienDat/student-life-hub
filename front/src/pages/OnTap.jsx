@@ -41,13 +41,13 @@ export default function OnTap() {
 
   return (
     <div className="w-full min-w-0 space-y-5 pb-12">
-      <StudySectionTabs activeTab="review" />
-
       <header>
         <h1 className="font-display text-[26px] sm:text-[28px] leading-tight font-bold text-slate-900 dark:text-white tracking-tight">
           {tr('Ôn tập')}
         </h1>
       </header>
+
+      <StudySectionTabs activeTab="review" />
 
       {loadError && (
         <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">

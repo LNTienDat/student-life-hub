@@ -29,7 +29,7 @@ function workerHarness({ networkFails = false } = {}) {
 test('service worker stores public fallback assets only and leaves API, authenticated, external and write requests untouched', async () => {
   const worker = workerHarness();
   await worker.dispatch('install');
-  assert.equal(worker.saved.size, 6);
+  assert.equal(worker.saved.size, 3);
   assert.ok([...worker.saved.keys()].every((url) => /\/(icons\/[^/]+\.png|offline\.(html|js))$/.test(url)));
   for (const request of [
     { url: 'https://lifehub.test/api/academic/gpa', method: 'GET', headers: new Headers(), mode: 'cors' },
@@ -45,11 +45,11 @@ test('offline deep links receive fallback; online navigations never write privat
   await offline.dispatch('install');
   const request = { url: 'https://lifehub.test/deadline?private=123', method: 'GET', headers: new Headers(), mode: 'navigate' };
   assert.equal(await (await offline.dispatch('fetch', { request })).text(), 'offline-fallback');
-  assert.equal(offline.saved.size, 6);
+  assert.equal(offline.saved.size, 3);
   const online = workerHarness();
   await online.dispatch('install');
   assert.equal(await (await online.dispatch('fetch', { request })).text(), 'network');
-  assert.equal(online.saved.size, 6);
+  assert.equal(online.saved.size, 3);
 });
 test('worker update only activates on user action and cleans only its own caches', async () => {
   const worker = workerHarness();
@@ -63,32 +63,23 @@ test('worker update only activates on user action and cleans only its own caches
 
 function browserHarness({ enabled = true, secure = true } = {}) {
   const window = Object.assign(new EventTarget(), { isSecureContext: secure, location: { reload: () => { window.reloads++; } }, reloads: 0 });
-  const media = Object.assign(new EventTarget(), { matches: false });
-  window.matchMedia = () => media;
   const waiting = { postMessage: (message) => { waiting.message = message; } };
   const registration = Object.assign(new EventTarget(), { waiting, update: async () => {} });
   const serviceWorker = Object.assign(new EventTarget(), { register: async () => registration });
   const navigator = { onLine: true, serviceWorker };
-  return { window, media, registration, serviceWorker, client: createPwaClient({ window, navigator, enabled }) };
+  return { window, registration, serviceWorker, client: createPwaClient({ window, navigator, enabled }) };
 }
-test('install prompt is consumed once; update reload needs an explicit user request', async () => {
+test('install prompts are ignored; worker update reload needs an explicit user request', async () => {
   const { window, client, serviceWorker } = browserHarness();
   client.start(); await Promise.resolve();
-  let prompts = 0;
-  const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => { prompts++; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
-  window.dispatchEvent(event);
-  assert.equal(event.defaultPrevented, true);
-  assert.equal(client.getSnapshot().canInstall, true);
-  assert.equal(await client.install(), 'accepted');
-  assert.equal(await client.install(), 'unavailable');
-  assert.equal(prompts, 1);
+  window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true }));
+  window.dispatchEvent(new Event('appinstalled'));
+  assert.deepEqual(Object.keys(client.getSnapshot()).sort(), ['online', 'updateReady']);
   serviceWorker.dispatchEvent(new Event('controllerchange'));
   assert.equal(window.reloads, 0);
   assert.equal(client.applyUpdate(), true);
   serviceWorker.dispatchEvent(new Event('controllerchange'));
   assert.equal(window.reloads, 1);
-  window.dispatchEvent(new Event('appinstalled'));
-  assert.equal(client.getSnapshot().installed, true);
   client.dispose();
 });
 test('network status updates and subscriptions clean up; dev and insecure origins do not register workers', async () => {
@@ -147,15 +138,11 @@ test('first installation and a worker that already activated do not leave a stal
   assert.equal(window.reloads, 0);
   client.dispose();
 });
-test('manifest icons exist at declared PNG sizes; production bundle contains a versioned worker', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
-  assert.equal(manifest.start_url, '/dashboard');
-  assert.equal(manifest.display, 'standalone');
-  for (const icon of manifest.icons) {
-    const buffer = readFileSync(new URL(`../public${icon.src}`, import.meta.url));
-    assert.equal(`${buffer.readUInt32BE(16)}x${buffer.readUInt32BE(20)}`, icon.sizes);
-  }
-  assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
+test('web entry keeps its favicon but has no install manifest; production bundle contains a versioned worker', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /icons\/app\.svg/);
+  assert.doesNotMatch(html, /manifest\.webmanifest|apple-touch-icon/);
+  assert.equal(existsSync(new URL('../public/manifest.webmanifest', import.meta.url)), false);
   const dist = new URL('../dist/sw.js', import.meta.url);
   assert.ok(existsSync(dist), 'Run npm run build before this test.');
   assert.ok(!readFileSync(dist, 'utf8').includes('__BUILD_VERSION__'));
@@ -164,7 +151,7 @@ test('manifest icons exist at declared PNG sizes; production bundle contains a v
 test('service worker serves offline fallback for /on-tap and dynamic app routes', async () => {
   const offline = workerHarness({ networkFails: true });
   await offline.dispatch('install');
-  for (const path of ['/on-tap', '/tai-lieu/42', '/chia-se-tkb/share-token-abc']) {
+  for (const path of ['/on-tap', '/tai-lieu/42']) {
     const request = { url: `https://lifehub.test${path}`, method: 'GET', headers: new Headers(), mode: 'navigate' };
     const response = await offline.dispatch('fetch', { request });
     assert.equal(await response.clone().text(), 'offline-fallback');

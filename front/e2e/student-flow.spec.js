@@ -17,7 +17,7 @@ test('student daily flow: 7-day view, start task with links from Today, quick ex
   });
   const dlId = createdDl.deadline.id;
 
-  // 1. Dashboard Today + 7-day view + click straight to deadline detail
+  // 1. Dashboard Today + 7-day view + click through to the highlighted deadline row
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/dashboard');
   await expect(page.getByText('Bài Cơ sở dữ liệu')).toBeVisible();
@@ -28,16 +28,13 @@ test('student daily flow: 7-day view, start task with links from Today, quick ex
 
   await page.getByRole('button', { name: 'Hôm nay', exact: true }).click();
   await page.getByRole('link', { name: 'Bài Cơ sở dữ liệu' }).click();
-  await expect(page).toHaveURL(new RegExp(`/deadline\\?open=${dlId}`));
-
-  const detailDialog = page.getByRole('dialog', { name: 'Bài Cơ sở dữ liệu' });
-  await expect(detailDialog).toBeVisible();
-  await expect(detailDialog.getByRole('link', { name: 'Mở link đề bài' })).toHaveAttribute('href', 'https://example.edu/csdl-de.pdf');
-  await expect(detailDialog.getByRole('link', { name: 'Mở trang nộp bài' })).toHaveAttribute('href', 'https://lms.example.edu/csdl-nop');
-  await detailDialog.getByRole('checkbox', { name: 'Vẽ sơ đồ ERD' }).check();
-  await detailDialog.getByRole('button', { name: 'Nhắc lại tối nay' }).click();
-  await expect(detailDialog.getByRole('button', { name: /Đã hẹn nhắc tối nay/ })).toBeVisible();
-  await detailDialog.getByRole('button', { name: 'Đóng' }).click();
+  await expect(page).toHaveURL(new RegExp(`/deadline\\?highlight=${dlId}`));
+  const highlightedDeadline = page.locator(`#deadline-${dlId}`);
+  await expect(highlightedDeadline).toBeVisible();
+  await expect(highlightedDeadline).toHaveClass(/ring-4/);
+  await expect(highlightedDeadline.getByRole('link', { name: 'Đề bài' })).toHaveAttribute('href', 'https://example.edu/csdl-de.pdf');
+  await expect(highlightedDeadline.getByRole('link', { name: 'Nộp bài' })).toHaveAttribute('href', 'https://lms.example.edu/csdl-nop');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // 2. Finance quick expense preset & copy
   await page.goto('/tai-chinh');
@@ -1104,24 +1101,6 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
   await expect(forecastCard).toContainText('Đã chi vượt thu 300.000 đ');
   await expect(forecastCard).not.toContainText('Gợi ý 0 đ/ngày');
 
-  // 5. StudyPlannerModal simplified view: Xếp lịch ôn, 3 short preset chips, collapsed Tùy chỉnh, visible Gemini consent
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/lich-hoc');
-  await page.getByRole('button', { name: 'Xếp lịch ôn AI', exact: true }).click();
-  const plannerDialog = page.getByRole('dialog', { name: 'Xếp lịch ôn', exact: true });
-  await expect(plannerDialog).toBeVisible();
-  await expect(plannerDialog.getByLabel('Mục tiêu ôn tập')).toBeVisible();
-  for (const chip of ['Ưu tiên môn yếu', 'Ôn buổi tối', 'Lịch nhẹ']) {
-    await expect(plannerDialog.getByRole('button', { name: chip, exact: true })).toBeVisible();
-  }
-  const customizeBtn = plannerDialog.getByRole('button', { name: 'Tùy chỉnh', exact: true });
-  await expect(customizeBtn).toHaveAttribute('aria-expanded', 'false');
-  await expect(plannerDialog.locator('#planner-custom-panel')).toHaveCount(0);
-  await customizeBtn.click();
-  await expect(customizeBtn).toHaveAttribute('aria-expanded', 'true');
-  await expect(plannerDialog.locator('#planner-custom-panel').getByLabel('Giờ bắt đầu sớm nhất')).toBeVisible();
-  await expect(plannerDialog.getByRole('button', { name: 'Tạo lịch ôn', exact: true })).toBeVisible();
-  await plannerDialog.getByRole('button', { name: 'Đóng' }).click();
 });
 
 test('today column highlight, header clock contrast, and arrow-only sidebar toggle across weeks and viewports', async ({ session: page, account }) => {

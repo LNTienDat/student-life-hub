@@ -4,8 +4,7 @@
  * Tách biệt thuật toán tính toán điểm khỏi tầng Controller.
  */
 
-const { normalizeSemester } = require('../../utils/semester.util');
-const { resolveSubjectGrade } = require('../../utils/grade.util');
+const { resolveSubjectGrade, DEFAULT_GRADE_SCALE } = require('../../utils/grade.util');
 const { ACADEMIC } = require('../../constants');
 
 function roundGpa(value) {
@@ -18,7 +17,7 @@ function roundGpa(value) {
  * @param {Array} monHocs - Danh sách môn học kèm mảng diems và dữ liệu tổng kết
  * @returns {{ gpa: string, gpaHe4: string, chiTiet: Array, hasGrades: boolean, credits10: number, credits4: number, gpaEligibleCredits: number }}
  */
-function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
+function tinhGPAService(monHocs, scaleId = DEFAULT_GRADE_SCALE, customTiers = null) {
   let tongDiem10TinChi = 0;
   let tongTinChi10 = 0;
   let tongDiem4TinChi = 0;
@@ -45,8 +44,8 @@ function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
     return {
       ten: mon.ten,
       tinChi: mon.tinChi,
-      diemMon: resolved.diem10 !== null ? resolved.diem10.toFixed(2) : '0.00',
-      diemHe4: resolved.diem4 !== null ? resolved.diem4.toFixed(1) : '0.0',
+      diemMon: resolved.diem10 !== null ? resolved.diem10.toFixed(2) : null,
+      diemHe4: resolved.diem4 !== null ? resolved.diem4.toFixed(1) : null,
       diem10: resolved.diem10,
       diem4: resolved.diem4,
       diemChu: resolved.diemChu,
@@ -79,7 +78,7 @@ function tinhGPAService(monHocs, scaleId = '5_level', customTiers = null) {
 function canhBaoMonNguyCoService(monHocs, nguong = ACADEMIC.DEFAULT_NGUONG_CANH_BAO) {
   return monHocs
     .map((mon) => {
-      const resolved = resolveSubjectGrade(mon, '8_level');
+      const resolved = resolveSubjectGrade(mon, DEFAULT_GRADE_SCALE);
       return {
         id: mon.id,
         ten: mon.ten,
@@ -94,42 +93,6 @@ function canhBaoMonNguyCoService(monHocs, nguong = ACADEMIC.DEFAULT_NGUONG_CANH_
       (mon.diem10 !== null && mon.diem10 < nguong) ||
       (mon.diem10 === null && mon.diem4 !== null && mon.diem4 <= 1.0)
     ));
-}
-
-/**
- * Tính điểm GPA theo từng học kỳ (hỗ trợ cả tổng kết và thành phần, từng hệ độc lập)
- * @param {Array} monHocs - Danh sách môn học
- * @returns {Array} Mảng các { hocKy, gpa, gpaHe4 }
- */
-function gpaTheoKyService(monHocs, scaleId = '5_level', customTiers = null) {
-  const theoKy = {};
-
-  monHocs.forEach((source) => {
-    const mon = { ...source, hocKy: normalizeSemester(source.hocKy) };
-    const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
-    const credits = Number(mon.tinChi) || 0;
-    const gradeReady = resolved.sourceMode === 'tong_ket' || (resolved.sourceMode === 'thanh_phan' && resolved.compComplete);
-    if (!gradeReady || !resolved.includedInGpa || credits <= 0) return;
-    if (resolved.diem10 === null && resolved.diem4 === null) return;
-
-    if (!theoKy[mon.hocKy]) {
-      theoKy[mon.hocKy] = { tongDiem10: 0, tinChi10: 0, tongDiem4: 0, tinChi4: 0 };
-    }
-    if (resolved.diem10 !== null) {
-      theoKy[mon.hocKy].tongDiem10 += resolved.diem10 * credits;
-      theoKy[mon.hocKy].tinChi10 += credits;
-    }
-    if (resolved.diem4 !== null) {
-      theoKy[mon.hocKy].tongDiem4 += resolved.diem4 * credits;
-      theoKy[mon.hocKy].tinChi4 += credits;
-    }
-  });
-
-  return Object.entries(theoKy).map(([hocKy, data]) => ({
-    hocKy,
-    gpa: data.tinChi10 > 0 ? roundGpa(data.tongDiem10 / data.tinChi10).toFixed(2) : null,
-    gpaHe4: data.tinChi4 > 0 ? roundGpa(data.tongDiem4 / data.tinChi4).toFixed(2) : null,
-  }));
 }
 
 /**
@@ -156,6 +119,5 @@ function duDoanDiemService(tongDaBiet, trongSoConLai, mucTieu) {
 module.exports = {
   tinhGPAService,
   canhBaoMonNguyCoService,
-  gpaTheoKyService,
   duDoanDiemService,
 };

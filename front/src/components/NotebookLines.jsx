@@ -1,6 +1,6 @@
 /**
  * Họa tiết "trang sổ tay" — dòng kẻ ngang mảnh + đường lề đỏ dọc, đúng ẩn dụ
- * thiết kế xuyên suốt (planner/notebook). Dùng làm nền panel thương hiệu,
+ * thiết kế xuyên suốt kiểu sổ tay. Dùng làm nền panel thương hiệu,
  * không phải hoạ tiết trang trí ngẫu nhiên.
  */
 function NotebookLines({ className = '' }) {

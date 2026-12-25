@@ -8,13 +8,10 @@ const {
   layDanhSachMonHoc,
   suaMonHoc,
   xoaMonHoc,
-  themDiem,
-  suaDiem,
+  diemThanhPhanKhongConHoTro,
   xoaDiem,
   tinhGPA,
-  duDoanDiem,
   canhBaoMonNguyCo,
-  gpaTheoKy,
   xuatBangDiemPDF,
   nhapHangLoatMonVaDiem,
 } = require('./academic.controller');
@@ -26,14 +23,13 @@ router.post('/mon-hoc/import-batch', nhapHangLoatMonVaDiem);
 router.get('/mon-hoc', layDanhSachMonHoc);
 router.put('/mon-hoc/:id', suaMonHoc);
 router.delete('/mon-hoc/:id', xoaMonHoc);
-router.post('/diem', themDiem);
-router.post('/mon-hoc/:idMonHoc/diem', themDiem);
-router.put('/diem/:id', suaDiem);
+router.post('/diem', diemThanhPhanKhongConHoTro);
+router.post('/mon-hoc/:idMonHoc/diem', diemThanhPhanKhongConHoTro);
+router.put('/diem/:id', diemThanhPhanKhongConHoTro);
 router.delete('/diem/:id', xoaDiem);
 router.get('/gpa', tinhGPA);
-router.post('/mon-hoc/:idMonHoc/du-doan', duDoanDiem);
+router.post('/mon-hoc/:idMonHoc/du-doan', diemThanhPhanKhongConHoTro);
 router.get('/canh-bao', canhBaoMonNguyCo);
-router.get('/gpa-theo-ky', gpaTheoKy);
 router.get('/xuat-bang-diem', xuatBangDiemPDF);
 
 module.exports = router;

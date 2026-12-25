@@ -8,8 +8,8 @@ Ngày ghi nhận: 21/10/2026. Đối tượng: bản online tại https://studen
 - Trang Hôm nay mở được ở cả hai khung; không thấy tràn ngang toàn trang tại thời điểm kiểm tra.
 - Menu điện thoại mở được và chuyển đến Học tập, Deadline, Thời khóa biểu, Tài chính.
 - Mở được biểu mẫu thêm môn học, deadline, buổi học và giao dịch. Biểu mẫu giao dịch vừa khung 360 px; biểu mẫu lịch học không tràn ngang ở 390 px.
-- Hướng dẫn cài PWA có nội dung Android và iPhone; mã nguồn có manifest với display standalone và viewport dành cho thiết bị di động.
-- Không lưu thử dữ liệu vào tài khoản online, không sửa dữ liệu đang có. Chưa kiểm tra nhập và lưu trên điện thoại thật, bàn phím cảm ứng, bộ chọn ngày giờ Android, cài PWA thật, thông báo hay tải tệp trên Android.
+- Giao diện web có viewport dành cho thiết bị di động và trang dự phòng khi mất mạng.
+- Không lưu thử dữ liệu vào tài khoản online, không sửa dữ liệu đang có. Chưa kiểm tra nhập và lưu trên điện thoại thật, bàn phím cảm ứng, bộ chọn ngày giờ Android, thông báo hay tải tệp trên Android.
 - Khi mở lần đầu, Render có hiển thị màn hình khởi động dịch vụ; sau đó website tải được. Đóng gói Android không tự loại bỏ thời gian chờ máy chủ.
 
 Minh chứng giao diện 360 px: `improvement-backups/mobile-check-20261021/dashboard-360.png` (ảnh kiểm tra, được Git bỏ qua).
@@ -31,7 +31,7 @@ Ghi lại mẫu điện thoại, phiên bản Android, phiên bản Chrome và n
 | Lịch học | Tạo TEST Lịch học với ngày, giờ, phòng; xem được và sửa được trên màn hình nhỏ | Chưa thử |
 | Tài chính | Ghi TEST Thu 100.000 đồng và TEST Chi 20.000 đồng; tài khoản trống có số dư 80.000 đồng; tải lại đúng | Chưa thử |
 | Bàn phím | Chạm các ô tên, tiền, ngày giờ; bàn phím không che nút lưu không thể cuộn tới; nhập tiếng Việt được | Chưa thử |
-| Cài PWA | Chrome → menu ⋮ → Thêm vào màn hình chính/Cài đặt ứng dụng → Cài đặt (tên mục có thể khác theo phiên bản); mở biểu tượng LifeHub và dùng lại các mục chính | Chưa thử |
+| Tải lại web | Tải lại trang sau khi đăng nhập; website tải được và giữ đúng phiên đăng nhập | Chưa thử |
 | Đồng bộ | Mở cùng tài khoản trên máy tính; các bản ghi TEST xuất hiện sau khi tải lại | Chưa thử |
 | Mạng | Tắt mạng thấy thông báo phù hợp; bật lại và thử kết nối lại; dữ liệu đã lưu không biến mất | Chưa thử |
 

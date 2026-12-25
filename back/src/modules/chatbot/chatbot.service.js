@@ -12,7 +12,53 @@ const CHU_DE = ['hocTap', 'deadline', 'taiChinh', 'lichHoc'];
 const ngan = value => String(value || '').slice(0, 160);
 function layThuTrongTuan(date) { return vietnamParts(date).weekday + 1; }
 function formatTien(value) { return Number(value).toLocaleString('vi-VN').replaceAll('.', ' ') + ' đ'; }
-function chuanHoa(text) { return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd').toLowerCase(); }
+function chuanHoa(text) { return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd').replace(/\s+/g, ' ').trim(); }
+
+function khoangDeadline(text, now) {
+  const q = chuanHoa(text);
+  const today = dateKey(now);
+  let from, end, label;
+  if (/tuan (?:nay|truoc|sau|toi)/.test(q)) {
+    const offset = /tuan truoc/.test(q) ? -7 : /tuan (?:sau|toi)/.test(q) ? 7 : 0;
+    from = plusDays(weekStart(today), offset);
+    end = plusDays(from, 7);
+    label = offset < 0 ? 'Tuần trước' : offset > 0 ? 'Tuần sau' : 'Tuần này';
+  } else if (/hom nay|\bmai\b|hom qua|ngay kia/.test(q)) {
+    const offset = /hom qua/.test(q) ? -1 : /ngay kia/.test(q) ? 2 : /\bmai\b/.test(q) ? 1 : 0;
+    from = plusDays(today, offset);
+    end = plusDays(from, 1);
+    label = offset < 0 ? 'Hôm qua' : offset === 2 ? 'Ngày kia' : offset > 0 ? 'Ngày mai' : 'Hôm nay';
+  } else return null;
+  return { from: new Date(from + 'T00:00:00+07:00'), end: new Date(end + 'T00:00:00+07:00'), label };
+}
+
+async function layDeadlineTheoKy(userId, text, now = new Date()) {
+  const period = khoangDeadline(text, now);
+  if (!period) return null;
+  const where = { idNguoiDung: userId, xoaLuc: null, hanChot: { gte: period.from, lt: period.end } };
+  const [items, total] = await Promise.all([
+    prisma.deadline.findMany({ where, orderBy: { hanChot: 'asc' }, take: 30,
+      select: { tieuDe: true, hanChot: true, doUuTien: true, trangThai: true } }),
+    prisma.deadline.count({ where }),
+  ]);
+  return { label: period.label, total, items: items.map(d => ({
+    tieuDe: ngan(d.tieuDe), hanChot: d.hanChot.toISOString(),
+    uuTien: d.doUuTien === 'cao' ? 'Khẩn cấp' : d.doUuTien === 'thap' ? 'Thấp' : 'Bình thường',
+    hoanThanh: d.trangThai === 'hoan_thanh',
+  })) };
+}
+
+async function layThuChiTheoKy(userId, text, now = new Date()) {
+  const period = khoangDeadline(text, now);
+  if (!period) return null;
+  const rows = await prisma.giaoDich.groupBy({
+    by: ['loai'], where: { idNguoiDung: userId, ngayGiaoDich: { gte: period.from, lt: period.end } },
+    _sum: { soTien: true }, _count: { _all: true },
+  });
+  if (!rows.length) return period.label + ' chưa có giao dịch nào.';
+  const totals = thongKeTaiChinhService(rows.map(row => ({ loai: row.loai, soTien: row._sum.soTien })));
+  return period.label + ' bạn đã chi ' + formatTien(totals.tongChi) + ', thu ' + formatTien(totals.tongThu) + '.';
+}
 
 function khoangLich(text, now) {
   const q = chuanHoa(text), today = dateKey(now);
@@ -31,14 +77,23 @@ function timChuDe(text) {
   if (/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/.test(q)) return [];
   // Bypass data mode for queries regarding admissions, universities, or external advice:
   if (/diem chuan|diem trung tuyen|diem xet tuyen|diem san|tuyen sinh|dai hoc|cao dang|truong |thi tot nghiep|on thi|nganh hoc|khoi thi/.test(q)) return [];
-  if (/tu van|goi y|ke hoach|lam sao|nen |cach |huong dan|ra sao|the nao|\b(?:nhap|them|sua|xoa|quet)\b|muc tieu|tiet kiem|thang truoc|thang sau|nam ngoai|thang \d|thang mot|thang hai|thang ba/.test(q)) return [];
+  if (/tu van|goi y|ke hoach|lam sao|nen |cach |huong dan|la gi|cong thuc|tinh (?:sao|the nao)|tinh .*the nao|\b(?:nhap|them|sua|xoa|quet)\b|muc tieu|tiet kiem|thang truoc|thang sau|nam ngoai|thang \d|thang mot|thang hai|thang ba/.test(q)) return [];
+  const deadline = /\b(?:deadline|han chot|han nop|sap den han|qua han|cong viec|viec (?:nao|gi|can lam|phai lam)|bai (?:can |phai )?nop)\b/.test(q);
+  const schedule = /\b(?:tkb|lich hoc|buoi hoc|tiet hoc|thoi khoa bieu|hoc (?:mon )?(?:gi|di|nao)|(?:mai|hom nay) .*?(?:hoc|lich)|(?:mai|hom nay) (?:hoc|lich))\b/.test(q);
+  const finance = /thu chi|chi tieu|(?:chi|tieu|thu) (?:het |duoc )?(?:bao nhieu|may dong)|con bao nhieu tien|tong chi|tong thu|thu nhap|so du|ngan sach|tai chinh/.test(q);
   const historical = /hom qua|bua qua|ngay kia|tuan truoc|tuan sau|tuan toi|tuan nay/.test(q);
-  if (historical) return /lich|hoc/.test(q) ? ['lichHoc'] : [];
+  if (historical) {
+    const topics = [];
+    if (deadline) topics.push('deadline');
+    if (finance) topics.push('taiChinh');
+    if (schedule || /\b(?:hoc|lich)\b/.test(q)) topics.push('lichHoc');
+    return topics;
+  }
   const topics = [];
-  if (/\bgpa\b|mon nguy co|\bdiem (?:mon|hoc|tich luy|trung binh|cua toi|tong ket)\b|\bbang diem\b|\bdiem so\b/.test(q) || (/diem/.test(q) && !/chuan|san|tuyen|thi/.test(q))) topics.push('hocTap');
-  if (/deadline|han chot|qua han|cong viec/.test(q)) topics.push('deadline');
-  if (/thu chi|chi tieu|chi bao nhieu|tong chi|tong thu|thu nhap|so du|ngan sach|tai chinh/.test(q)) topics.push('taiChinh');
-  if (/lich hoc|thoi khoa bieu|hoc (?:mon )?(?:gi|di|nao)|(?:mai|hom nay) .*?(?:hoc|lich)|(?:mai|hom nay) (?:hoc|lich)/.test(q)) topics.push('lichHoc');
+  if ((/(?:bao nhieu|may) mon(?: hoc)?\b/.test(q) && !schedule) || /\bgpa\b|mon nguy co|\bdiem (?:mon|hoc|tich luy|trung binh|cua toi|tong ket)\b|\bbang diem\b|\bdiem so\b/.test(q) || (/diem/.test(q) && !/chuan|san|tuyen|thi/.test(q))) topics.push('hocTap');
+  if (deadline) topics.push('deadline');
+  if (finance) topics.push('taiChinh');
+  if (schedule) topics.push('lichHoc');
   return topics;
 }
 
@@ -129,11 +184,12 @@ async function layDuLieuSinhVien(userId, topics = CHU_DE, now = new Date()) {
         diems: { select: { diem: true, trongSo: true } },
       },
     });
-    const { gpa, gpaHe4, hasGrades, hasScale10Grades } = tinhGPAService(courses, '8_level');
+    const { gpa, gpaHe4, chiTiet, hasScale4Grades, hasScale10Grades } = tinhGPAService(courses);
     result.hocTap = {
       gpa: hasScale10Grades ? gpa : null,
-      gpaHe4: hasGrades ? gpaHe4 : null,
+      gpaHe4: hasScale4Grades ? gpaHe4 : null,
       soMon: courses.length,
+      monHoc: chiTiet.map(({ ten, diem10, diem4, diemChu }) => ({ ten: ngan(ten), diem10, diem4, diemChu })),
       monNguyCo: canhBaoMonNguyCoService(courses).slice(0, 5).map(m => ({
         ten: ngan(m.ten),
         diem: m.diemHienTai || (m.diem4 !== null ? `${m.diem4}/4` : null),
@@ -271,16 +327,37 @@ function traLoiDuLieu(data, text) {
   const parts = [];
   if (data.hocTap) {
     const h = data.hocTap;
-    parts.push(h.gpa === null ? 'Chưa có điểm để tính GPA.' : 'GPA tích lũy: **' + h.gpa + '/10**, tạm tính từ các điểm đã nhập (tất cả học kỳ).');
+    const q = chuanHoa(text);
+    const namedCourses = (h.monHoc || []).filter(m => m.ten && (' ' + q.replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + chuanHoa(m.ten).replace(/[^a-z0-9]+/g, ' ').trim() + ' '));
+    if (namedCourses.length) {
+      for (const m of namedCourses) {
+        const grades = [m.diem10 != null && m.diem10 + '/10', m.diem4 != null && m.diem4 + '/4', m.diemChu].filter(Boolean);
+        parts.push(m.ten + ': ' + (grades.join(' · ') || 'chưa có điểm') + '.');
+      }
+    } else if (/diem mon /.test(q)) parts.push('Bạn muốn xem điểm môn nào? Hãy dùng tên môn trong mục Học tập.');
+    else if (/(?:bao nhieu|may) mon/.test(q)) parts.push('Bạn có ' + h.soMon + ' môn học trong tất cả học kỳ.');
+    else {
+      if (!/he 4|thang 4/.test(q)) parts.push(h.gpa == null ? 'Chưa có điểm để tính GPA hệ 10.' : 'GPA tích lũy hệ 10: **' + h.gpa + '/10**.');
+      if (!/he 10|thang 10/.test(q)) parts.push(h.gpaHe4 == null ? 'Chưa có điểm để tính GPA hệ 4.' : 'GPA tích lũy hệ 4: **' + h.gpaHe4 + '/4**.');
+    }
     if (h.trongSoLoi) parts.push('Có môn có tổng trọng số vượt 100%. Hãy sửa trọng số trước khi dùng kết quả GPA.');
     if (h.monNguyCo.length) parts.push('Môn đang dưới 5 điểm: ' + h.monNguyCo.map(m => m.ten + ' (' + m.diem + ')').join(', ') + '.');
   }
   if (data.deadline) {
     const d = data.deadline;
-    parts.push('**' + d.tongQuaHan + ' việc quá hạn · ' + d.tongSapToi + ' việc trong ' + d.soNgaySapToi + ' ngày tới**');
-    const format = (item, label) => '- ' + label + ': ' + item.tieuDe + ' — ' + new Date(item.hanChot).toLocaleDateString('vi-VN', { timeZone: data.muiGio }) + ' (' + item.uuTien + ')';
-    parts.push(...d.quaHan.map(item => format(item, 'Quá hạn')), ...d.sapToi.map(item => format(item, 'Sắp tới')));
-    if (d.tongQuaHan > 5 || d.tongSapToi > 5) parts.push('Hiển thị tối đa 5 việc mỗi nhóm. Mở Deadline để xem đầy đủ.');
+    if (d.period) {
+      const period = d.period;
+      parts.push('**' + period.label + ': ' + period.total + ' công việc**');
+      for (const item of period.items) parts.push('- ' + item.tieuDe + ' — ' +
+        new Date(item.hanChot).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) +
+        ' (' + item.uuTien + (item.hoanThanh ? ', đã hoàn thành' : '') + ')');
+      if (period.total > period.items.length) parts.push('Mở Deadline để xem các việc còn lại.');
+    } else {
+      parts.push('**' + d.tongQuaHan + ' việc quá hạn · ' + d.tongSapToi + ' việc trong ' + d.soNgaySapToi + ' ngày tới**');
+      const format = (item, label) => '- ' + label + ': ' + item.tieuDe + ' — ' + new Date(item.hanChot).toLocaleDateString('vi-VN', { timeZone: data.muiGio }) + ' (' + item.uuTien + ')';
+      parts.push(...d.quaHan.map(item => format(item, 'Quá hạn')), ...d.sapToi.map(item => format(item, 'Sắp tới')));
+      if (d.tongQuaHan > 5 || d.tongSapToi > 5) parts.push('Hiển thị tối đa 5 việc mỗi nhóm. Mở Deadline để xem đầy đủ.');
+    }
   }
   if (data.taiChinh) {
     parts.push(...answerFinanceData(data.taiChinh, chuanHoa(text)));
@@ -296,4 +373,4 @@ function traLoiDuLieu(data, text) {
   }
   return parts.join('\n');
 }
-module.exports = { layDuLieuSinhVien, timChuDe, traLoiDuLieu, layThuTrongTuan, formatTien };
+module.exports = { layThuChiTheoKy, layDuLieuSinhVien, layDeadlineTheoKy, timChuDe, traLoiDuLieu, layThuTrongTuan, formatTien };

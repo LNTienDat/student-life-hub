@@ -3,6 +3,8 @@
 > **Ngày lập:** 18/09/2026  
 > **Cập nhật lần cuối:** 21/10/2026
 
+> **Lưu trữ:** checklist bên dưới thuộc đợt rà soát cũ. Nhóm học tập và chia sẻ TKB công khai đã được gỡ khỏi phiên bản hiện tại; các mục liên quan không phải chức năng cần triển khai thêm.
+
 > Xem kết quả sửa các lỗi đã xác nhận tại [BUGFIX_REPORT.md](BUGFIX_REPORT.md). Các lỗi trong báo cáo ngày 20/10 đã được đối chiếu lại; không dùng danh sách lịch sử bên dưới làm trạng thái mới nhất.
 > **Mục đích:** Bảng theo dõi cố định (không bị trôi tin nhắn) để kiểm soát chất lượng và hoàn thiện dự án lên chuẩn Production-Grade.
 

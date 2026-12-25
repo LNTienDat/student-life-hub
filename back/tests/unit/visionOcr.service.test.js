@@ -132,7 +132,7 @@ describe('visionOcr.service', () => {
     expect(receipt.nguon).toBe('ai_vision');
   });
 
-  test('normalizes AI transcript output across 10-point, 4-point, and letter grades safely', () => {
+  test('ignores component scores and accepts only a clearly labelled final-grade column', () => {
     const parsed = parseVisionInput({ kind: 'transcript', dongYGuiAI: true, imageBase64: sampleBase64 });
     expect(parsed.kind).toBe('transcript');
 
@@ -151,15 +151,19 @@ describe('visionOcr.service', () => {
           tenMon: 'Tiếng Anh 1',
           tinChi: 0,
           hocKy: '',
-          diems: [{ loaiDanhGia: 'Tổng kết', diem: 'B+', scale: 'letter', trongSo: 100 }],
+          diems: [
+            { loaiDanhGia: 'Chuyên cần', diem: '10', scale: '10', trongSo: 10 },
+            { loaiDanhGia: 'Tổng kết', diem: 'B+', scale: 'letter', trongSo: 100 },
+          ],
         },
       ],
     }, 'gemini-3.5-flash-lite');
 
     expect(normalized.nguon).toBe('ai_vision');
     expect(normalized.rows).toHaveLength(2);
-    expect(normalized.rows[0].diems[0].diem).toBe(8.5);
-    expect(normalized.rows[0].diems[1].diem).toBe(8);
+    expect(normalized.rows[0].tongKetDiem10).toBeNull();
+    expect(normalized.rows[0].tongKetDiem4).toBeNull();
+    expect(normalized.rows[0].diems).toEqual([]);
     expect(normalized.rows[1].tinChi).toBe(3);
     expect(normalized.rows[1].tinChiMacDinh).toBe(true);
     expect(normalized.rows[1].mode).toBe('tong_ket');
@@ -187,12 +191,49 @@ describe('visionOcr.service', () => {
       tongKetDiem10: 5.6,
       tongKetDiem4: 2,
       tongKetDiemChu: 'C',
-      tichLuy: true,
       diems: [],
     });
   });
 
-  test('converts fractional weights and drops redundant Tổng kết summary column when components total 100%', () => {
+  test('preserves all OCR summary axes independently, including invalid raw values for field validation', () => {
+    const normalized = normalizeTranscriptAi({
+      rows: [
+        {
+          tenMon: 'Lịch sử Đảng cộng sản Việt Nam',
+          tinChi: 2,
+          hocKy: 'Học kỳ 3 - Năm 2025–2026',
+          tongKet: { diem10: '8,8', diem4: '3.5', diemChu: 'B+' },
+          diems: [],
+        },
+        {
+          tenMon: 'Dữ liệu cần sửa', tinChi: 2, hocKy: '',
+          tongKet: { diem10: '8.1', diem4: '4.5', diemChu: 'C+' }, diems: [],
+        },
+        {
+          tenMon: 'Điểm chữ cần sửa', tinChi: 2, hocKy: '',
+          tongKet: { diem10: null, diem4: null, diemChu: 'B++' }, diems: [],
+        },
+        {
+          tenMon: 'Bổ sung cột bị thiếu', tinChi: 2, hocKy: '',
+          tongKet: { diem10: '8.8', diem4: null, diemChu: null },
+          diems: [
+            { loaiDanhGia: 'Tổng kết', diem: '3.5', scale: '4' },
+            { loaiDanhGia: 'Điểm tổng kết', diem: 'B+', scale: 'letter' },
+          ],
+        },
+      ],
+    }, 'gemini-test');
+
+    expect(normalized.rows[0]).toMatchObject({
+      tongKetDiem10: 8.8, tongKetDiem4: 3.5, tongKetDiemChu: 'B+',
+      hocKy: 'Học kỳ 3 - Năm 2025–2026',
+    });
+    expect(normalized.rows[1].tongKetDiem4).toBe('4.5');
+    expect(normalized.rows[2].tongKetDiemChu).toBe('B++');
+    expect(normalized.rows[3]).toMatchObject({ tongKetDiem10: 8.8, tongKetDiem4: 3.5, tongKetDiemChu: 'B+' });
+  });
+
+  test('keeps a labelled final score and drops all component rows, regardless of their weights', () => {
     const normalized = normalizeTranscriptAi({
       rows: [
         {
@@ -208,9 +249,7 @@ describe('visionOcr.service', () => {
       ],
     }, 'gemini-3.5-flash-lite');
 
-    expect(normalized.rows[0].diems).toEqual([
-      { loaiDanhGia: 'Giữa kỳ', diem: 8.5, rawValue: '8.5', inputScale: '10', trongSo: 40 },
-      { loaiDanhGia: 'Cuối kỳ', diem: 9, rawValue: '9.0', inputScale: '10', trongSo: 60 },
-    ]);
+    expect(normalized.rows[0].tongKetDiem10).toBe(8.8);
+    expect(normalized.rows[0].diems).toEqual([]);
   });
 });

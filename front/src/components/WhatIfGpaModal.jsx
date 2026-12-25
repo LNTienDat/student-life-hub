@@ -12,7 +12,7 @@ const TARGET_PRESETS = [
   { gpa4: 3.6, label: 'Xuất sắc · 3,60' },
 ];
 
-export default function WhatIfGpaModal({ open, onClose, subjects = [], scaleId = '8_level' }) {
+export default function WhatIfGpaModal({ open, onClose, subjects = [], scaleId = '9_level' }) {
   useLanguage();
   const locale = getLocale();
   const formatScore = (val) => val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

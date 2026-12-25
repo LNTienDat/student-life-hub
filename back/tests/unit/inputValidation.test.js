@@ -104,10 +104,35 @@ test('saving a budget updates only the authenticated user category and month', a
 describe('academic input', () => {
   test('accepts integer credits sent as a form string', async () => {
     const res = response();
-    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: '3' }), res);
+    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: '3', tongKetDiem10: '8' }), res);
     expect(res.status).toHaveBeenCalledWith(201);
     expect(prisma.monHoc.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ tinChi: 3, idNguoiDung: 42 }),
+    }));
+  });
+
+  test('requires a final score even when a legacy empty-subject flag is sent', async () => {
+    const res = response();
+    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: 3, allowEmptySubject: true }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(prisma.monHoc.create).not.toHaveBeenCalled();
+  });
+
+  test('preserves raw score precision in the final-grade API', async () => {
+    const res = response();
+    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: 3, tongKetDiem10: '8.499' }), res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(prisma.monHoc.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tongKetDiem10: 8.499, nguonDiem: 'tong_ket' }),
+    }));
+  });
+
+  test('keeps an unmapped GPA-4 score without inventing another scale', async () => {
+    const res = response();
+    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: 3, tongKetDiem4: '3.7' }), res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(prisma.monHoc.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tongKetDiem4: 3.7, nguonDiem: 'tong_ket' }),
     }));
   });
 
@@ -118,28 +143,26 @@ describe('academic input', () => {
     expect(prisma.monHoc.create).not.toHaveBeenCalled();
   });
 
-  test('rejects malformed score rather than silently truncating it', async () => {
-    prisma.monHoc.findFirst.mockResolvedValue({ id: 7 });
+  test('rejects legacy component-score API writes instead of accepting weighted grades', async () => {
     const res = response();
-    await academic.themDiem(request({ idMonHoc: 7, loaiDanhGia: 'Thi', diem: '8abc', trongSo: 50 }), res);
-    expect(res.status).toHaveBeenCalledWith(400);
+    academic.diemThanhPhanKhongConHoTro(request({ idMonHoc: 7, loaiDanhGia: 'Thi', diem: '8abc', trongSo: 50 }), res);
+    expect(res.status).toHaveBeenCalledWith(410);
     expect(prisma.diem.create).not.toHaveBeenCalled();
   });
 
-  test('allows zero as a valid score with a positive decimal weight', async () => {
-    prisma.monHoc.findFirst.mockResolvedValue({ id: 7 });
+  test('allows zero as a valid final score', async () => {
     const res = response();
-    await academic.themDiem(request({ idMonHoc: 7, loaiDanhGia: 'Thi', diem: '0', trongSo: '12.5' }), res);
+    await academic.themMonHoc(request({ ten: 'Toán', hocKy: 'HK1', tinChi: 3, tongKetDiem10: '0' }), res);
     expect(res.status).toHaveBeenCalledWith(201);
-    expect(prisma.diem.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ diem: 0, trongSo: 12.5 }),
+    expect(prisma.monHoc.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tongKetDiem10: 0, nguonDiem: 'tong_ket' }),
     }));
   });
 
-  test('rejects non-numeric prediction target before querying courses', async () => {
+  test('rejects the retired component-grade prediction endpoint', async () => {
     const res = response();
-    await academic.duDoanDiem({ ...request({ mucTieu: 'abc', trongSoConLai: 50 }), params: { idMonHoc: '7' } }, res);
-    expect(res.status).toHaveBeenCalledWith(400);
+    academic.diemThanhPhanKhongConHoTro({ ...request({ mucTieu: 'abc', trongSoConLai: 50 }), params: { idMonHoc: '7' } }, res);
+    expect(res.status).toHaveBeenCalledWith(410);
     expect(prisma.monHoc.findFirst).not.toHaveBeenCalled();
   });
 });

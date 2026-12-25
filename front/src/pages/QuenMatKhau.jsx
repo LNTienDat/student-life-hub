@@ -31,9 +31,9 @@ function QuenMatKhau() {
 
     try {
       const res = await api.post('/auth/quen-mat-khau', { email });
-      setThongBao(res.data.message || 'Đã nhận yêu cầu. Nếu tài khoản dùng email này, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được liên kết, vui lòng thử lại sau.');
+      setThongBao(tr(res.data.message || 'Đã nhận yêu cầu. Nếu tài khoản dùng email này, hãy kiểm tra hộp thư và thư rác. Nếu chưa nhận được liên kết, vui lòng thử lại sau.'));
     } catch (error) {
-      setLoi(error.response?.data?.message || 'Đã có lỗi xảy ra');
+      setLoi(tr(error.response?.data?.message || 'Đã có lỗi xảy ra'));
     } finally {
       setDangTai(false);
     }
@@ -115,6 +115,7 @@ function QuenMatKhau() {
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
+              role="alert"
               className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg mb-4 text-sm overflow-hidden"
             >
               {loi}
@@ -125,7 +126,8 @@ function QuenMatKhau() {
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
-              className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2.5 rounded-lg mb-4 text-sm overflow-hidden"
+              role="status"
+              className="bg-sky-50 border border-sky-200 text-sky-800 px-3 py-2.5 rounded-lg mb-4 text-sm overflow-hidden"
             >
               {thongBao}
             </motion.div>
@@ -137,8 +139,9 @@ function QuenMatKhau() {
               <input
                 id="forgot-email"
                 type="email"
+                readOnly={dangTai}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setLoi(''); setThongBao(''); }}
                 placeholder="student@example.com"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink-500/40 focus:border-ink-500 transition"
                 required

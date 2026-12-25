@@ -16,24 +16,21 @@ import academicService from '../services/academicService';
 import { clearCache } from '../services/apiCache';
 import ConfirmModal from '../components/ConfirmModal';
 import { useToast } from '../context/ToastContext';
-import { Plus, CalendarDays, CalendarRange, CalendarCheck, ChevronLeft, ChevronRight, Share2, Trash2, ImagePlus, Sparkles, Calendar, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Plus, CalendarDays, CalendarRange, CalendarCheck, ChevronLeft, ChevronRight, Trash2, ImagePlus, Calendar, AlertTriangle, RefreshCw } from 'lucide-react';
 import { CAC_THU, gioSangPhut, buildWeekExams, findScheduleOverlap, formatScheduleConflict } from './thoikhoabieu/timetableUtils';
 import { encodeDeadlineMeta } from '../utils/deadlineMeta';
-import StudyPlannerModal from '../components/StudyPlannerModal';
 import SplitActionButton from '../components/SplitActionButton';
 
 import TimetableForm from './thoikhoabieu/TimetableForm';
 import ExamModal from './thoikhoabieu/ExamModal';
 import TimetableGrid from './thoikhoabieu/TimetableGrid';
 import TimetableMobile from './thoikhoabieu/TimetableMobile';
-import TimetableShareModal from './thoikhoabieu/TimetableShareModal';
 import { PageSkeleton } from '../components/Skeleton';
 
 function ThoiKhoaBieu() {
   useLanguage();
   const [semester] = useSemester();
   const [imagePickerOpen,setImagePickerOpen] = useState(false);
-  const [plannerOpen, setPlannerOpen] = useState(false);
   const [week,setWeek]=useState(()=>monday());
   const todayIso = useVietnamToday();
   const [adjusting,setAdjusting]=useState(null);
@@ -56,7 +53,6 @@ function ThoiKhoaBieu() {
   const saveLock = useRef(false);
   const [hienForm, setHienForm] = useSessionDraft('ThoiKhoaBieu.jsx:hienForm', false);
   const [dangSuaId, setDangSuaId] = useSessionDraft('ThoiKhoaBieu.jsx:dangSuaId', null);
-  const [hienModalShare, setHienModalShare] = useState(false);
   const [examModalOpen, setExamModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState(null);
 
@@ -74,12 +70,12 @@ function ThoiKhoaBieu() {
       return 'Giờ kết thúc phải sau giờ bắt đầu.';
     }
     const overlap = findScheduleOverlap(
-      { thu, gioBatDau, gioKetThuc, hocKy: classSemester },
+      { thu, gioBatDau, gioKetThuc },
       baseList,
       dangSuaId
     );
     return overlap ? formatScheduleConflict(overlap) : '';
-  }, [hienForm, gioBatDau, gioKetThuc, thu, classSemester, baseList, dangSuaId]);
+  }, [hienForm, gioBatDau, gioKetThuc, thu, baseList, dangSuaId]);
 
   const scheduleError = clientScheduleError || formServerError;
 
@@ -444,20 +440,6 @@ function ThoiKhoaBieu() {
             >
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xóa lịch hiện tại")}
             </button>
-            <button
-              type="button"
-              onClick={() => setHienModalShare(true)}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium text-sm whitespace-nowrap transition-colors shadow-sm"
-            >
-              <Share2 className="w-4 h-4 shrink-0 text-ink-600 dark:text-ink-400" aria-hidden="true" />{tr("Chia sẻ TKB")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlannerOpen(true)}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200 whitespace-nowrap transition-colors shadow-sm"
-            >
-              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xếp lịch ôn AI")}
-            </button>
             <div className="hidden md:block">
               <SplitActionButton
                 mode="split"
@@ -594,22 +576,6 @@ function ThoiKhoaBieu() {
         onSave={luuLichThi}
         onDelete={xoaLichThi}
       />
-      {/* Modal chia sẻ TKB */}
-      {hienModalShare && <TimetableShareModal
-        semester={semester || currentSemester}
-        isOpen={hienModalShare}
-        onClose={() => setHienModalShare(false)}
-      />}
-
-      {plannerOpen && (
-        <StudyPlannerModal
-          open={plannerOpen}
-          onClose={() => setPlannerOpen(false)}
-          weekStart={week}
-          semester={semester || currentSemester}
-        />
-      )}
-
       {/* Modal xác nhận xóa hiện đại */}
       <ConfirmModal
         isOpen={modalXacNhan.isOpen}

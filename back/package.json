@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch app.js",
     "start": "node app.js",
+    "email:setup": "node scripts/setup-gmail.cjs",
     "test": "jest --runInBand --detectOpenHandles --forceExit"
   },
   "jest": {

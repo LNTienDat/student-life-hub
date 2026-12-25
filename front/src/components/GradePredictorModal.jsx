@@ -13,7 +13,7 @@ const TARGET_PRESETS = [
   { label: 'Giỏi (A · 8.5)', score10: '8.5' },
 ];
 
-export default function GradePredictorModal({ mon, open, onClose, scaleId = '8_level' }) {
+export default function GradePredictorModal({ mon, open, onClose, scaleId = '9_level' }) {
   useLanguage();
   const { diem10, totalWeight } = calcSubjectAverage10(mon?.diems || []);
   const remainingWeight = Math.max(0, Math.round((100 - totalWeight) * 100) / 100);

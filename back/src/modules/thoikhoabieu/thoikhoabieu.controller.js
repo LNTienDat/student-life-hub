@@ -3,7 +3,6 @@ const { serializable, httpError } = require('../../utils/transaction.util');
 const { findOverlap, formatConflictMessage } = require('./conflicts');
 const { normalizeSemester, filterSemester } = require('../../utils/semester.util');
 const { loadWeek, assertNoDatedConflicts } = require('./adjustments.service');
-const { sharingStatus, enableSharing, filterSharedScope } = require('./sharing.service');
 const prisma = require('../../prismaClient');
 const { THOIKHOABIEU } = require('../../constants');
 const { finiteNumber } = require('../../utils/number.util');
@@ -52,7 +51,18 @@ async function themBuoiHoc(req, res) {
       return made;
     });
     res.status(201).json({ message: 'Thêm buổi học thành công', buoiHoc });
-  } catch (error) { res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa lưu được lịch học. Vui lòng thử lại.' }); }
+  } catch (error) {
+    if (!error.statusCode) {
+      try {
+        const others = await prisma.thoiKhoaBieu.findMany({ where: { idNguoiDung: req.user.id, thu: finiteNumber(req.body?.thu) } });
+        const conflict = findOverlap({ thu: finiteNumber(req.body?.thu), gioBatDau: req.body?.gioBatDau, gioKetThuc: req.body?.gioKetThuc }, others);
+        if (conflict) return res.status(409).json({ message: `${formatConflictMessage(conflict)}. Hãy chọn giờ khác.` });
+      } catch (lookupError) {
+        logError('[thoikhoabieu]', lookupError);
+      }
+    }
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa lưu được lịch học. Vui lòng thử lại.' });
+  }
 }
 
 async function layThoiKhoaBieu(req, res) {
@@ -138,94 +148,10 @@ async function xoaNhieuBuoiHoc(req, res) {
   }
 }
 
-// Bật / tạo link chia sẻ công khai thời khóa biểu
-async function batChiaSeTKB(req, res) {
-  try {
-    const data = await enableSharing(prisma, req.user.id, req.body?.hocKy);
-    res.json({ message: 'Đã bật chia sẻ thời khóa biểu', ...data });
-  } catch (error) {
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa bật được chia sẻ.' });
-  }
-}
-
-// Tắt chia sẻ công khai thời khóa biểu
-async function tatChiaSeTKB(req, res) {
-  try {
-    const idNguoiDung = req.user.id;
-    await prisma.nguoiDung.update({
-      where: { id: idNguoiDung },
-      data: { shareEnabled: false },
-    });
-
-    res.json({ message: 'Đã tắt chia sẻ thời khóa biểu', shareEnabled: false });
-  } catch (error) {
-    logError('Lỗi tắt chia sẻ TKB:', error);
-    res.status(500).json({ message: 'Lỗi server khi tắt chia sẻ' });
-  }
-}
-
-// Lấy trạng thái chia sẻ hiện tại của user
-async function layTrangThaiChiaSe(req, res) {
-  try { res.json(await sharingStatus(prisma, req.user.id)); }
-  catch (error) { res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa tải được trạng thái chia sẻ.' }); }
-}
-
-// PUBLIC: Xem thời khóa biểu qua link chia sẻ (không cần đăng nhập)
-async function xemTKBChiaSe(req, res) {
-  try {
-    const { token } = req.params;
-    if (!token) {
-      return res.status(400).json({ message: 'Thiếu mã token chia sẻ' });
-    }
-
-    const nguoiDung = await prisma.nguoiDung.findUnique({
-      where: { shareToken: token },
-      select: {
-        id: true,
-        ten: true,
-        truong: true,
-        nganh: true,
-        khoaHoc: true,
-        shareEnabled: true,
-        shareHocKy: true,
-      },
-    });
-
-    if (!nguoiDung || !nguoiDung.shareEnabled || nguoiDung.shareHocKy == null) {
-      return res.status(404).json({ message: 'Thời khóa biểu này không tồn tại hoặc đã tắt chia sẻ công khai' });
-    }
-
-    const thoiKhoaBieu = await prisma.thoiKhoaBieu.findMany({
-      where: { idNguoiDung: nguoiDung.id },
-      orderBy: [{ thu: 'asc' }, { gioBatDau: 'asc' }],
-    });
-
-    const scoped = filterSharedScope(thoiKhoaBieu, normalizeSemester(nguoiDung.shareHocKy));
-    const displayed = req.query.tuNgay ? (await loadWeek(prisma,nguoiDung.id,scoped,String(req.query.tuNgay))).thoiKhoaBieu : scoped;
-    res.json({
-      chuSoHuu: {
-        ten: nguoiDung.ten,
-        truong: nguoiDung.truong,
-        nganh: nguoiDung.nganh,
-        khoaHoc: nguoiDung.khoaHoc,
-      },
-      hocKyChiaSe: normalizeSemester(nguoiDung.shareHocKy),
-      thoiKhoaBieu:displayed,
-    });
-  } catch (error) {
-    logError('Lỗi xem TKB chia sẻ:', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server khi tải thời khóa biểu' });
-  }
-}
-
 module.exports = {
   themBuoiHoc,
   layThoiKhoaBieu,
   suaBuoiHoc,
   xoaBuoiHoc,
   xoaNhieuBuoiHoc,
-  batChiaSeTKB,
-  tatChiaSeTKB,
-  layTrangThaiChiaSe,
-  xemTKBChiaSe,
 };

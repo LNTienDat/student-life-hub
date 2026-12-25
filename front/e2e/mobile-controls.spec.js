@@ -42,5 +42,4 @@ test('mobile drawer navigation, Dashboard quick-add menu, and header controls al
   await expect(mobileNav).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Thêm buổi học', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tùy chọn thêm lịch', exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Xếp lịch ôn AI', exact: true })).toBeVisible();
 });

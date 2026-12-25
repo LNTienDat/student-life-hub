@@ -1,7 +1,6 @@
 const dns = require('node:dns');
 const { FINANCE, THOIKHOABIEU, ACADEMIC } = require('../../constants');
 const { cauHinhAI } = require('../chatbot/gemini.service');
-const { convertInputToScale10 } = require('../../utils/grade.util');
 
 const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;
 const VISION_TIMEOUT_MS = 20000;
@@ -124,96 +123,43 @@ function normalizeTranscriptAi(raw, model) {
     const rawSummary = item?.tongKet && typeof item.tongKet === 'object' ? item.tongKet : null;
     const parseOptNum = (v, max) => {
       if (v === null || v === undefined || String(v).trim() === '') return null;
-      const n = Number(String(v).replace(',', '.').trim());
-      return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100 : null;
+      const rawValue = cleanText(v, 40).replace(',', '.');
+      const n = Number(rawValue);
+      return Number.isFinite(n) && n >= 0 && n <= max ? n : rawValue;
     };
     const cleanLetter = (v) => {
       const s = cleanText(v, 4).toUpperCase();
-      return /^[A-Z][+-]?$/.test(s) ? s : null;
+      return s || null;
     };
     let tongKetDiem10 = rawSummary ? parseOptNum(rawSummary.diem10, 10) : null;
     let tongKetDiem4 = rawSummary ? parseOptNum(rawSummary.diem4, 4) : null;
     let tongKetDiemChu = rawSummary ? cleanLetter(rawSummary.diemChu) : null;
-    const tichLuy = rawSummary && typeof rawSummary.tichLuy === 'boolean' ? rawSummary.tichLuy : null;
-
-    const rawGrades = Array.isArray(item?.diems) ? item.diems : [];
-    const parsedGrades = [];
-    for (const g of rawGrades.slice(0, 10)) {
-      const loaiDanhGia = cleanText(g?.loaiDanhGia, 60) || 'Tổng kết';
-      const inputScale = ['10', '4', 'letter'].includes(String(g?.scale)) ? String(g.scale) : '10';
-      const diemRaw = g?.diem;
-      const converted = convertInputToScale10({ value: diemRaw, inputScale, gradeScale: '8_level' });
-      if (!Number.isFinite(converted)) continue;
-      parsedGrades.push({
-        loaiDanhGia,
-        diem: converted,
-        rawValue: String(diemRaw ?? ''),
-        inputScale,
-        rawWeight: Number(g?.trongSo),
-      });
-    }
-
-    // Scale fractional weights (e.g. 0.4 / 0.6 / 1.0) to percentages (40 / 60 / 100)
-    const positiveWeights = parsedGrades.map((g) => g.rawWeight).filter((w) => Number.isFinite(w) && w > 0);
-    const usesFractions = positiveWeights.length > 0 && positiveWeights.every((w) => w <= 1);
-    let diems = parsedGrades.map((g) => {
-      let weight = g.rawWeight;
-      if (usesFractions && Number.isFinite(weight) && weight > 0 && weight <= 1) {
-        weight = Math.round(weight * 10000) / 100;
-      }
-      if (!Number.isFinite(weight) || weight <= 0 || weight > 100) {
-        weight = parsedGrades.length === 1 ? 100 : Math.round((100 / parsedGrades.length) * 100) / 100;
-      }
-      return {
-        loaiDanhGia: g.loaiDanhGia,
-        diem: g.diem,
-        rawValue: g.rawValue,
-        inputScale: g.inputScale,
-        trongSo: weight,
-      };
-    });
-
     const isSummaryLabel = (label) => /^(tong ket|diem tong ket|tong|tk|final|overall|ket qua)$/i.test(
       String(label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').trim()
     );
-    // Drop redundant "Tổng kết" summary column when component grades already sum to ~100%
-    if (diems.length >= 2) {
-      const components = diems.filter((g) => !isSummaryLabel(g.loaiDanhGia));
-      if (components.length >= 1 && components.length < diems.length) {
-        const compSum = components.reduce((sum, g) => sum + g.trongSo, 0);
-        if (compSum >= 95 && compSum <= 105) {
-          diems = components;
-        }
-      }
-    } else if (diems.length === 1 && isSummaryLabel(diems[0].loaiDanhGia)) {
-      const only = diems[0];
-      if (only.inputScale === '10' && tongKetDiem10 === null) tongKetDiem10 = only.diem;
-      if (only.inputScale === '4' && tongKetDiem4 === null) tongKetDiem4 = parseOptNum(only.rawValue, 4);
-      if (only.inputScale === 'letter' && tongKetDiemChu === null) tongKetDiemChu = cleanLetter(only.rawValue);
-      diems = [];
+    // Some OCR models put an official final grade under `diems`; accept only a
+    // clearly labelled final column. Fill only axes missing from `tongKet`.
+    const finalRows = (Array.isArray(item?.diems) ? item.diems : []).filter((grade) => isSummaryLabel(grade?.loaiDanhGia));
+    for (const grade of finalRows) {
+      const rawValue = grade?.rawValue ?? grade?.diem;
+      const inputScale = ['10', '4', 'letter'].includes(String(grade?.scale || grade?.inputScale))
+        ? String(grade.scale || grade.inputScale)
+        : typeof rawValue === 'string' && /^[A-Za-z][+-]?$/.test(rawValue.trim()) ? 'letter' : '10';
+      if (inputScale === '10' && tongKetDiem10 === null) tongKetDiem10 = parseOptNum(rawValue, 10);
+      if (inputScale === '4' && tongKetDiem4 === null) tongKetDiem4 = parseOptNum(rawValue, 4);
+      if (inputScale === 'letter' && tongKetDiemChu === null) tongKetDiemChu = cleanLetter(rawValue);
     }
-
-    // Clamp total weight to 100% cleanly if AI emitted slightly over 100%
-    const totalWeight = diems.reduce((sum, g) => sum + g.trongSo, 0);
-    if (totalWeight > 100 && diems.length > 0) {
-      const factor = 100 / totalWeight;
-      diems.forEach((g) => { g.trongSo = Math.max(1, Math.round(g.trongSo * factor * 100) / 100); });
-    }
-
-    const hasSummary = tongKetDiem10 !== null || tongKetDiem4 !== null || tongKetDiemChu !== null;
-    const mode = diems.length > 0 && !hasSummary ? 'thanh_phan' : (hasSummary ? 'tong_ket' : 'thanh_phan');
 
     rows.push({
       ten,
       tinChi,
       tinChiMacDinh: !hasCredits,
       hocKy,
-      mode,
+      mode: 'tong_ket',
       tongKetDiem10,
       tongKetDiem4,
       tongKetDiemChu,
-      tichLuy,
-      diems,
+      diems: [],
     });
   }
   return { rows, nguon: 'ai_vision', model };
@@ -223,17 +169,16 @@ function buildVisionRequest(kind) {
   if (kind === 'transcript') {
     return {
       prompt: [
-        'Hãy đọc ảnh bảng điểm / kết quả học tập sinh viên (từ cổng đào tạo, PDF hoặc bảng điểm giữa kỳ/cuối kỳ) và trích xuất danh sách từng môn học thành JSON.',
+        'Hãy đọc ảnh bảng điểm chính thức và trích xuất tên môn, tín chỉ, học kỳ, và điểm tổng kết cuối cùng của từng môn thành JSON.',
         'Quy tắc:',
         '- tenMon: Tên môn học tiếng Việt chính xác (bỏ mã học phần thừa nếu có).',
         '- tinChi: Số tín chỉ (số nguyên 1..20; nếu ảnh không ghi cột tín chỉ thì trả 0).',
         '- hocKy: Tên học kỳ nếu có trên bảng (ví dụ "HK1 2025-2026"), không thấy thì trả chuỗi rỗng "".',
-        '- tongKet: Kết quả tổng kết chính thức của môn nếu bảng chỉ công bố tổng kết hoặc có cột tổng kết (trả null cho cột không thấy; KHÔNG tự bịa cột thành phần Chuyên cần/Giữa kỳ/Cuối kỳ nếu ảnh không có):',
+        '- tongKet: Chỉ điểm tổng kết chính thức cuối cùng của môn (không lấy chuyên cần, giữa kỳ, cuối kỳ, điểm thành phần hay điểm dự đoán). Trả null cho mỗi thang không có trên ảnh; không suy diễn thang điểm khác:',
         '  + diem10: Điểm hệ 10 (0..10) hoặc null.',
         '  + diem4: Điểm hệ 4 (0..4) hoặc null.',
-        '  + diemChu: Điểm chữ (A+, A, B+, B, C+, C, D+, D, F, P, M) hoặc null.',
-        '  + tichLuy: true/false nếu có cột trạng thái Đạt/Tích lũy, hoặc null.',
-        '- diems: CHỈ liệt kê các cột điểm thành phần thực sự xuất hiện trên ảnh (ví dụ "Chuyên cần", "Giữa kỳ", "Cuối kỳ"). Nếu ảnh chỉ có cột điểm tổng kết (hệ 10, hệ 4, chữ), trả diems: [].',
+        '  + diemChu: Một trong A+, A, B+, B, C+, C, D+, D, F hoặc null.',
+        '- diems: luôn trả mảng rỗng []; tuyệt đối không trích điểm thành phần hoặc tỷ lệ phần trăm.',
       ].join('\n'),
       schema: {
         type: 'OBJECT',

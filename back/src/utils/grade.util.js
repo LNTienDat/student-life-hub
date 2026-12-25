@@ -19,10 +19,10 @@ const GRADE_SCALE_PRESETS = {
   },
   '9_level': {
     id: '9_level',
-    label: 'Chuẩn 9 bậc (có A+)',
+    label: 'Chuẩn LifeHub 9 bậc (A+ và A = 4.0)',
     tiers: [
       { min10: 9.0, max10: 10.0, gpa4: 4.0, letter: 'A+', mid10: 9.5 },
-      { min10: 8.5, max10: 8.99, gpa4: 3.7, letter: 'A', mid10: 8.7 },
+      { min10: 8.5, max10: 8.99, gpa4: 4.0, letter: 'A', mid10: 8.7 },
       { min10: 8.0, max10: 8.49, gpa4: 3.5, letter: 'B+', mid10: 8.2 },
       { min10: 7.0, max10: 7.99, gpa4: 3.0, letter: 'B', mid10: 7.4 },
       { min10: 6.5, max10: 6.99, gpa4: 2.5, letter: 'C+', mid10: 6.7 },
@@ -45,8 +45,37 @@ const GRADE_SCALE_PRESETS = {
   },
 };
 
-function getScaleTiers(scaleId = '5_level') {
-  return (GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS['5_level']).tiers;
+const DEFAULT_GRADE_SCALE = '9_level';
+
+function parseCustomGradeTiers(raw) {
+  let rows = raw;
+  if (typeof raw === 'string') {
+    try { rows = JSON.parse(raw); } catch { return { valid: false, tiers: [] }; }
+  }
+  if (!Array.isArray(rows) || rows.length < 2 || rows.length > 20) return { valid: false, tiers: [] };
+  const letters = new Set();
+  const mins = new Set();
+  const tiers = [];
+  for (const row of rows) {
+    const letter = String(row?.letter ?? '').trim().toUpperCase();
+    const min10 = Number(row?.min10);
+    const gpa4 = Number(row?.gpa4);
+    if (!/^[A-Z][+-]?$/.test(letter) || !Number.isFinite(min10) || min10 < 0 || min10 > 10 || !Number.isFinite(gpa4) || gpa4 < 0 || gpa4 > 4 || letters.has(letter) || mins.has(min10)) {
+      return { valid: false, tiers: [] };
+    }
+    letters.add(letter);
+    mins.add(min10);
+    tiers.push({ min10, gpa4, letter });
+  }
+  tiers.sort((a, b) => b.min10 - a.min10);
+  if (tiers.at(-1).min10 !== 0 || tiers.some((row, index) => index > 0 && tiers[index - 1].gpa4 < row.gpa4)) {
+    return { valid: false, tiers: [] };
+  }
+  return { valid: true, tiers };
+}
+
+function getScaleTiers(scaleId = DEFAULT_GRADE_SCALE) {
+  return (GRADE_SCALE_PRESETS[scaleId] || GRADE_SCALE_PRESETS[DEFAULT_GRADE_SCALE]).tiers;
 }
 
 /**
@@ -66,7 +95,7 @@ function tinhDiemMon(diems) {
 /**
  * Quy đổi điểm hệ 10 sang hệ 4 (mặc định 8 bậc, hỗ trợ truyền scaleId)
  */
-function quyDoiHe4(diem10, scaleId = '8_level') {
+function quyDoiHe4(diem10, scaleId = DEFAULT_GRADE_SCALE) {
   const num = Number(diem10);
   if (!Number.isFinite(num) || num < 0) return 0;
   const tiers = getScaleTiers(scaleId);
@@ -74,7 +103,7 @@ function quyDoiHe4(diem10, scaleId = '8_level') {
   return matched ? matched.gpa4 : 0;
 }
 
-function quyDoiDiemChu(diem10, scaleId = '8_level') {
+function quyDoiDiemChu(diem10, scaleId = DEFAULT_GRADE_SCALE) {
   const num = Number(diem10);
   if (!Number.isFinite(num) || num < 0) return 'F';
   const tiers = getScaleTiers(scaleId);
@@ -85,39 +114,14 @@ function quyDoiDiemChu(diem10, scaleId = '8_level') {
 /**
  * Quy đổi đầu vào (thang 10, thang 4, hoặc điểm chữ) về điểm hệ 10 chuẩn (0..10)
  */
-function convertInputToScale10({ value, inputScale = '10', gradeScale = '8_level' }) {
-  if (inputScale === 'letter') {
-    const cleanLetter = String(value || '').trim().toUpperCase();
-    const tiers = getScaleTiers(gradeScale);
-    const found = tiers.find((t) => t.letter === cleanLetter)
-      || Object.values(GRADE_SCALE_PRESETS).flatMap((p) => p.tiers).find((t) => t.letter === cleanLetter);
-    return found ? found.min10 : NaN;
-  }
-
+function convertInputToScale10({ value, inputScale = '10' }) {
+  // Hệ 4 và điểm chữ là các khoảng, không thể suy ra điểm hệ 10 chính xác.
+  if (inputScale !== '10') return NaN;
   const num = Number(String(value ?? '').replace(',', '.').trim());
   if (!Number.isFinite(num)) return NaN;
 
-  if (inputScale === '4') {
-    if (num < 0 || num > 4) return NaN;
-    if (num === 0) return 0;
-    const tiers = getScaleTiers(gradeScale).filter((t) => t.gpa4 > 0).sort((a, b) => a.gpa4 - b.gpa4);
-    if (num >= tiers[tiers.length - 1].gpa4) return tiers[tiers.length - 1].min10;
-    for (let i = 0; i < tiers.length; i++) {
-      if (num <= tiers[i].gpa4) {
-        if (i === 0) {
-          return Math.round(((num / tiers[0].gpa4) * tiers[0].min10) * 100) / 100;
-        }
-        const prev = tiers[i - 1];
-        const curr = tiers[i];
-        const ratio = (num - prev.gpa4) / (curr.gpa4 - prev.gpa4);
-        return Math.round((prev.min10 + ratio * (curr.min10 - prev.min10)) * 100) / 100;
-      }
-    }
-    return Math.round((num * 2.5) * 100) / 100;
-  }
-
   if (num < 0 || num > 10) return NaN;
-  return Math.round(num * 100) / 100;
+  return num;
 }
 
 function findTierBy10(diem10, tiers) {
@@ -127,9 +131,9 @@ function findTierBy10(diem10, tiers) {
 function findLetterBy4(diem4, tiers) {
   const num = Number(diem4);
   if (!Number.isFinite(num)) return null;
-  const matches = tiers.filter((t) => Math.abs(t.gpa4 - num) < 0.01);
+  const matches = tiers.filter((t) => Math.abs(t.gpa4 - num) < 1e-8);
   if (matches.length === 1) return matches[0].letter;
-  if (Math.abs(num) < 0.01) return 'F';
+  if (Math.abs(num) < 1e-8) return 'F';
   return null;
 }
 
@@ -137,7 +141,7 @@ function findLetterBy4(diem4, tiers) {
  * Hợp nhất và phân giải nguồn điểm (Thành phần vs Trường công bố) cho 1 môn học.
  * Giữ nguyên điểm gốc trường công bố, không suy đoán ngược hệ 10 từ hệ 4/chữ.
  */
-function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = null) {
+function resolveSubjectGrade(mon, scaleId = DEFAULT_GRADE_SCALE, customTiersOverride = null) {
   const tiers = Array.isArray(customTiersOverride) && customTiersOverride.length >= 2
     ? customTiersOverride
     : getScaleTiers(scaleId);
@@ -148,11 +152,11 @@ function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = nul
 
   const raw10 = mon?.tongKetDiem10;
   const hasOfficial10 = raw10 !== null && raw10 !== undefined && raw10 !== '' && Number.isFinite(Number(raw10));
-  const off10 = hasOfficial10 ? Math.round(Number(raw10) * 100) / 100 : null;
+  const off10 = hasOfficial10 ? Number(raw10) : null;
 
   const raw4 = mon?.tongKetDiem4;
   const hasOfficial4 = raw4 !== null && raw4 !== undefined && raw4 !== '' && Number.isFinite(Number(raw4));
-  const off4 = hasOfficial4 ? Math.round(Number(raw4) * 100) / 100 : null;
+  const off4 = hasOfficial4 ? Number(raw4) : null;
 
   const cleanLetter = typeof mon?.tongKetDiemChu === 'string' && mon.tongKetDiemChu.trim()
     ? mon.tongKetDiemChu.trim().toUpperCase()
@@ -213,29 +217,6 @@ function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = nul
       sourceLetter = inferredLetter ? 'converted' : 'missing';
     }
 
-    if (hasOfficial10 && hasOfficial4) {
-      const expected4 = findTierBy10(off10, tiers).gpa4;
-      if (Math.abs(expected4 - off4) > 0.05) {
-        conflicts.push(`Hệ 4 trường công bố (${off4}) khác mức quy đổi từ ${off10}/10 (${expected4}).`);
-      }
-    }
-    if (hasOfficial10 && cleanLetter && !isSpecialPass) {
-      const expectedLetter = findTierBy10(off10, tiers).letter;
-      if (expectedLetter !== cleanLetter) {
-        conflicts.push(`Điểm chữ công bố (${cleanLetter}) khác mức quy đổi (${expectedLetter}).`);
-      }
-    }
-    if (!hasOfficial10 && hasOfficial4 && cleanLetter && !isSpecialPass) {
-      const matched = findLetterTier(cleanLetter);
-      if (!matched) {
-        conflicts.push(`Điểm chữ (${cleanLetter}) chưa có ánh xạ trong bảng quy đổi hiện tại.`);
-      } else if (Math.abs(matched.gpa4 - off4) > 0.05) {
-        conflicts.push(`Điểm chữ (${cleanLetter}) và hệ 4 (${off4}) khác với bảng quy đổi hiện tại.`);
-      }
-    }
-    if (!hasOfficial4 && cleanLetter && !isSpecialPass && !findLetterTier(cleanLetter)) {
-      conflicts.push(`Điểm chữ (${cleanLetter}) chưa có ánh xạ trong bảng quy đổi hiện tại.`);
-    }
   } else if (sourceMode === 'thanh_phan') {
     diem10 = comp10;
     source10 = 'component';
@@ -299,6 +280,8 @@ function resolveSubjectGrade(mon, scaleId = '8_level', customTiersOverride = nul
 
 module.exports = {
   GRADE_SCALE_PRESETS,
+  DEFAULT_GRADE_SCALE,
+  parseCustomGradeTiers,
   tinhDiemMon,
   quyDoiHe4,
   quyDoiDiemChu,

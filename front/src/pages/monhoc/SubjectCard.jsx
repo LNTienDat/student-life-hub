@@ -2,13 +2,13 @@ import { useId, useState } from 'react';
 import { Edit2, Trash2, ChevronDown, AlertTriangle } from 'lucide-react';
 import { t as tr, getLocale } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
-import { resolveSubjectGrade, validateSummaryInputs } from '../../utils/gradeScale';
+import { resolveSubjectGrade, SUMMARY_LETTER_OPTIONS, summaryInputForScale, validateSummaryInputs } from '../../utils/gradeScale';
 
 export default function SubjectCard({
   mon,
   expanded = false,
   onToggleExpand,
-  scaleId = '8_level',
+  scaleId = '9_level',
   customTiers = null,
   displayMode = '10',
   onSubmitSummary,
@@ -18,9 +18,8 @@ export default function SubjectCard({
 }) {
   useLanguage();
   const [editing, setEditing] = useState(false);
-  const [score10, setScore10] = useState('');
-  const [score4, setScore4] = useState('');
-  const [letter, setLetter] = useState('');
+  const [inputScale, setInputScale] = useState('10');
+  const [inputValue, setInputValue] = useState('');
   const id = useId();
   const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
   const hasOfficialGrade = resolved.hasOfficialAny;
@@ -28,21 +27,24 @@ export default function SubjectCard({
   const isLegacyReference = !hasOfficialGrade && resolved.sourceMode === 'thanh_phan' && resolved.compComplete;
   const locale = getLocale();
   const formatScore = (value) => value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const shownScore = displayMode === '4' ? resolved.diem4 : resolved.diem10;
+  const shownScore = displayMode === 'letter' ? resolved.diemChu : displayMode === '4' ? resolved.diem4 : resolved.diem10;
+  const shownSource = displayMode === 'letter' ? resolved.sourceLetter : displayMode === '4' ? resolved.source4 : resolved.source10;
   const scoreLabel = hasScore && shownScore !== null
-    ? `${formatScore(shownScore)} / ${displayMode}`
-    : resolved.offLetter || tr('Chưa có điểm tổng kết');
+    ? displayMode === 'letter' ? shownScore : `${formatScore(shownScore)} / ${displayMode}`
+    : displayMode === '10' && resolved.diem4 !== null
+      ? tr('Chưa có điểm hệ 10')
+      : resolved.offLetter || tr('Chưa có điểm tổng kết');
   const scoreClass = !hasScore
     ? 'text-slate-500 dark:text-slate-400'
     : resolved.quaMon === false
       ? 'text-rose-600 dark:text-rose-400'
       : 'text-emerald-600 dark:text-emerald-400';
-  const validation = validateSummaryInputs({ diem10: score10, diem4: score4, diemChu: letter }, scaleId, customTiers);
+  const validation = validateSummaryInputs(summaryInputForScale(inputValue, inputScale), scaleId, customTiers);
 
   function beginEdit() {
-    setScore10(mon.tongKetDiem10 == null ? '' : String(mon.tongKetDiem10));
-    setScore4(mon.tongKetDiem4 == null ? '' : String(mon.tongKetDiem4));
-    setLetter(mon.tongKetDiemChu || '');
+    const nextScale = mon.tongKetDiem10 != null ? '10' : mon.tongKetDiem4 != null ? '4' : 'letter';
+    setInputScale(nextScale);
+    setInputValue(mon.tongKetDiem10 != null ? String(mon.tongKetDiem10) : mon.tongKetDiem4 != null ? String(mon.tongKetDiem4) : mon.tongKetDiemChu || '');
     setEditing(true);
     if (!expanded) onToggleExpand?.();
   }
@@ -51,9 +53,9 @@ export default function SubjectCard({
     e.preventDefault();
     if (!validation.valid) return;
     const saved = await onSubmitSummary?.(mon, {
-      tongKetDiem10: validation.tongKetDiem10,
-      tongKetDiem4: validation.tongKetDiem4,
-      tongKetDiemChu: validation.tongKetDiemChu,
+      tongKetDiem10: inputScale === '10' ? validation.tongKetDiem10 : mon.tongKetDiem10 ?? null,
+      tongKetDiem4: inputScale === '4' ? validation.tongKetDiem4 : mon.tongKetDiem4 ?? null,
+      tongKetDiemChu: inputScale === 'letter' ? validation.tongKetDiemChu : mon.tongKetDiemChu ?? null,
       nguonDiem: 'tong_ket',
     });
     if (saved !== false) setEditing(false);
@@ -67,6 +69,9 @@ export default function SubjectCard({
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{mon.tinChi} {tr('tín chỉ')}</span>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <strong className={`font-semibold tabular-nums ${scoreClass}`}>{scoreLabel}</strong>
+            {hasScore && shownScore !== null && shownSource === 'converted' && (
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">· {tr('Quy đổi theo LifeHub')}</span>
+            )}
             {isLegacyReference && <span className="text-slate-500 dark:text-slate-400">· {tr('Từ điểm cũ')}</span>}
             {!resolved.includedInGpa && <span className="text-slate-500 dark:text-slate-400">· {tr('Không tính GPA')}</span>}
             {resolved.conflicts.length > 0 && <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{tr('Kiểm tra')}</span>}
@@ -98,18 +103,17 @@ export default function SubjectCard({
         <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-700/60">
           {editing && (
             <form onSubmit={save} className="space-y-2.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/50">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor={`${id}-10`}>
-                  {tr('Điểm tổng kết hệ 10')}
-                  <input id={`${id}-10`} disabled={saving} type="number" min="0" max="10" step="0.01" value={score10} onChange={(e) => setScore10(e.target.value)} placeholder="0–10" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor={`${id}-scale`}>
+                  {tr('Thang điểm')}
+                  <select id={`${id}-scale`} disabled={saving} value={inputScale} onChange={(e) => { setInputScale(e.target.value); setInputValue(''); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+                    <option value="10">{tr('Hệ 10')}</option><option value="4">{tr('Hệ 4')}</option><option value="letter">{tr('Điểm chữ')}</option>
+                  </select>
                 </label>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor={`${id}-4`}>
-                  {tr('Điểm tổng kết hệ 4')}
-                  <input id={`${id}-4`} disabled={saving} type="number" min="0" max="4" step="0.01" value={score4} onChange={(e) => setScore4(e.target.value)} placeholder="0–4" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-                </label>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor={`${id}-letter`}>
-                  {tr('Điểm chữ')}
-                  <input id={`${id}-letter`} disabled={saving} maxLength={4} value={letter} onChange={(e) => setLetter(e.target.value.toUpperCase())} placeholder="VD: B+" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor={`${id}-grade`}>
+                  {tr('Điểm tổng kết')} ({inputScale === '10' ? tr('Hệ 10') : inputScale === '4' ? tr('Hệ 4') : tr('Điểm chữ')})
+                  {inputScale === 'letter' ? <select id={`${id}-grade`} disabled={saving} value={inputValue} onChange={(e) => setInputValue(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white"><option value="">{tr('Chọn điểm chữ')}</option>{SUMMARY_LETTER_OPTIONS.map((grade) => <option key={grade} value={grade}>{grade}</option>)}</select>
+                    : <input id={`${id}-grade`} disabled={saving} type="number" min="0" max={inputScale === '10' ? 10 : 4} step="any" value={inputValue} onChange={(e) => setInputValue(e.target.value)} placeholder={inputScale === '10' ? '0–10' : '0–4'} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />}
                 </label>
               </div>
               {!validation.valid && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{tr(validation.error)}</p>}

@@ -42,12 +42,9 @@ export function findScheduleOverlap(candidate, existing = [], excludeId = null) 
   const start = candidate?.gioBatDau;
   const end = candidate?.gioKetThuc;
   if (!Number.isInteger(thu) || !start || !end || end <= start) return null;
-  const sem = normalizeSemester(candidate?.hocKy);
   return existing.find((item) => {
     if (excludeId != null && item.id === excludeId) return false;
     if (Number(item.thu) !== thu) return false;
-    const itemSem = normalizeSemester(item.hocKy);
-    if (sem && itemSem && sem !== itemSem) return false;
     return start < item.gioKetThuc && end > item.gioBatDau;
   }) || null;
 }

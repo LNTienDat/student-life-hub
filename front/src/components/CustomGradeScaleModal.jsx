@@ -11,7 +11,7 @@ import {
 
 const SCALE_CHOICES = [
   { id: '8_level', title: 'Chuẩn 8 bậc', desc: 'A, B+, B, C+, C, D+, D, F (phổ biến nhất)' },
-  { id: '9_level', title: 'Chuẩn 9 bậc', desc: 'Có A+ (9.0 = 4.0) và A (8.5 = 3.7)' },
+  { id: '9_level', title: 'Chuẩn LifeHub 9 bậc', desc: 'A+ (9,0–10) và A (8,5–<9) đều quy đổi thành 4,0' },
   { id: '5_level', title: 'Chuẩn 5 bậc', desc: 'A, B, C, D, F cơ bản' },
   { id: 'custom', title: 'Tùy chỉnh theo trường', desc: 'Tự đặt ngưỡng điểm 10, hệ 4 và điểm chữ riêng' },
 ];
@@ -19,18 +19,18 @@ const SCALE_CHOICES = [
 export default function CustomGradeScaleModal({
   open,
   onClose,
-  initialScaleId = '8_level',
+  initialScaleId = '9_level',
   initialTiers,
   onSave,
 }) {
   useLanguage();
   const [selectedScale, setSelectedScale] = useState(
-    initialScaleId === 'custom' || GRADE_SCALE_PRESETS[initialScaleId] ? initialScaleId : '8_level'
+    initialScaleId === 'custom' || GRADE_SCALE_PRESETS[initialScaleId] ? initialScaleId : '9_level'
   );
   const [rows, setRows] = useState(() =>
     Array.isArray(initialTiers) && initialTiers.length >= 2
       ? initialTiers.map((t) => ({ ...t }))
-      : clonePresetTiers('8_level')
+      : clonePresetTiers('9_level')
   );
   const [error, setError] = useState('');
 

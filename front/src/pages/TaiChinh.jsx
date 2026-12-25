@@ -1061,6 +1061,17 @@ function FinancePeriod({ period, onPeriodChange }) {
                 <button
                   type="button"
                   disabled={busy}
+                  onClick={jumpToToday}
+                  aria-label={tr('Hôm nay')}
+                  title={tr('Hôm nay')}
+                  className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
+                >
+                  <CalendarCheck size={18} aria-hidden="true" />
+                  <span>{tr('Hôm nay')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
                   aria-label={isDay ? tr('Ngày trước') : tr('Tuần trước')}
                   onClick={() => setAnchorDate(d => shiftDateString(d, isDay ? -1 : -7))}
                   className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
@@ -1085,17 +1096,6 @@ function FinancePeriod({ period, onPeriodChange }) {
                 >
                   <ChevronRight size={18} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={jumpToToday}
-                  aria-label={tr('Hôm nay')}
-                  title={tr('Hôm nay')}
-                  className="inline-flex min-h-10 sm:min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/70"
-                >
-                  <CalendarCheck size={18} aria-hidden="true" />
-                  <span>{tr('Hôm nay')}</span>
-                </button>
               </div>
             )}
 
@@ -1103,6 +1103,7 @@ function FinancePeriod({ period, onPeriodChange }) {
               <FinancePeriodPicker
                 compact
                 alwaysShowToday
+                todayFirst
                 todayLabel="Hôm nay"
                 onToday={jumpToToday}
                 value={searchScope === 'month' ? period : customPeriod}

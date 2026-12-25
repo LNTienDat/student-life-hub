@@ -6,6 +6,16 @@ Luồng quên mật khẩu và nhắc việc dùng chung dịch vụ email. Hi�
 ## Local
 Giữ EMAIL_PROVIDER=smtp, EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS và EMAIL_FROM. Thời gian chờ kết nối tối đa 10 giây, socket 12 giây.
 
+### Gmail trên máy cá nhân
+
+Trong thư mục `back`, chạy `npm run email:setup -- --check` để xác minh kết nối và đăng nhập, không gửi thư. Nếu gặp `EMAIL_SMTP_AUTH` hoặc Gmail trả mã 535, hãy làm theo các bước sau.
+
+1. Mở [Mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords) bằng tài khoản gửi ghi ở `EMAIL_USER`. Tài khoản này cần bật xác minh hai bước. Xem [hướng dẫn của Google](https://support.google.com/accounts/answer/185833?hl=vi).
+2. Tạo mật khẩu ứng dụng cho LifeHub. Chạy `npm run email:setup` trong thư mục `back`, dán mã 16 ký tự vào ô nhập ẩn rồi nhấn Enter. Lệnh chỉ cập nhật `EMAIL_PASS` trong `back/.env` khi Gmail chấp nhận đăng nhập.
+3. Khởi động lại backend và yêu cầu liên kết mới bằng email đã đăng ký trong cơ sở dữ liệu local. Mở liên kết trên máy đang chạy frontend tại `FRONTEND_URL`.
+
+Trang Quên mật khẩu báo dịch vụ tạm thời không khả dụng khi bước kiểm tra SMTP thất bại. Kết quả kiểm tra dùng chung trong 60 giây. Thông báo đã nhận yêu cầu không xác nhận thư đã tới hộp thư.
+
 ## Render miễn phí
 Render chặn các cổng SMTP 25, 465, 587: https://render.com/docs/free
 Để gửi bằng HTTPS, cấu hình ở backend:

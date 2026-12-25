@@ -18,7 +18,7 @@ test('simulateWhatIfGpa simulates remaining weight, full override, hypothetical 
     },
   ];
 
-  // Simulate scoring 9.5 on remaining 60% final of Toán rời rạc -> 7.0*0.4 + 9.5*0.6 = 8.5 -> 4.0 (8_level) / 3.7 (9_level)
+  // Simulate scoring 9.5 on the remaining 60% -> 8.5, which is 4.0 on both built-in scales.
   const sim8 = simulateWhatIfGpa({
     subjects,
     overrides: { 1: 9.5 },
@@ -36,14 +36,14 @@ test('simulateWhatIfGpa simulates remaining weight, full override, hypothetical 
   assert.equal(sim8.simulated.classification, 'Giỏi');
   assert.equal(sim8.rankChanged, true);
 
-  // Under 9_level scale, 8.5 earns 3.7 instead of 4.0 -> simulated GPA4 = (3.7 + 3.0) / 2 = 3.35
+  // LifeHub's 9-level table assigns both A and A+ 4.0, so 8.5 yields 3.5 overall.
   const sim9 = simulateWhatIfGpa({
     subjects,
     overrides: { 1: 9.5 },
     scaleId: '9_level',
   });
-  assert.equal(sim9.subjectImpacts[0].simulatedGpa4, 3.7);
-  assert.equal(sim9.simulated.gpa4, 3.35);
+  assert.equal(sim9.subjectImpacts[0].simulatedGpa4, 4.0);
+  assert.equal(sim9.simulated.gpa4, 3.5);
 
   // Adding a hypothetical 4-credit course with score 9.0 (4.0) + overriding subject 2 to 8.5 (4.0)
   const withHypothetical = simulateWhatIfGpa({

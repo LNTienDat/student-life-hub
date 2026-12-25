@@ -66,7 +66,7 @@ app.get('/api/health', createHealthLimiter(), async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ status: 'ok', uptime: Math.round(process.uptime()), timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', chatbotRevision: 'project-chat-v2', uptime: Math.round(process.uptime()), timestamp: new Date().toISOString() });
   } catch (error) {
     res.status(503).json({ message: 'Database connection failed' });
   }
@@ -129,7 +129,6 @@ app.use('/api/chatbot', chatbotRoutes);
 app.use('/api/tai-lieu', require('./src/modules/rag/rag.routes'));
 app.use('/api/imports', require('./src/modules/imports/import.routes'));
 app.use('/api/feedback', require('./src/modules/feedback/feedback.routes'));
-app.use('/api/planner', require('./src/modules/planner/planner.routes'));
 app.use('/api/sync', require('./src/modules/sync/sync.routes'));
 app.use('/api/holidays', require('./src/modules/holidays/holidays.routes'));
 

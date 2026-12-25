@@ -56,7 +56,7 @@ Chỉ làm sau D, dùng đúng URL online mới.
 2. Thêm deadline và giao dịch: bàn phím không che nút lưu, không tràn ngang.
 3. Dùng camera chụp hóa đơn, kiểm tra tiền/ngày/danh mục rồi lưu.
 4. Nhập TKB từ ảnh, sửa một trường và bỏ chọn một buổi trước khi lưu.
-5. Cài ứng dụng từ trình duyệt; đóng rồi mở bằng icon.
+5. Tải lại website trên trình duyệt; xác nhận phiên bản mới mở được và phiên đăng nhập vẫn hoạt động.
 6. Thử mất mạng và kết nối lại: có trạng thái phù hợp, không tự nhân đôi giao dịch.
 7. Đăng xuất rồi Quay lại: không xem được dữ liệu riêng.
 8. Ghi loại máy, trình duyệt, phiên bản và kết quả. Kiểm tra kích thước bằng PC không thay cho bước này.

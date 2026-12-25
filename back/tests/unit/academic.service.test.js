@@ -6,7 +6,6 @@
 const {
   tinhGPAService,
   canhBaoMonNguyCoService,
-  gpaTheoKyService,
   duDoanDiemService,
 } = require('../../src/modules/academic/academic.service');
 
@@ -52,7 +51,7 @@ describe('Academic Service Unit Tests', () => {
       expect(chiTiet).toHaveLength(3);
       expect(chiTiet[0].diemMon).toBe('8.70');
       expect(chiTiet[1].diemMon).toBe('9.60');
-      expect(chiTiet[2].diemMon).toBe('0.00');
+      expect(chiTiet[2].diemMon).toBeNull();
     });
   });
 
@@ -98,35 +97,44 @@ describe('Academic Service Unit Tests', () => {
     });
   });
 
-  describe('gpaTheoKyService()', () => {
-    test('tổng hợp chính xác điểm GPA trung bình theo từng học kỳ', () => {
-      const mockMonHocs = [
-        {
-          ten: 'Nhập môn Tin học',
-          tinChi: 3,
-          hocKy: 'HK1_2025',
-          diems: [{ diem: 8.0, trongSo: 100 }],
-        },
-        {
-          ten: 'Toán rời rạc',
-          tinChi: 3,
-          hocKy: 'HK1_2025',
-          diems: [{ diem: 6.0, trongSo: 100 }],
-        },
-        {
-          ten: 'Cấu trúc dữ liệu',
-          tinChi: 4,
-          hocKy: 'HK2_2025',
-          diems: [{ diem: 9.0, trongSo: 100 }],
-        },
-      ];
+  test('weighted GPA uses B+, A, and F as 3.5, 4.0, and 0.0', () => {
+    const twoSubjects = tinhGPAService([
+      { ten: 'B+', tinChi: 3, tongKetDiemChu: 'B+', diems: [] },
+      { ten: 'A', tinChi: 2, tongKetDiemChu: 'A', diems: [] },
+    ]);
+    expect(twoSubjects.gpaHe4).toBe('3.70');
 
-      const res = gpaTheoKyService(mockMonHocs);
-      expect(res).toEqual([
-        { hocKy: 'HK1_2025', gpa: '7.00', gpaHe4: '2.50' }, // (8*3 + 6*3) / 6 = 7.00; he4 = (3*3 + 2*3) / 6 = 2.50
-        { hocKy: 'HK2_2025', gpa: '9.00', gpaHe4: '4.00' },
-      ]);
-    });
+    const withFail = tinhGPAService([
+      { ten: 'B+', tinChi: 3, tongKetDiemChu: 'B+', diems: [] },
+      { ten: 'A', tinChi: 2, tongKetDiemChu: 'A', diems: [] },
+      { ten: 'F', tinChi: 1, tongKetDiemChu: 'F', diems: [] },
+    ]);
+    expect(withFail.gpaHe4).toBe('3.08');
+    expect(withFail.gpaEligibleCredits).toBe(6);
+    expect(withFail.credits4).toBe(6);
+    expect(withFail.credits10).toBe(0);
+  });
+
+  test('keeps each school-published grade scale for the nine-course GPA acceptance case', () => {
+    const rows = [
+      ['AI', 3, 5.8, 2, 'C'],
+      ['Multimedia', 2, 6.8, 2.5, 'C+'],
+      ['Mobile', 2, 6.5, 2.5, 'C+'],
+      ['Mobile lab', 1, 9.2, 4, 'A'],
+      ['IT law', 2, 8.3, 3.5, 'B+'],
+      ['Graphic design', 2, 6.1, 2, 'C'],
+      ['Graphic design lab', 1, 7.2, 3, 'B'],
+      ['Political economics', 2, 9.6, 4, 'A'],
+      ['Party history', 2, 8.8, 3.5, 'B+'],
+    ].map(([ten, tinChi, tongKetDiem10, tongKetDiem4, tongKetDiemChu]) => ({
+      ten, tinChi, tongKetDiem10, tongKetDiem4, tongKetDiemChu, nguonDiem: 'tong_ket', diems: [],
+    }));
+
+    const result = tinhGPAService(rows);
+    expect(result.gpa).toBe('7.41');
+    expect(result.gpaHe4).toBe('2.88');
+    expect(result.credits10).toBe(17);
+    expect(result.credits4).toBe(17);
   });
 
   describe('duDoanDiemService()', () => {

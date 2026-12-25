@@ -109,7 +109,6 @@ async function main() {
   await check('Predict remaining 60% for target 7', '6.33', () => call('post', `/api/academic/mon-hoc/${subject.id}/du-doan`, { mucTieu: 7, trongSoConLai: 60 }, tokenA), r => r.status === 200 && r.body.diemCanDat === '6.33');
   await check('Add grade 6 at 60%', 201, async () => { const r = await call('post', '/api/academic/diem', { idMonHoc: subject.id, loaiDanhGia: 'Cuối kỳ', diem: 6, trongSo: 60 }, tokenA); grade2 = r.body.diem; return r; });
   await check('Weighted GPA equals 6.80', '6.80', () => call('get', '/api/academic/gpa', undefined, tokenA), r => r.status === 200 && r.body.gpa === '6.80');
-  await check('GPA by semester', 200, () => call('get', '/api/academic/gpa-theo-ky', undefined, tokenA), r => r.status === 200 && r.body.theoKy.some(s => s.gpa === '6.80'));
   await check('Academic warnings', 200, () => call('get', '/api/academic/canh-bao', undefined, tokenA), r => r.status === 200 && Array.isArray(r.body.monNguyCo));
   await check('Reject grade above 10', 400, () => call('put', `/api/academic/diem/${grade1.id}`, { diem: 11 }, tokenA));
   await check('Other user cannot update grade', 404, () => call('put', `/api/academic/diem/${grade1.id}`, { diem: 1 }, tokenB));
@@ -197,7 +196,7 @@ async function main() {
   await check('Protected route families require login', true, async () => {
     const endpoints = [
       ['get', '/api/auth/ho-so'], ['put', '/api/auth/ho-so'], ['put', '/api/auth/doi-mat-khau'], ['put', '/api/auth/doi-email'],
-      ['get', '/api/academic/mon-hoc'], ['post', '/api/academic/mon-hoc'], ['get', '/api/academic/gpa'], ['get', '/api/academic/gpa-theo-ky'], ['get', '/api/academic/canh-bao'], ['get', '/api/academic/xuat-bang-diem'],
+      ['get', '/api/academic/mon-hoc'], ['post', '/api/academic/mon-hoc'], ['get', '/api/academic/gpa'], ['get', '/api/academic/canh-bao'], ['get', '/api/academic/xuat-bang-diem'],
       ['post', '/api/academic/diem'], ['post', `/api/academic/mon-hoc/${subject.id}/du-doan`],
       ['get', '/api/deadline'], ['get', '/api/deadline/sap-toi'], ['post', '/api/deadline'],
       ['get', '/api/thoi-khoa-bieu'], ['post', '/api/thoi-khoa-bieu'],
