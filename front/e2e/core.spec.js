@@ -41,34 +41,42 @@ test('saved empty semester survives changes and explicit deletion',async({sessio
  expect(profile.user.hocKyHienTai).toBe('');
 });
 
-test('grades reject 110 percent and accept 100 percent with GPA 9.20',async({session:page})=>{
- await page.goto('/mon-hoc');
- await page.getByRole('button',{name:'Thêm môn',exact:true}).first().click();
- await page.getByLabel('Tên môn',{exact:true}).fill('Kiểm thử E2E');
- await page.getByLabel('Tín chỉ',{exact:true}).fill('3');
- await page.getByLabel('Học kỳ',{exact:true}).fill('HK1 E2E');
- await page.getByRole('button',{name:'Lưu môn học',exact:true}).click();
- await page.getByRole('button',{name:'Nhập điểm cho môn Kiểm thử E2E',exact:true}).click();
- await page.getByLabel('Khoản điểm',{exact:true}).fill('Giữa kỳ');
- await page.getByLabel('Điểm (hệ 10)',{exact:true}).fill('8');
- await page.getByLabel('Tỷ lệ trong điểm môn',{exact:true}).fill('40');
- await page.getByRole('button',{name:'Lưu điểm',exact:true}).click();
- const subject = page.getByRole('article',{name:'Kiểm thử E2E'});
- await subject.getByRole('button',{name:'Thêm điểm',exact:true}).click();
- await page.getByLabel('Khoản điểm',{exact:true}).fill('Cuối kỳ');
- await page.getByLabel('Điểm (hệ 10)',{exact:true}).fill('10');
- const weight=page.getByLabel('Tỷ lệ trong điểm môn',{exact:true});
- await weight.fill('70');
- await expect(subject.getByRole('alert')).toContainText('Tổng tỷ lệ vượt quá 100%');
- await expect(page.getByRole('button',{name:'Lưu điểm',exact:true})).toBeDisabled();
- await weight.fill('60');await page.getByRole('button',{name:'Lưu điểm',exact:true}).click();
- await expect(weight).toHaveCount(0);
- await expect(subject).toContainText('9,20 / 10');
- await page.reload();
- await expect(subject).toContainText('9,20 / 10');
- await subject.getByRole('button',{name:'Xem điểm môn Kiểm thử E2E'}).click();
- await expect(subject.getByText('Giữa kỳ',{exact:true})).toBeVisible();
- await expect(subject.getByText('Cuối kỳ',{exact:true})).toBeVisible();
+test('a course requires a valid final grade and rejects component scores', async ({ session: page, account, request }) => {
+  const url = 'http://127.0.0.1:5063/api/academic/mon-hoc';
+  const headers = { Authorization: 'Bearer ' + account.token };
+  const data = { ten: 'Kiểm thử E2E', tinChi: 3, hocKy: 'HK1 E2E' };
+  const empty = await request.post(url, { headers, data: { ...data, allowEmptySubject: true } });
+  expect(empty.status()).toBe(400);
+  await page.goto('/mon-hoc');
+  await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm môn' });
+  await dialog.getByLabel(/^Tên môn/).fill(data.ten);
+  await dialog.getByLabel(/^Tín chỉ/).fill(String(data.tinChi));
+  await dialog.getByLabel(/^Học kỳ/).fill(data.hocKy);
+  const save = dialog.getByRole('button', { name: 'Lưu môn' });
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByText(/Chuyên cần|Giữa kỳ|Cuối kỳ|Tỷ lệ/)).toHaveCount(0);
+  const scale = dialog.getByLabel('Thang điểm');
+  for (const [mode, invalid] of [['4', '4.1'], ['10', '-1'], ['10', '10.1']]) {
+    await scale.selectOption(mode);
+    await dialog.getByRole('spinbutton', { name: /Điểm tổng kết/ }).fill(invalid);
+    await expect(save).toBeDisabled();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+  }
+  await dialog.getByRole('spinbutton', { name: /Điểm tổng kết/ }).fill('9.2');
+  await save.click();
+  const subject = page.getByRole('article').filter({ hasText: data.ten });
+  await expect(subject).toContainText('9,20 / 10');
+  const { monHocs } = await account.api('GET', '/academic/mon-hoc');
+  expect(monHocs).toHaveLength(1);
+  expect(monHocs[0].tongKetDiem10).toBe(9.2);
+  const oldApi = await request.post(url + '/' + monHocs[0].id + '/diem', {
+    headers, data: { loaiDanhGia: 'Giữa kỳ', diem: 7, trongSo: 100 },
+  });
+  expect(oldApi.status()).toBe(410);
+  await page.reload();
+  await expect(subject).toContainText('9,20 / 10');
+  await expect(page.getByText('9,20 / 10', { exact: true })).toHaveCount(2);
 });
 
 test('timetable blocks overlapping classes and accepts a touching boundary',async({session:page,account})=>{
@@ -169,15 +177,13 @@ test('deleting an income category moves its transactions to income Khác', async
 
 test('optional OCR failure preserves a reviewable unsaved draft',async({session:page,account})=>{
  let cloudCalls = 0;
- await page.route('**/api/imports/ocr-ai/status', route => route.fulfill({json:{aiSanSang:true}}));
+ await page.route('**/api/imports/ocr-ai/status', route => route.fulfill({json:{aiSanSang:false}}));
  await page.route('**/api/imports/ocr-ai', route => { cloudCalls++; return route.abort(); });
  await page.route(url=>url.pathname.includes('tesseract')&&url.pathname.endsWith('.js'),route=>route.fulfill({
   contentType:'application/javascript',body:`export const PSM={SINGLE_COLUMN:4,SINGLE_BLOCK:6};
 export async function createWorker(languages){if(languages[0]==='eng')throw Error('simulated secondary download failure');return{setParameters:async()=>{},recognize:async()=>({data:{text:'CƠM SINH VIÊN\\nTổng tiền 20000'}}),terminate:async()=>{}};} export default {createWorker,PSM};`
  }));
- await page.goto('/tai-chinh');await page.getByRole('button',{name:'Tùy chọn thêm giao dịch',exact:true}).click();await page.getByRole('menuitem',{name:'Quét hóa đơn'}).click();
- await page.getByRole('button',{name:/Cách đọc/}).click();
- await page.getByRole('radio',{name:'Trên thiết bị',exact:true}).click();
+ await page.goto('/tai-chinh');await page.getByRole('button',{name:'Quét hóa đơn'}).click();
  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,300,200);return canvas.toDataURL().split(',')[1];});
  await page.getByLabel('Chọn ảnh hóa đơn',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  const reviewDialog = page.getByRole('dialog', { name: 'Kiểm tra giao dịch từ hóa đơn' });
@@ -191,17 +197,20 @@ export async function createWorker(languages){if(languages[0]==='eng')throw Erro
  expect(cloudCalls).toBe(0);
 });
 
-test('main pages align their edges on desktop and narrow screens',async({session:page})=>{
- for(const width of [1440,390]){
+for (const width of [1440, 390]) {
+ test('main pages align their edges at ' + width + 'px', async ({ session: page }) => {
   await page.setViewportSize({width,height:1000});
   for(const route of ['/mon-hoc','/thoi-khoa-bieu','/dashboard','/deadline','/tai-chinh','/ho-so']){
    await page.goto(route);await expect(page.locator('main h1')).toBeVisible();
    const result=await page.evaluate(()=>{
     const main=document.querySelector('main'),rect=main.getBoundingClientRect(),style=getComputedStyle(main);
     const left=rect.left+parseFloat(style.paddingLeft),right=rect.right-parseFloat(style.paddingRight);
-    return {aligned:[...main.querySelectorAll(':scope > div > .w-full')].every(el=>{const r=el.getBoundingClientRect();return Math.abs(r.left-left)<2&&Math.abs(r.right-right)<2;}),overflow:document.documentElement.scrollWidth>innerWidth};
+    const content = main.querySelector(':scope > div > .w-full') || main.querySelector('h1').parentElement;
+    const r = content.getBoundingClientRect();
+    const expectedWidth = location.pathname === '/ho-so' ? Math.min(right - left, 1040) : right - left;
+    return {aligned:Math.abs(r.left+r.right-left-right)<3 && Math.abs(r.width-expectedWidth)<2, overflow:document.documentElement.scrollWidth>innerWidth};
    });
    expect(result.aligned,route+' at '+width).toBe(true);expect(result.overflow,route+' at '+width).toBe(false);
   }
- }
-});
+ });
+}

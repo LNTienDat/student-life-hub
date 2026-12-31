@@ -9,7 +9,10 @@ test('database stores checklist and semesters; repeated imports skip duplicates 
       const checklist = [{ id: 'step1', title: 'Tìm tài liệu', done: true }];
       const task = await tx.deadline.create({ data: { idNguoiDung: user.id, tieuDe: 'Test task', hanChot: new Date(), checklist } });
       expect((await tx.deadline.findUnique({ where: { id: task.id } })).checklist).toEqual(checklist);
-      const preview = await parseUpload({ kind: 'subjects', filename: 'test.csv', content: Buffer.from('ten,tinChi,hocKy\nDatabase,3,HK1').toString('base64') });
+      const content = Buffer.from('\uFEFFten,tinChi,hocKy,diem10,diem4,diemChu\r\nDatabase,3,"HK1, ""A"" 2026",8.2,,').toString('base64');
+      const preview = await parseUpload({ kind: 'subjects', filename: 'test.csv', content });
+      expect(preview.rows[0].data).toMatchObject({ hocKy: 'HK1, "A" 2026', diem10: 8.2, diem4: '', diemChu: '' });
+      expect(preview.rows[0].errors).toEqual([]);
       const bridge = { $transaction: (callback) => callback(tx) };
       expect(await commitImport(bridge, user.id, preview)).toEqual({ count: 1, skipped: 0 });
       expect(await commitImport(bridge, user.id, preview)).toEqual({ count: 0, skipped: 1 });

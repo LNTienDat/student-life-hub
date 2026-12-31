@@ -13,7 +13,6 @@ export const academicService = {
 
   tinhGPA: (hocKy, scale, customTiers) => api.get('/academic/gpa', { params: { hocKy, scale, ...(customTiers ? { customTiers: JSON.stringify(customTiers) } : {}) } }),
   canhBaoMonNguyCo: (nguong = 5.0, hocKy) => api.get('/academic/canh-bao', { params: { nguong, hocKy } }),
-  duDoanDiem: (idMonHoc, data) => api.post(`/academic/mon-hoc/${idMonHoc}/du-doan`, data),
   xuatBangDiemPDF: (hocKy, scale, customTiers) => api.get('/academic/xuat-bang-diem', { responseType: 'blob', params: { hocKy, scale, ...(customTiers ? { customTiers: JSON.stringify(customTiers) } : {}) }, timeout: 60000 }),
 };
 

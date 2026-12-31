@@ -1,5 +1,7 @@
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../../..'),dist=path.join(root,'front/dist');
+const out=path.join(root,'improvement-backups/deadline-compact-20261025');
+fs.mkdirSync(out,{recursive:true});
 process.env.DATABASE_URL=process.env.SLH_DEADLINE_TEST_DATABASE_URL||'postgresql://slh_deadline_test@127.0.0.1:55448/slh_deadline_test?schema=public';
 const db=new URL(process.env.DATABASE_URL);if(!['localhost','127.0.0.1'].includes(db.hostname)||!db.pathname.endsWith('_test'))throw Error('Local isolated *_test database required');
 process.env.JWT_SECRET='deadline-compact-browser-isolated-test-only';
@@ -47,12 +49,12 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://loc
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await page.locator('.deadline-alert').first().evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
  mark('Alert halo animates with normal motion and stops under reduced motion');
- await page.screenshot({path:path.join(root,'docs/qa/dashboard-alert-desktop.png'),fullPage:true});
+ await page.screenshot({path:path.join(out,'dashboard-alert-desktop.png'),fullPage:true});
  await go(page,'tai-chinh');await page.locator('.recharts-wrapper').first().waitFor();mark('Finance detail page retains its chart');
  await go(page,'deadline');const row=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})});await row.waitFor();
  const box=await row.boundingBox();assert(box.height<=90,'Short desktop deadline row too tall: '+box.height);
  assert(await row.getByRole('button',{name:'Sửa deadline: '+title,exact:true}).isVisible());assert(await row.getByRole('button',{name:'Xóa deadline: '+title,exact:true}).isVisible());
- await page.screenshot({path:path.join(root,'docs/qa/dashboard-alert-list-desktop.png'),fullPage:true});mark('Short deadline is compact and edit/delete controls are visible without hover',{height:box.height});
+ await page.screenshot({path:path.join(out,'dashboard-alert-list-desktop.png'),fullPage:true});mark('Short deadline is compact and edit/delete controls are visible without hover',{height:box.height});
  await row.getByRole('button',{name:'Đánh dấu hoàn thành: '+title,exact:true}).click();await page.getByRole('region',{name:'Công việc đã hoàn thành',exact:true}).getByRole('heading',{name:title,exact:true}).waitFor();
  assert.equal((await prisma.deadline.findUnique({where:{id:task.id}})).trangThai,'hoan_thanh');mark('Completing in Deadline updates both the displayed section and actual database');
  await go(page,'dashboard');assert.equal(await page.getByRole('link',{name:title,exact:true}).count(),0);mark('Completed work is absent from Today pending work');
@@ -62,7 +64,7 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://loc
  const taskLink=page.getByRole('link',{name:title,exact:true});assert.equal(await page.getByRole('button',{name:'Đánh dấu hoàn thành: '+title,exact:true}).count(),0);assert.equal((await prisma.deadline.findUnique({where:{id:task.id}})).trangThai,'cho_xu_ly');
  mark('Undo in another tab restores the Today summary, which has no completion button');
  await page.reload();await taskLink.waitFor();assert.equal(await page.getByRole('button',{name:'Đánh dấu hoàn thành: '+title,exact:true}).count(),0);mark('Restored pending work survives reload and Today remains a read-only summary');
- await page.screenshot({path:path.join(root,'docs/qa/dashboard-alert-restored-desktop.png'),fullPage:true});
+ await page.screenshot({path:path.join(out,'dashboard-alert-restored-desktop.png'),fullPage:true});
  const writes=()=>records.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length,beforeNavigation=writes();
  await taskLink.click();await page.getByRole('heading',{name:title,exact:true}).waitFor();assert.equal(writes(),beforeNavigation);
  await go(page,'dashboard');await taskLink.waitFor();await page.getByRole('link',{name:'Mở mục Deadline',exact:true}).click();await page.getByRole('heading',{name:title,exact:true}).waitFor();assert.equal(writes(),beforeNavigation);
@@ -72,9 +74,9 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://loc
  mark('Today links only navigate without writes; completion is performed once inside Deadline');
  await go(page,'deadline');await page.getByRole('button',{name:'Đánh dấu chưa hoàn thành: '+title,exact:true}).click();await page.getByRole('region',{name:'Công việc cần hoàn thành',exact:true}).getByRole('heading',{name:title,exact:true}).waitFor();
  for(const width of [320,390,768]){await page.setViewportSize({width,height:844});await page.waitForTimeout(100);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));const edit=await page.getByRole('button',{name:'Sửa deadline: '+title,exact:true}).boundingBox();assert(edit.x>=0&&edit.x+edit.width<=width&&edit.width>=44&&edit.height>=44);mark('Deadline actions fit '+width+'px with 44px touch targets');}
- await page.getByRole('button',{name:'Chuyển sang giao diện tối',exact:true}).click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(root,'docs/qa/dashboard-alert-list-mobile-dark.png'),fullPage:true});mark('Compact deadline list checked in mobile dark mode');
- await second.close();await go(page,'dashboard');await taskLink.waitFor();await page.screenshot({path:path.join(root,'docs/qa/dashboard-alert-mobile.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));mark('Today remains readable at mobile width after undo');
+ await page.getByRole('button',{name:'Chuyển sang giao diện tối',exact:true}).click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'dashboard-alert-list-mobile-dark.png'),fullPage:true});mark('Compact deadline list checked in mobile dark mode');
+ await second.close();await go(page,'dashboard');await taskLink.waitFor();await page.screenshot({path:path.join(out,'dashboard-alert-mobile.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));mark('Today remains readable at mobile width after undo');
  assert.deepEqual(errors,[]);mark('No browser JavaScript errors');
- fs.writeFileSync(path.join(root,'docs/qa/2026-10-25-dashboard-alert-browser.json'),JSON.stringify({date:'2026-10-25',mode:'Production frontend + real API + isolated PostgreSQL; synthetic account; no external AI/email',checks,errors},null,2));
- }catch(e){console.error(e.stack);if(page){await page.screenshot({path:path.join(root,'improvement-backups/deadline-compact-20261025/failure.png'),fullPage:true});console.error((await page.locator('body').innerText()).slice(-1600));}process.exitCode=1;}
+ fs.writeFileSync(path.join(out,'2026-10-25-dashboard-alert-browser.json'),JSON.stringify({date:'2026-10-25',mode:'Production frontend + real API + isolated PostgreSQL; synthetic account; no external AI/email',checks,errors},null,2));
+ }catch(e){console.error(e.stack);if(page){await page.screenshot({path:path.join(out,'failure.png'),fullPage:true});console.error((await page.locator('body').innerText()).slice(-1600));}process.exitCode=1;}
  finally{if(browser)await browser.close();if(ids.length)await prisma.nguoiDung.deleteMany({where:{id:{in:ids}}});await prisma.$disconnect();server.close();}})();

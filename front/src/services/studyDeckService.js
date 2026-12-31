@@ -65,8 +65,7 @@ function sanitizeDeleted(list) {
   if (!Array.isArray(list)) return [];
   return list
     .filter((d) => d && typeof d.key === 'string' && d.key && Number.isFinite(Date.parse(d.deletedAt || '')))
-    .map((d) => ({ key: d.key, deletedAt: new Date(Date.parse(d.deletedAt)).toISOString() }))
-    .slice(-500);
+    .map((d) => ({ key: d.key, deletedAt: new Date(Date.parse(d.deletedAt)).toISOString() }));
 }
 
 export function loadDeck(userId, explicitStorage = null) {
@@ -85,6 +84,7 @@ export function loadDeck(userId, explicitStorage = null) {
       version: 1,
       userId,
       cards: parsed.cards.filter((c) => c && typeof c.id === 'string' && typeof c.matTruoc === 'string' && typeof c.matSau === 'string'),
+      resetAt: Number(parsed.resetAt) || 0,
       deleted: sanitizeDeleted(parsed.deleted),
       totalReviews: Number.isInteger(parsed.totalReviews) && parsed.totalReviews >= 0 ? parsed.totalReviews : 0,
     };
@@ -103,7 +103,7 @@ function saveDeck(userId, deck, explicitStorage = null) {
       updatedAt: Date.now(),
       totalReviews: deck.totalReviews || 0,
       cards: deck.cards.slice(-MAX_CARDS),
-      deleted: sanitizeDeleted(deck.deleted),
+      resetAt: Number(deck.resetAt) || 0, deleted: sanitizeDeleted(deck.deleted),
     }));
     return true;
   } catch {
@@ -140,7 +140,9 @@ export function saveFlashcardsToDeck(userId, { docId, docTitle = '', flashcards 
     }
     existingKeys.add(key);
     addedKeys.add(key);
+    const created = Math.max(Number(now), (Date.parse(deck.deleted.find(d => d.key === key)?.deletedAt) || 0) + 1);
     deck.cards.push({
+      createdAt: new Date(created).toISOString(),
       id: fc.id ? String(fc.id) : fallbackCardId(cleanDocId, front, idx),
       docId: cleanDocId,
       docTitle: String(docTitle || 'Tài liệu'),
@@ -148,7 +150,7 @@ export function saveFlashcardsToDeck(userId, { docId, docTitle = '', flashcards 
       matSau: back,
       trang: Number.isInteger(fc.trang) && fc.trang > 0 ? fc.trang : 1,
       trichDan: String(fc.trichDan || ''),
-      ...createInitialCardState(now),
+      ...createInitialCardState(created),
     });
     added++;
   });
@@ -189,7 +191,7 @@ export function deleteDeckCard(userId, cardId, explicitStorage = null) {
   const delKey = `${String(removedCard.docId ?? 'doc')}::${normalizeFront(removedCard.matTruoc)}`;
   const deleted = Array.isArray(deck.deleted) ? deck.deleted.filter((d) => d?.key !== delKey) : [];
   deleted.push({ key: delKey, deletedAt: new Date().toISOString() });
-  deck.deleted = deleted.slice(-500);
+  deck.deleted = deleted;
   saveDeck(userId, deck, explicitStorage);
   notifyListeners(userId, { source: 'local', immediate: true });
   return true;
@@ -207,7 +209,7 @@ export function clearDocumentDeck(userId, docId, explicitStorage = null) {
     const removedKeys = new Set(removedCards.map((c) => `${String(c.docId ?? 'doc')}::${normalizeFront(c.matTruoc)}`));
     const deleted = Array.isArray(deck.deleted) ? deck.deleted.filter((d) => d?.key && !removedKeys.has(d.key)) : [];
     for (const key of removedKeys) deleted.push({ key, deletedAt: nowIso });
-    deck.deleted = deleted.slice(-500);
+    deck.deleted = deleted;
     deck.cards = next;
     saveDeck(userId, deck, explicitStorage);
     notifyListeners(userId, { source: 'local', immediate: true });
@@ -271,117 +273,37 @@ function compareCardProgress(cardA, cardB) {
   return (Number(cardA?.interval) || 0) - (Number(cardB?.interval) || 0);
 }
 
-function cardRecencyMs(card) {
-  const reviewed = reviewTimestampMs(card);
-  const created = card?.createdAt ? (Date.parse(card.createdAt) || 0) : 0;
-  return Math.max(reviewed, created);
-}
-
 export function mergeStudyDecks(localDeck, remoteDeck, userId) {
-  const rawLocalCards = Array.isArray(localDeck?.cards) ? localDeck.cards.filter(isValidCardShape) : [];
-  const remoteResetAt = Number.isFinite(Number(remoteDeck?.resetAt)) ? Number(remoteDeck.resetAt) : 0;
-  let changedLocal = false;
-  let needsPush = false;
-  const localCards = remoteResetAt > 0
-    ? rawLocalCards.filter((card) => {
-        if (cardRecencyMs(card) <= remoteResetAt) {
-          changedLocal = true;
-          return false;
-        }
-        return true;
-      })
-    : rawLocalCards;
-  const validRemote = Boolean(remoteDeck && Array.isArray(remoteDeck.cards));
-  const remoteCards = validRemote ? remoteDeck.cards.filter(isValidCardShape) : [];
-
-  const localMap = new Map();
-  for (const card of localCards) {
-    const key = `${String(card.docId ?? 'doc')}::${normalizeFront(card.matTruoc)}`;
-    if (!localMap.has(key)) localMap.set(key, card);
+  const resetAt = Number(remoteDeck?.resetAt) || 0;
+  const localEpoch = Number(localDeck?.resetAt) || 0;
+  if (localEpoch > resetAt) return { deck: localDeck, needsPush: false, changedLocal: false };
+  const local = localEpoch === resetAt ? localDeck : null;
+  const removed = new Map();
+  for (const d of [...sanitizeDeleted(local?.deleted), ...sanitizeDeleted(remoteDeck?.deleted)]) {
+    removed.set(d.key, Math.max(removed.get(d.key) || 0, Date.parse(d.deletedAt)));
   }
-
-  const remoteMap = new Map();
-  for (const card of remoteCards) {
-    const key = `${String(card.docId ?? 'doc')}::${normalizeFront(card.matTruoc)}`;
-    if (!remoteMap.has(key)) remoteMap.set(key, card);
-  }
-
-  const mergedMap = new Map();
-
-  for (const [key, localCard] of localMap.entries()) {
-    const remoteCard = remoteMap.get(key);
-    if (!remoteCard) {
-      mergedMap.set(key, localCard);
-      needsPush = true;
-      continue;
-    }
-    const diff = compareCardProgress(remoteCard, localCard);
-    if (diff > 0) {
-      mergedMap.set(key, remoteCard);
-      changedLocal = true;
-    } else if (diff < 0) {
-      mergedMap.set(key, localCard);
-      needsPush = true;
-    } else {
-      mergedMap.set(key, localCard);
+  const kept = new Map();
+  for (const side of [local, remoteDeck]) {
+    if (!Array.isArray(side?.cards)) continue;
+    for (const card of side.cards.filter(isValidCardShape)) {
+      const key = String(card.docId) + '::' + normalizeFront(card.matTruoc);
+      const created = Date.parse(card.createdAt) || 0;
+      if (removed.has(key) && created <= removed.get(key)) continue;
+      const prev = kept.get(key);
+      const previousCreated = Date.parse(prev?.createdAt) || 0;
+      if (!prev || created > previousCreated || (created === previousCreated && compareCardProgress(card, prev) > 0)) kept.set(key, card);
     }
   }
-
-  const deletedMap = new Map();
-  for (const item of [...(Array.isArray(localDeck?.deleted) ? localDeck.deleted : []), ...(Array.isArray(remoteDeck?.deleted) ? remoteDeck.deleted : [])]) {
-    if (!item?.key) continue;
-    const ms = Date.parse(item.deletedAt || '');
-    if (Number.isFinite(ms)) deletedMap.set(item.key, Math.max(deletedMap.get(item.key) || 0, ms));
-  }
-
-  for (const [key, remoteCard] of remoteMap.entries()) {
-    if (!localMap.has(key)) {
-      const deletedAtMs = deletedMap.get(key) || 0;
-      if (deletedAtMs >= cardRecencyMs(remoteCard)) {
-        needsPush = true;
-        continue;
-      }
-      mergedMap.set(key, remoteCard);
-      changedLocal = true;
-    }
-  }
-
-  let mergedCards = [...mergedMap.values()];
-  if (mergedCards.length > MAX_CARDS) {
-    mergedCards = mergedCards
-      .slice()
-      .sort((a, b) => cardRecencyMs(a) - cardRecencyMs(b))
-      .slice(-MAX_CARDS);
-  }
-
-  const localTotal = Number.isInteger(localDeck?.totalReviews) && localDeck.totalReviews >= 0 ? localDeck.totalReviews : 0;
-  const remoteTotal = validRemote && Number.isInteger(remoteDeck.totalReviews) && remoteDeck.totalReviews >= 0
-    ? remoteDeck.totalReviews
-    : 0;
-  const totalReviews = Math.max(localTotal, remoteTotal);
-
-  if (remoteTotal > localTotal) changedLocal = true;
-  if (!validRemote) {
-    needsPush = mergedCards.length > 0 || totalReviews > 0;
-  } else if (localTotal > remoteTotal) {
-    needsPush = true;
-  }
-
-  const mergedDeleted = [...deletedMap.entries()]
-    .filter(([k]) => !mergedMap.has(k))
-    .map(([key, ms]) => ({ key, deletedAt: new Date(ms).toISOString() }))
-    .slice(-500);
-
+  const cards = [...kept.values()].slice(-MAX_CARDS);
+  const deleted = Array.from(removed, ([key, ms]) => ({ key, deletedAt: new Date(ms).toISOString() }));
+  const totalReviews = Math.max(local?.totalReviews || 0, remoteDeck?.totalReviews || 0);
+  const differs = side => (side?.totalReviews || 0) !== totalReviews ||
+    JSON.stringify(side?.cards || []) !== JSON.stringify(cards) ||
+    JSON.stringify(side?.deleted || []) !== JSON.stringify(deleted);
   return {
-    deck: {
-      version: 1,
-      userId: isValidUserId(userId) ? userId : null,
-      cards: mergedCards,
-      deleted: mergedDeleted,
-      totalReviews,
-    },
-    changedLocal,
-    needsPush,
+    deck: { version: 1, userId, cards, deleted, totalReviews, resetAt },
+    changedLocal: localEpoch !== resetAt || differs(local),
+    needsPush: differs(remoteDeck),
   };
 }
 
@@ -392,7 +314,7 @@ export function replaceDeckFromSync(userId, deck, explicitStorage = null) {
     userId,
     totalReviews: Number.isInteger(deck.totalReviews) && deck.totalReviews >= 0 ? deck.totalReviews : 0,
     cards: deck.cards.filter(isValidCardShape).slice(-MAX_CARDS),
-    deleted: sanitizeDeleted(deck.deleted),
+    resetAt: Number(deck.resetAt) || 0, deleted: sanitizeDeleted(deck.deleted),
   };
   const ok = saveDeck(userId, sanitized, explicitStorage);
   if (ok) notifyListeners(userId, { source: 'sync' });

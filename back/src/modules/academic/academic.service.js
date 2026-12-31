@@ -43,12 +43,17 @@ function tinhGPAService(monHocs, scaleId = DEFAULT_GRADE_SCALE, customTiers = nu
 
     return {
       ten: mon.ten,
+      hocKy: mon.hocKy || '',
       tinChi: mon.tinChi,
       diemMon: resolved.diem10 !== null ? resolved.diem10.toFixed(2) : null,
       diemHe4: resolved.diem4 !== null ? resolved.diem4.toFixed(1) : null,
       diem10: resolved.diem10,
       diem4: resolved.diem4,
       diemChu: resolved.diemChu,
+      source10: resolved.source10,
+      source4: resolved.source4,
+      sourceLetter: resolved.sourceLetter,
+      isSpecialPass: resolved.isSpecialPass,
       sourceMode: resolved.sourceMode,
       includedInGpa: resolved.includedInGpa,
     };
@@ -75,13 +80,14 @@ function tinhGPAService(monHocs, scaleId = DEFAULT_GRADE_SCALE, customTiers = nu
  * @param {number} nguong - Ngưỡng điểm cảnh báo (mặc định 5.0)
  * @returns {Array} Danh sách môn có nguy cơ
  */
-function canhBaoMonNguyCoService(monHocs, nguong = ACADEMIC.DEFAULT_NGUONG_CANH_BAO) {
+function canhBaoMonNguyCoService(monHocs, nguong = ACADEMIC.DEFAULT_NGUONG_CANH_BAO, scaleId = DEFAULT_GRADE_SCALE, customTiers = null) {
   return monHocs
     .map((mon) => {
-      const resolved = resolveSubjectGrade(mon, DEFAULT_GRADE_SCALE);
+      const resolved = resolveSubjectGrade(mon, scaleId, customTiers);
       return {
         id: mon.id,
         ten: mon.ten,
+        hocKy: mon.hocKy || '',
         diem10: resolved.diem10,
         diem4: resolved.diem4,
         sourceMode: resolved.sourceMode,

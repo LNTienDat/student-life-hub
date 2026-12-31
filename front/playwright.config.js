@@ -10,7 +10,8 @@ const frontend = 'http://127.0.0.1:5193';
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
-  workers: 1,
+  // Specs use isolated accounts. Keep each file serial and run two files at a time.
+  workers: 2,
   retries: 0,
   timeout: 45000,
   globalTimeout: 6 * 60 * 1000,

@@ -376,8 +376,10 @@ async function xoaDuLieu(req, res) {
       return res.status(400).json({ message: 'Mật khẩu xác nhận không chính xác' });
     }
 
-    const resetAt = Date.now();
+    let resetAt;
     const updatedUser = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${req.user.id} FOR UPDATE`;
+      resetAt = Date.now();
       await tx.dieuChinhLich.deleteMany({ where: { idNguoiDung: req.user.id } });
       await tx.thoiKhoaBieu.deleteMany({ where: { idNguoiDung: req.user.id } });
       await tx.deadline.deleteMany({ where: { idNguoiDung: req.user.id } });

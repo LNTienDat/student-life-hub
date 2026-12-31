@@ -18,7 +18,13 @@ const sm2CardSchema = z.object({
   createdAt: z.string().max(64).nullable().optional(),
 });
 
+const syncEpoch = z.number().int().nonnegative().optional().default(0);
 const sm2SyncSchema = z.object({
+  resetAt: syncEpoch,
+  deleted: z.array(z.object({
+    key: z.string().min(1).max(1200),
+    deletedAt: z.iso.datetime(),
+  })).optional().default([]),
   version: z.literal(1, { error: 'Phiên bản bộ thẻ không được hỗ trợ.' }),
   totalReviews: z.number().int().min(0).max(1000000).optional().default(0),
   cards: z
@@ -37,6 +43,7 @@ const edgeTaskStateSchema = z.object({
 });
 
 const edgeModelSyncSchema = z.object({
+  resetAt: syncEpoch,
   version: z.literal(1, { error: 'Phiên bản dữ liệu gợi ý không được hỗ trợ.' }),
   updatedAt: z.number().finite().optional(),
   tasks: z.object(

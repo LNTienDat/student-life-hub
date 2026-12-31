@@ -337,6 +337,40 @@ test('createFinancePeriodLoader cancels stale month requests, ignores out-of-ord
   assert.equal(committed.budgets.error, '');
   assert.match(committed.trend.error, /Chưa tải được biểu đồ/);
   assert.equal(loader.initialBlock('finance_stats:1:2028-06').loading, false);
+  assert.equal(cache.has('finance_stats:1:2026-03'), false);
+});
+
+test('reopening the same period after cancellation loads all four blocks and shares only live requests', async () => {
+  const { createFinancePeriodLoader } = await import('../src/pages/taichinh/financePeriodLoader.js');
+  const requests = [];
+  const cache = new Map();
+  const fetchBlock = (...args) => new Promise(resolve => {
+    requests.push({ signal: args.at(-1).signal, resolve });
+  });
+  const loader = createFinancePeriodLoader({
+    fetchStats: fetchBlock, fetchBudgets: fetchBlock, fetchTrend: fetchBlock, fetchForecast: fetchBlock,
+    setCache: (key, value) => cache.set(key, value),
+  });
+  const updates = [];
+  const open = name => loader.loadPeriod({
+    accountId: 1, period: '2026-12', thang: 12, nam: 2026,
+    isActive: () => true,
+    onBlockUpdate: block => updates.push(name + ':' + block),
+  });
+  const closeOld = open('old');
+  closeOld();
+  const closeFirst = open('first');
+  open('second');
+  await Promise.resolve();
+  closeFirst();
+  const live = requests.filter(request => !request.signal.aborted);
+  assert.equal(live.length, 4);
+  for (const request of live) request.resolve({ data: { tongThu: 500000, ketQua: [], xuHuong: [] } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  for (const request of requests) request.resolve({ data: { tongThu: 999 } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(updates.sort(), ['second:budgets', 'second:forecast', 'second:stats', 'second:trend']);
+  assert.equal(cache.get('finance_stats:1:2026-12').tongThu, 500000);
 });
 
 

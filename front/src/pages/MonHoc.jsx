@@ -23,7 +23,7 @@ import { BookOpen, Plus, Download, Camera, CalendarSync, FileSpreadsheet, Settin
 import {
   loadGradePrefs,
   saveGradePrefs,
-  calcOverallGpa,
+  calcOverallGpa, gpaForDisplay,
   summaryInputForScale,
   validateSummaryInputs,
   classifyGpa4,
@@ -323,13 +323,9 @@ function MonHoc() {
   const locale = getLocale();
   const formatGpa = (val) => val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const gpaDisplayText = !overview.hasGrades
-    ? '--'
-    : gradePrefs.displayMode !== '10'
-      ? (overview.gpa4 !== null ? `${formatGpa(overview.gpa4)} / 4` : tr('Chưa có điểm hệ 4'))
-      : (overview.gpa10 !== null ? `${formatGpa(overview.gpa10)} / 10` : tr('Chưa có điểm hệ 10'));
-
-  const gpaDisplayMode = gradePrefs.displayMode === 'letter' ? '4' : gradePrefs.displayMode;
+  const { value: selectedGpa, scale: gpaDisplayMode, empty } = gpaForDisplay(gradePrefs.displayMode, overview.gpa10, overview.gpa4);
+  const gpaDisplayText = !overview.hasGrades ? '--'
+    : selectedGpa == null ? tr(empty) : `${formatGpa(selectedGpa)} / ${gpaDisplayMode}`;
   const activeScaleCredits = gpaDisplayMode === '4' ? overview.credits4 : overview.credits10;
   const gpaScopeLabel = overview.gpaEligibleCredits > 0 && activeScaleCredits < overview.gpaEligibleCredits
     ? tr('GPA hệ {0} tính trên {1}/{2} tín chỉ đủ điều kiện', gpaDisplayMode, activeScaleCredits, overview.gpaEligibleCredits)

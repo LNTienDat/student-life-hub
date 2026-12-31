@@ -6,6 +6,10 @@ import { useCurrentSemester } from '../context/SemesterContext';
 import { useSemester } from '../hooks/useSemester';
 
 const headers = { subjects: ['ten', 'tinChi', 'hocKy', 'diem10', 'diem4', 'diemChu'], timetable: ['tenMon', 'thu', 'gioBatDau', 'gioKetThuc', 'phongHoc', 'giangVien', 'hocKy'] };
+function csvRow(cells) {
+  return cells.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+}
+
 export default function ImportPanel({ kind, onImported }) {
   useLanguage();
   const { currentSemester } = useCurrentSemester();
@@ -48,7 +52,7 @@ export default function ImportPanel({ kind, onImported }) {
     const sample = kind === 'subjects'
       ? ['Cơ sở dữ liệu', '3', sem, '8.2', '', '']
       : ['Cơ sở dữ liệu', '2', '07:00', '09:00', 'A201', 'Nguyễn Văn An', sem];
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + cols.join(',') + '\r\n' + sample.join(',')], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csvRow(cols) + '\r\n' + csvRow(sample)], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = `${kind}-mau.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function commit() {

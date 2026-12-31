@@ -217,3 +217,12 @@ test('validateImageRows flags both conflicting draft rows with specific conflict
   assert.deepEqual(adjChecks[0].errors, []);
   assert.deepEqual(adjChecks[1].errors, []);
 });
+
+test('LH13: semester and dash variants match, another room remains a conflict', () => {
+  const old = row({tenMon:'Java - Lab',hocKy:'HK1-2026'});
+  const incoming = row({tenMon:'JAVA – Lab'});
+  const check = r => validateImageRows([r], 'HK1 - 2026', [old])[0];
+  assert.equal(check(incoming).duplicate,true);
+  assert.equal(check({...incoming,phongHoc:'Other'}).duplicate,false);
+  assert.ok(check({...incoming,phongHoc:'Other'}).errors.length);
+});

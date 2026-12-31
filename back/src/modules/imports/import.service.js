@@ -11,7 +11,6 @@ const columns = {
   subjectsSummary: subjectColumns,
   timetable: ['tenMon', 'thu', 'gioBatDau', 'gioKetThuc', 'phongHoc', 'giangVien', 'hocKy'],
 };
-const VALID_LETTER = /^[A-Z][+-]?$/;
 function text(value) {
   if (value == null) return '';
   if (typeof value === 'object') throw new Error('Chỉ dùng giá trị thuần, không dùng công thức, liên kết hoặc ô gộp.');
@@ -57,7 +56,7 @@ function validateRow(kind, row) {
   return errors;
 }
 function normText(value) {
-  return String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+  return String(value ?? '').normalize('NFC').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
 }
 function rowKey(kind, row) {
   return JSON.stringify((kind === 'subjects' ? [row.ten, normalizeSemester(row.hocKy)] : [row.tenMon, normalizeSemester(row.hocKy), row.thu, row.gioBatDau, row.gioKetThuc]).map((value) => typeof value === 'string' ? normText(value) : value));

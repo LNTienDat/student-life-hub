@@ -28,6 +28,8 @@ test('planning request includes fresh schedule context, conversation and room fo
   expect(payload.contents).toHaveLength(3);
   expect(payload.generationConfig.maxOutputTokens).toBe(1000);
   expect(payload.systemInstruction.parts[0].text).toContain('tránh chồng giờ');
+  expect(payload.systemInstruction.parts[0].text).toContain('Câu hỏi đơn giản chỉ cần một câu');
+  expect(payload.systemInstruction.parts[0].text).toContain('Không chào hỏi');
   expect(payload.systemInstruction.parts[0].text).toContain(JSON.stringify(context));
 });
 test('uses one request, key in header, minimal thinking and filters thought output', async () => {
@@ -62,4 +64,22 @@ test.each([{ promptFeedback: { blockReason: 'SAFETY' } }, { candidates: [{ finis
 test('truncated output is labelled', async () => {
   global.fetch.mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Partial' }] } }] }) });
   expect((await hoiGemini(question)).biRutGon).toBe(true);
+});
+
+test('A1: hoiGemini drops personal-flagged history turns when duLieu is omitted', async () => {
+  global.fetch.mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'OK' }] } }] }) });
+  await hoiGemini({
+    tinNhan: 'Tư vấn nghề nghiệp',
+    duLieu: null,
+    lichSu: [
+      { vaiTro: 'user', noiDung: 'GPA học kỳ này?', coDuLieuCaNhan: true },
+      { vaiTro: 'bot', noiDung: 'SECRET-GPA-9/10', coDuLieuCaNhan: true },
+      { vaiTro: 'user', noiDung: 'Cách học tốt', coDuLieuCaNhan: false },
+      { vaiTro: 'bot', noiDung: 'Ôn theo chu kỳ', coDuLieuCaNhan: false },
+    ],
+  });
+  const payload = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(JSON.stringify(payload.contents)).not.toContain('SECRET-GPA-9/10');
+  expect(JSON.stringify(payload.contents)).not.toContain('GPA học kỳ này');
+  expect(payload.contents).toHaveLength(3);
 });

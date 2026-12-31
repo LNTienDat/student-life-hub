@@ -47,10 +47,26 @@ describe('AI Agent Tool-Calling Service', () => {
       'Quy định?',
       'Gợi ý học',
       'Chi tiêu năm 2020 ra sao?',
+      'Thu nhập tháng này?',
+      'Hôm nay tôi thu nhập bao nhiêu?',
     ];
     for (const query of negatives) {
       expect(isActionCommandIntent(query)).toBe(false);
     }
+    expect(isActionCommandIntent('Nhập khoản chi')).toBe(true);
+    expect(isActionCommandIntent('Nhập thu nhập 5tr')).toBe(true);
+  });
+
+  test('proposeAgentAction handles "nhập khoản chi" as a confirmable transaction proposal', async () => {
+    const res = await proposeAgentAction({ tinNhan: 'Nhập khoản chi', dungAI: false, dongYGuiAI: false });
+    expect(res).toMatchObject({
+      nguon: 'agent',
+      hanhDong: {
+        tool: 'create_transaction',
+        params: { loai: 'chi' },
+        missingFields: ['soTien'],
+      },
+    });
   });
 
   test('parseVietnameseMoney parses numbers, abbreviations, grouped formats, and spoken voice phrases', () => {
@@ -194,5 +210,27 @@ describe('AI Agent Tool-Calling Service', () => {
 
     expect(suggestClarification('Tư vấn', now)).toBeNull();
     expect(suggestClarification('Gợi ý học', now)).toBeNull();
+  });
+});
+
+describe('LH16–17 confirmed operations at the year boundary', () => {
+  const now = new Date('2026-12-27T05:00:00Z');
+  const ask = tinNhan => proposeAgentAction({ tinNhan, now });
+  test.each([['2 triệu 50 nghìn',2050000], ['2 triệu 5 nghìn',2005000], ['2tr5',2500000], ['2 triệu rưỡi',2500000], ['2 triệu 500 ngàn',2500000], ['2 triệu 5k',2005000]])('%s', async (amount, expected) => {
+    const r = await ask('Ghi chi tiền trọ ' + amount);
+    expect(r.hanhDong.params).toMatchObject({ soTien: expected, moTa: 'Trọ' });
+  });
+  test.each(['tháng sau', 'tháng 1/2027'])('%s', async when => {
+    expect((await ask('Đặt ngân sách ăn uống ' + when + ' là 3 triệu')).hanhDong.params).toMatchObject({ thang: 1, nam: 2027 });
+  });
+  test('next Monday and low priority', async () => {
+    expect((await ask('Tạo deadline ôn bài thứ hai tuần sau lúc 10h')).hanhDong.params.hanChot).toBe('2026-12-28T10:00');
+    expect((await ask('Tạo deadline nộp bài ngày mai không gấp')).hanhDong.params.doUuTien).toBe('thap');
+    expect((await ask('Tạo deadline ngày 29/02/2028 đọc bài')).hanhDong.params.hanChot).toBe('2028-02-29');
+  });
+  test.each(['Tạo deadline đọc sách ngày 31/02/2027','Tạo deadline thứ hai ngày 29/12/2026','Thêm buổi học Toán ngày 29/12/2026 lúc 9h đến 11h'])('%s requires clarification', async q => {
+    const r = await ask(q);
+    expect(r.clarification).toBe(true);
+    expect(r.hanhDong).toBeUndefined();
   });
 });

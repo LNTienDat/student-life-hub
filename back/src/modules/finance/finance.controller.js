@@ -5,6 +5,7 @@ const { tongHopGiaoDich } = require('./finance.repository');
 const ExcelJS = require('exceljs');
 const { FINANCE } = require('../../constants');
 const { httpError } = require('../../utils/transaction.util');
+const { fingerprint, replay } = require('../../utils/creationRequest');
 const { validDong } = require('../../utils/money.util');
 const { finiteNumber } = require('../../utils/number.util');
 const { validText } = require('../../utils/validation.util');
@@ -43,8 +44,20 @@ async function themGiaoDich(req, res) {
     if(anhHoaDonHash!==undefined&&(typeof anhHoaDonHash!=='string'||! /^[a-f0-9]{64}$/.test(anhHoaDonHash)))return res.status(400).json({message:'Mã ảnh hóa đơn không hợp lệ.'});
     if(choPhepTrungHoaDon!==undefined&&typeof choPhepTrungHoaDon!=='boolean')return res.status(400).json({message:'Xác nhận hóa đơn không hợp lệ.'});
 
+    const { idYeuCauTao } = req.body;
+    if (idYeuCauTao !== undefined && (typeof idYeuCauTao !== 'string' || !/^[a-f0-9]{32}$/.test(idYeuCauTao))) {
+      return res.status(400).json({ message: 'Mã yêu cầu tạo giao dịch không hợp lệ.' });
+    }
+    const dauVanTayTao = idYeuCauTao && fingerprint({
+      loai, danhMuc, soTien: finiteNumber(soTien), moTa: moTa?.trim() || '',
+      ngayGiaoDich: ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : null, anhHoaDonHash,
+    });
     const giaoDich = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
+      if (idYeuCauTao) {
+        const previous = await tx.giaoDich.findUnique({ where: { idNguoiDung_idYeuCauTao: { idNguoiDung, idYeuCauTao } } });
+        if (previous) return replay(previous, dauVanTayTao);
+      }
       if (!await validCategory(idNguoiDung, danhMuc, loai, { db: tx })) {
         throw httpError(400, 'Danh mục thu/chi không hợp lệ hoặc đã xóa.');
       }
@@ -64,7 +77,7 @@ async function themGiaoDich(req, res) {
         data: {
           loai,
           danhMuc,
-          anhHoaDonHash,
+          anhHoaDonHash, idYeuCauTao, dauVanTayTao,
           soTien: finiteNumber(soTien),
           moTa,
           ngayGiaoDich: ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : undefined,
@@ -72,10 +85,14 @@ async function themGiaoDich(req, res) {
         },
       });
     });
+    if (giaoDich?.replayed) {
+      const { replayed, ...existing } = giaoDich;
+      return res.status(200).json({ message: 'Giao dịch đã được lưu từ lần trước.', giaoDich: existing, replayed });
+    }
     res.status(201).json({ message: 'Thêm giao dịch thành công', giaoDich });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -250,7 +267,7 @@ async function layDanhSachGiaoDich(req, res) {
     });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -275,6 +292,14 @@ async function suaGiaoDich(req, res) {
       return res.status(400).json({ message: 'Ngày giao dịch không hợp lệ' });
     }
 
+    const { idYeuCauTao } = req.body;
+    if (idYeuCauTao !== undefined && (typeof idYeuCauTao !== 'string' || !/^[a-f0-9]{32}$/.test(idYeuCauTao))) {
+      return res.status(400).json({ message: 'Mã yêu cầu tạo giao dịch không hợp lệ.' });
+    }
+    const dauVanTayTao = idYeuCauTao && fingerprint({
+      loai, danhMuc, soTien: finiteNumber(soTien), moTa: moTa?.trim() || '',
+      ngayGiaoDich: ngayGiaoDich ? parseVietnamDate(ngayGiaoDich) : null, anhHoaDonHash,
+    });
     const giaoDich = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
       const hienTai = await tx.giaoDich.findFirst({ where: { id: parseInt(id), idNguoiDung } });
@@ -307,7 +332,7 @@ async function suaGiaoDich(req, res) {
     res.json({ message: 'Cập nhật thành công', giaoDich });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -325,7 +350,7 @@ async function xoaGiaoDich(req, res) {
     res.json({ message: 'Xóa giao dịch thành công' });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -351,7 +376,7 @@ async function thongKeTheoThang(req, res) {
     });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -396,7 +421,7 @@ async function datNganSach(req, res) {
     res.status(200).json({ message: 'Đã lưu ngân sách', nganSach });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -419,7 +444,7 @@ async function kiemTraNganSach(req, res) {
     res.json({ thang, nam, ketQua });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 
@@ -477,7 +502,7 @@ async function xuHuongNThang(req, res) {
     res.json({ xuHuong: Object.values(thangMap) });
   } catch (error) {
     logError('[finance]', error);
-    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'?{code:error.code}:{}) });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server', ...(error.code==='RECEIPT_DUPLICATE'||error.code==='CREATE_CONFLICT'?{code:error.code,existingId:error.existingId}:{}) });
   }
 }
 

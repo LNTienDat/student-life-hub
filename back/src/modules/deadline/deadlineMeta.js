@@ -54,4 +54,16 @@ function decodeDeadlineMeta(moTa) {
   return { ...empty, note: moTa };
 }
 
-module.exports = { decodeDeadlineMeta, sanitizeHttpUrl };
+function validateExam(moTa, date, rawDate) {
+  const meta = decodeDeadlineMeta(moTa);
+  if (!meta.isExam) return;
+  const { httpError } = require('../../utils/transaction.util');
+  if (typeof rawDate === 'string' && !rawDate.includes('T')) throw httpError(400, 'Cần chọn giờ bắt đầu thi.');
+  const clock = new Date(date.getTime() + 7 * 3600000).toISOString().slice(11, 16);
+  const end = JSON.parse(moTa).examEndTime;
+  if (end && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= clock)) {
+    throw httpError(400, 'Giờ kết thúc thi phải sau giờ bắt đầu. Hãy sửa lịch thi tại Lịch học.');
+  }
+}
+
+module.exports = { validateExam, decodeDeadlineMeta, sanitizeHttpUrl };

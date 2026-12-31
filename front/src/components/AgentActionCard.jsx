@@ -1,3 +1,4 @@
+import { creationId } from '../utils/creationRequest';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bot, CheckCircle2, Loader2, X } from 'lucide-react';
@@ -50,6 +51,10 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
     return saved === 'executed' || saved === 'cancelled' ? saved : 'pending';
   }); // 'pending' | 'executing' | 'executed' | 'cancelled'
   const [error, setError] = useState('');
+  const [requestId] = useState(() => {
+    const id = action?.id?.replace?.(/-/g, '');
+    return /^[a-f0-9]{32}$/.test(id) ? id : creationId();
+  });
   const executingRef = useRef(false);
   const [fields, setFields] = useState(() => {
     if (initialState?.fields && typeof initialState.fields === 'object') {
@@ -124,14 +129,15 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
           return;
         }
         setStatus('executing');
-        await financeService.themGiaoDich({
+        const saved = await financeService.themGiaoDich({
+          idYeuCauTao: requestId,
           loai: fields.loai === 'thu' ? 'thu' : 'chi',
           danhMuc: fields.danhMuc,
           soTien: amount,
           moTa: String(fields.moTa || '').trim(),
           ngayGiaoDich: fields.ngayGiaoDich,
         });
-        if (userId && String(fields.moTa || '').trim()) {
+        if (!saved.data.replayed && userId && String(fields.moTa || '').trim()) {
           trainFinanceSample({
             userId,
             loai: fields.loai === 'thu' ? 'thu' : 'chi',
@@ -150,12 +156,13 @@ export default function AgentActionCard({ action, userId, onNavigate, initialSta
         const combined = fields.dueTime ? `${fields.dueDate}T${fields.dueTime}` : fields.dueDate;
         const hanChot = deadlineToISO(combined);
         setStatus('executing');
-        await deadlineService.themDeadline({
+        const saved = await deadlineService.themDeadline({
+          idYeuCauTao: requestId,
           tieuDe,
           hanChot,
           doUuTien: fields.doUuTien || 'binh_thuong',
         });
-        if (userId) {
+        if (!saved.data.replayed && userId) {
           trainDeadlineSample({
             userId,
             tieuDe,

@@ -53,7 +53,7 @@ const old=await prisma.thoiKhoaBieu.create({data:{idNguoiDung:a.id,tenMon:'Old',
 expect((await makeClass(a,'Conflicting',2,'08:00','10:00',' Hk1 ')).status).toBe(409);
 expect((await makeClass(a,'Other semester conflict',2,'08:00','10:00','HK2 2026-2027')).status).toBe(409);
 const view=await call(a,'get','/thoi-khoa-bieu?hocKy=HK1');expect(view.body.thoiKhoaBieu.map(r=>r.id)).toContain(old.id);expect(view.body.thoiKhoaBieu[0].hocKy).toBe('HK1');
-const subject=await call(a,'post','/academic/mon-hoc',{ten:'Test',tinChi:3,hocKy:' hk1 '});
+const subject=await call(a,'post','/academic/mon-hoc',{ten:'Test',tinChi:3,hocKy:' hk1 ',tongKetDiem10:8.2});
 expect(subject.status).toBe(201);expect((await call(a,'get','/academic/mon-hoc?hocKy=hk1')).body.monHocs).toHaveLength(1);
 const profile=await call(a,'put','/auth/ho-so',{hocKyHienTai:' hk1  2026 – 2027 '});expect(profile.body.user.hocKyHienTai).toBe('HK1 2026-2027');
 });

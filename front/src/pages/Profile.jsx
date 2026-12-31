@@ -6,7 +6,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { clearCache } from '../services/apiCache';
-import { clearDrafts } from '../services/drafts';
+import { clearAccountStorage } from '../services/userStorage';
+import { hydrateAiSync } from '../services/aiSyncService';
 import { useAuth } from '../context/AuthContext';
 import { User, Lock, KeyRound, CheckCircle2, AlertCircle, Mail, MessageSquarePlus, ShieldCheck, Send, AlertTriangle } from 'lucide-react';
 import ProfileIdentity from './profile/ProfileIdentity';
@@ -96,19 +97,10 @@ function Profile() {
 
   function clearUserClientData(uid) {
     clearCache();
-    clearDrafts(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
-    if (typeof localStorage === 'undefined') return;
     try {
-      const prefixes = [
-        `slh:sm2:v1:${uid}`,
-        `slh:edge_ai:v1:${uid}`,
-        `slh:grade_prefs:v1:${uid}`,
-        `slh:notifications:${uid}`,
-        `slh:semester:${uid}`,
-      ];
-      for (const key of prefixes) localStorage.removeItem(key);
-      localStorage.removeItem('slh:semester');
-    } catch { /* ignore */ }
+      clearAccountStorage(uid, localStorage, sessionStorage);
+      localStorage.setItem(`slh:reset:${uid}`, String(Date.now()));
+    } catch { /* Storage may be blocked. */ }
   }
 
   async function handleDangerConfirm(e) {
@@ -128,6 +120,7 @@ function Profile() {
         const res = await api.post('/auth/xoa-du-lieu', { matKhau: dangerPassword });
         clearUserClientData(uid);
         if (res.data?.user) capNhatUser(res.data.user);
+        await hydrateAiSync(uid, false);
         setDangerAction(null);
         navigate('/dashboard', { replace: true });
       } else {

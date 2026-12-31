@@ -41,6 +41,8 @@ const cases = [
   { question: 'Xuất Excel tháng đang chọn', expected: 7, guideOnly: false },
   { question: 'Đăng nhập nhiều tab tài khoản', expected: 8, guideOnly: false },
   { question: 'Dùng LifeHub trên web khi mất mạng', expected: 9, guideOnly: false },
+  { question: 'Xóa danh mục có mất ngân sách không?', expected: 10, guideOnly: false },
+  { question: 'Quét ảnh lịch học bằng Google Gemini', expected: 3, guideOnly: false },
   { question: 'Thư viện mượn sách tối đa bao nhiêu cuốn?', expected: 99, guideOnly: false },
   { question: 'Phân biệt trình biên dịch và trình thông dịch?', expected: 101, guideOnly: false },
   { question: 'quantum superconducting qubit', expected: null, guideOnly: false },

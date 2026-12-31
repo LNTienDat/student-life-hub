@@ -1,3 +1,4 @@
+import { normalizeSemester } from '../../utils/semester.js';
 const fold = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 export function imageDay(text) {
   const normalized = fold(text).replace(/[.\s]/g, '');
@@ -259,7 +260,7 @@ const normalized = value => String(value || '')
   .toLocaleLowerCase('vi');
 function sameSession(a, b, semesterA, semesterB) {
   return normalized(a.tenMon) === normalized(b.tenMon)
-    && normalized(semesterA) === normalized(semesterB)
+    && normalized(normalizeSemester(semesterA)) === normalized(normalizeSemester(semesterB))
     && Number(a.thu) === Number(b.thu)
     && a.gioBatDau === b.gioBatDau
     && a.gioKetThuc === b.gioKetThuc

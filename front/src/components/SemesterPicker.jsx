@@ -17,7 +17,7 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
   useLanguage();
   const [semester,setSemester]=useSemester();
   const {currentSemester,loading,saving,error,retry,saveCurrentSemester}=useCurrentSemester();
-  const [semesters,setSemesters]=useState([]),[changing,setChanging]=useState(false),[savedDraft,setSavedDraft]=useState(''),[newDraft,setNewDraft]=useState(''),[message,setMessage]=useState(''),[deleting,setDeleting]=useState('');
+  const [semesters,setSemesters]=useState([]),[changing,setChanging]=useState(false),[savedDraft,setSavedDraft]=useState(''),[message,setMessage]=useState(''),[deleting,setDeleting]=useState('');
   const {hienToast}=useToast(),{user}=useAuth();
   const revision=useDataRevision();
   useEffect(()=>{
@@ -33,10 +33,25 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
   useEffect(()=>{
     if(!loading&&!error&&semester!==currentSemester)setSemester(currentSemester);
   },[currentSemester,semester,setSemester,loading,error]);
-  const draft=normalizeSemester(newDraft)||savedDraft;
-  function openChange(){setSavedDraft(currentSemester);setNewDraft('');setMessage('');setChanging(true);}
+  const [term, setTerm] = useState('');
+  const [year, setYear] = useState('');
+  const [customEndYear, setCustomEndYear] = useState(null);
+  const endYear = customEndYear ?? (year.length === 2 ? String(2001 + Number(year)) : '');
+  const reversedYears = year.length === 2 && endYear.length === 4 && Number(endYear) < 2000 + Number(year);
+  const validYears = year.length === 2 && endYear.length === 4 && !reversedYears;
+  const newName = Number(term) > 0 && validYears ? `HK${Number(term)} 20${year}-${endYear}` : '';
+  const semesterKey = name => normalizeSemester(name).replace(/[ _-]/g, '');
+  const draft = savedDraft || (newName && (options.find(name => semesterKey(name) === semesterKey(newName)) || newName));
+  function clearNewSemester() { setTerm(''); setYear(''); setCustomEndYear(null); }
+  function editNumber(value, setter) {
+    setter(value.replace(/[^0-9]/g, ''));
+    setSavedDraft('');
+    setMessage('');
+  }
+  function openChange(){setSavedDraft(currentSemester);clearNewSemester();setMessage('');setChanging(true);}
   async function submit(event){
     event.preventDefault();setMessage('');
+    if (!draft) return;
     try{if(await saveCurrentSemester(draft)){setChanging(false);hienToast('success','Đã áp dụng học kỳ '+normalizeSemester(draft)+'.');}}
     catch(failure){setMessage(failure.response?.data?.message||failure.message||'Chưa lưu được học kỳ.');}
   }
@@ -88,7 +103,7 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
           <div className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
             <label htmlFor="saved-semester" className="mb-3 flex h-8 items-center text-sm font-semibold text-slate-700 dark:text-slate-200">{tr("Học kỳ đã lưu")}</label>
             <div className="flex items-center gap-2">
-              <select id="saved-semester" aria-label={tr("Chọn học kỳ đã lưu")} value={savedDraft} onChange={event=>{setSavedDraft(event.target.value);setNewDraft('');setMessage('');}} disabled={saving||!options.length} className="min-h-11 w-full min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+              <select id="saved-semester" aria-label={tr("Chọn học kỳ đã lưu")} value={savedDraft} onChange={event=>{setSavedDraft(event.target.value);clearNewSemester();setMessage('');}} disabled={saving||!options.length} className="min-h-11 w-full min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
                 <option value="">{options.length?tr('Chọn học kỳ'):tr('Chưa có học kỳ đã lưu')}</option>{options.map(value=><option key={value} value={value}>{value}</option>)}
               </select>
               {savedDraft&&<button type="button" aria-label={tr("Xóa học kỳ đã chọn")} title={tr('Xóa ')+savedDraft} disabled={loading||saving} onClick={()=>{setChanging(false);setDeleting(savedDraft);}} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 dark:hover:bg-rose-500/10"><Trash2 className="h-4 w-4" aria-hidden="true"/></button>}
@@ -96,7 +111,17 @@ export default function SemesterPicker({ className = '', variant = 'card' }) {
           </div>
           <div className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
             <label htmlFor="new-semester" className="mb-3 flex h-8 items-center text-sm font-semibold text-slate-700 dark:text-slate-200">{tr("Nhập học kỳ mới")}</label>
-            <input id="new-semester" aria-label={tr("Nhập học kỳ mới")} value={newDraft} onChange={event=>{setNewDraft(event.target.value);setSavedDraft('');setMessage('');}} maxLength={100} placeholder={tr("Ví dụ: HK1 2026–2027")} disabled={saving} className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-600 dark:bg-slate-900 dark:text-white"/>
+            <div className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+              <span>HK</span>
+              <input id="new-semester" aria-label={tr('Số học kỳ')} inputMode="numeric" maxLength={2} value={term} onChange={event => editNumber(event.target.value, setTerm)} disabled={saving} placeholder="_" className="w-7 border-b bg-transparent text-center" />
+              <span className="ml-2 inline-flex items-baseline tabular-nums">
+                <span aria-hidden="true">20</span>
+                <input aria-label={tr('Hai số cuối của năm bắt đầu')} inputMode="numeric" maxLength={2} value={year} onChange={event => { editNumber(event.target.value, setYear); setCustomEndYear(null); }} disabled={saving} placeholder="__" className="w-[2ch] border-b bg-transparent p-0 text-left" />
+              </span>
+              <span aria-hidden="true">–</span>
+              <input aria-label={tr('Năm kết thúc')} aria-invalid={reversedYears} inputMode="numeric" maxLength={4} value={endYear} onFocus={event => event.target.select()} onChange={event => editNumber(event.target.value, setCustomEndYear)} disabled={saving} placeholder="20__" className="w-[4ch] border-b bg-transparent p-0 text-left tabular-nums" />
+            </div>
+            {reversedYears && <p role="alert" className="mt-2 text-sm text-rose-600">{tr('Năm kết thúc phải bằng hoặc sau năm bắt đầu.')}</p>}
           </div>
         </div>
         {message&&<p role="alert" className="text-sm text-rose-600">{tr(message)}</p>}

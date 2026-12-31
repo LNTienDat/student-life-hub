@@ -19,7 +19,8 @@ test('authenticated import, semester filtering and checklist updates work throug
   const owner = await account();
   const other = await account();
   const auth = { Authorization: `Bearer ${owner.token}` };
-  const upload = { kind: 'subjects', filename: 'subjects.csv', content: Buffer.from('ten,tinChi,hocKy\nDatabase,3,HK1').toString('base64') };
+  const header = '\uFEFFten,tinChi,hocKy,diem10,diem4,diemChu\r\n';
+  const upload = { kind: 'subjects', filename: 'subjects.csv', content: Buffer.from(header + 'Database,3,HK1,8.2,,').toString('base64') };
   expect((await request(app).post('/api/imports/commit').send(upload)).status).toBe(401);
   const preview = await request(app).post('/api/imports/preview').set(auth).send(upload);
   expect(preview.status).toBe(200);
@@ -39,7 +40,7 @@ test('authenticated import, semester filtering and checklist updates work throug
   expect(updated.body.deadline.checklist[0].done).toBe(true);
   const done = await request(app).patch(`/api/deadline/${id}/hoan-thanh`).set(auth);
   expect(done.body.deadline.trangThai).toBe('hoan_thanh');
-  const bad = { ...upload, content: Buffer.from('ten,tinChi,hocKy\nValid,3,HK1\nInvalid,0,HK1').toString('base64') };
+  const bad = { ...upload, content: Buffer.from(header + 'Valid,3,HK1,8.2,,\r\nInvalid,0,HK1,8.2,,').toString('base64') };
   expect((await request(app).post('/api/imports/commit').set(auth).send(bad)).status).toBe(400);
   expect(await prisma.monHoc.count({ where: { idNguoiDung: owner.id } })).toBe(1);
 }, 20000);

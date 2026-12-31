@@ -1,5 +1,35 @@
 import { test, expect } from './fixtures.js';
 
+test('voice keeps a corrected deadline editable and sends only after confirmation', async ({ session: page }) => {
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        const options = [{ transcript: 'Ngày mai có dislike nào không?' }];
+        this.onresult({ results: [Object.assign(options, { isFinal: true })] });
+        this.onend();
+      }
+      abort() { this.onend(); }
+    };
+  });
+  const sent = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/chatbot/hoi-dap')) sent.push(req.postDataJSON().tinNhan);
+  });
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: 'Mở trợ lý LifeHub', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Trợ lý LifeHub' });
+  await panel.getByRole('button', { name: 'Ra lệnh bằng giọng nói' }).click();
+  const input = panel.getByPlaceholder('Hỏi trợ lý LifeHub…');
+  await expect(input).toHaveValue('Ngày mai có deadline nào không?');
+  await expect(input).toBeEditable();
+  expect(sent).toEqual([]);
+  await panel.getByRole('button', { name: 'Gửi tin nhắn' }).click();
+  await expect(panel.getByText('Ngày mai: 0 công việc')).toBeVisible();
+  expect(sent).toEqual(['Ngày mai có deadline nào không?']);
+  await input.fill('Có dislike nào không?');
+  await expect(input).toHaveValue('Có dislike nào không?');
+});
+
 test('drag tracks pointer, does not open chat, and keeps launcher position after moving the panel', async ({session:page}) => {
   await page.goto('/dashboard');
   const launcher=page.getByRole('button',{name:'Mở trợ lý LifeHub',exact:true});
@@ -29,37 +59,55 @@ test('drag tracks pointer, does not open chat, and keeps launcher position after
 });
 
 
-test('semester settings live in Header and arrow-only sidebar toggle stays centered at the bottom', async ({session:page,account}) => {
+test('header semester persists across routes with a fixed desktop sidebar', async ({session:page,account}) => {
   await account.api('PUT','/auth/ho-so',{hocKyHienTai:'HK1 UI Test'});
   await page.goto('/ho-so');
   await expect(page.locator('main').getByRole('region',{name:'Thiết lập học kỳ'})).toHaveCount(0);
   await page.locator('header').getByRole('button',{name:'Chọn học kỳ',exact:true}).click();
-  await page.getByLabel('Nhập học kỳ mới',{exact:true}).fill('HK1 2025-2026');
+  await page.getByLabel('Số học kỳ').fill('1');
+  await expect(page.getByRole('button', { name: 'Áp dụng học kỳ' })).toBeDisabled();
+  await page.getByLabel('Hai số cuối của năm bắt đầu').fill('25');
+  const ending = page.getByLabel('Năm kết thúc');
+  await expect(ending).toHaveValue('2026');
+  await page.getByLabel('Hai số cuối của năm bắt đầu').fill('22');
+  await expect(ending).toHaveValue('2023');
+  const gap = await page.getByLabel('Hai số cuối của năm bắt đầu').evaluate(input =>
+    input.getBoundingClientRect().left - input.previousElementSibling.getBoundingClientRect().right);
+  expect(Math.abs(gap)).toBeLessThan(1);
+  await ending.fill('2021');
+  await expect(page.getByRole('button', { name: 'Áp dụng học kỳ' })).toBeDisabled();
+  await ending.fill('2024');
   await page.getByRole('button',{name:'Áp dụng học kỳ',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const headerSemBtn = page.locator('header').getByRole('button',{name:'Chọn học kỳ',exact:true});
-  await expect(headerSemBtn).toContainText(/HK1 2025-2026/i);
+  await expect(headerSemBtn).toContainText('HK1 2022-2024');
   const semNotClipped = await headerSemBtn.locator('span').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   expect(semNotClipped).toBe(true);
-  const asideBox = await page.locator('aside').first().boundingBox();
-  const toggle = page.locator('aside').first().getByRole('button',{name:'Thu gọn thanh bên',exact:true});
-  const bounds = await toggle.boundingBox();
-  const svgBox = await toggle.locator('svg').boundingBox();
-  const toggleStyles = await toggle.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return { border: parseFloat(cs.borderTopWidth), radius: parseFloat(cs.borderRadius) };
-  });
-  expect(toggleStyles.border).toBeGreaterThanOrEqual(1);
-  expect(toggleStyles.radius).toBeGreaterThanOrEqual(8);
-  expect(svgBox.width).toBeGreaterThanOrEqual(72);
-  expect(svgBox.width).toBeGreaterThan(svgBox.height * 1.5);
-  expect(asideBox.width).toBeGreaterThanOrEqual(150);
-  expect(asideBox.width).toBeLessThanOrEqual(172);
-  expect(bounds.y).toBeGreaterThan(800);
-  expect(Math.abs((bounds.x + bounds.width / 2) - (asideBox.x + asideBox.width / 2))).toBeLessThanOrEqual(4);
-  expect((await toggle.innerText()).trim()).toBe('');
-  await toggle.click();
-  await page.locator('aside').first().getByRole('button',{name:'Mở rộng thanh bên',exact:true}).click();
-  await page.goto('/thoi-khoa-bieu');
+  const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+  await expect(nav.getByRole('link')).toHaveCount(6);
+  await expect(page.getByRole('button', { name: /Thu gọn thanh bên|Mở rộng thanh bên/ })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Lịch học', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Lịch học', exact: true })).toBeVisible();
+  const emptyTimetable = page.getByRole('heading', { name: 'Lịch học trống', exact: true });
+  await expect(emptyTimetable).toBeVisible();
+  await page.reload();
+  await expect(emptyTimetable).toBeVisible();
+  await expect(page.getByText('Chưa cập nhật được lịch thi')).toHaveCount(0);
+  await expect(headerSemBtn).toContainText('HK1 2022-2024');
   await expect(page.locator('header').getByRole('button',{name:'Chọn học kỳ',exact:true})).toBeVisible();
+});
+
+test('typing a semester reuses the saved timetable spelling', async ({ session: page, account }) => {
+  await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK1_2026-2027' });
+  await page.goto('/lich-hoc');
+  const header = page.locator('header').getByRole('button', { name: 'Chọn học kỳ', exact: true });
+  await expect(header).toHaveText('HK1_2026-2027');
+  await header.click();
+  const dialog = page.getByRole('dialog', { name: 'Đổi học kỳ' });
+  await dialog.getByLabel('Số học kỳ').fill('1');
+  await dialog.getByLabel('Hai số cuối của năm bắt đầu').fill('26');
+  await dialog.getByRole('button', { name: 'Áp dụng học kỳ' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(header).toHaveText('HK1_2026-2027');
+  expect((await account.api('GET', '/auth/ho-so')).user.hocKyDaLuu).toEqual(['HK1_2026-2027']);
 });

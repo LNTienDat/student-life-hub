@@ -149,6 +149,39 @@ test('createVoiceSession handles abort and missing browser support safely', () =
   assert.equal(unsupportedEnded, true);
 });
 
+function hear(voice, { lang = 'vi-VN', prefix = '', alternative } = {}) {
+  const { win, instances } = createMockWindow();
+  const interims = [], finals = [];
+  const session = createVoiceSession({ win, lang, prefix, onInterim: text => interims.push(text), onFinal: text => finals.push(text) });
+  session.start();
+  const alternatives = [voice, alternative].filter(Boolean).map(transcript => ({ transcript }));
+  for (const isFinal of [false, true]) {
+    instances[0].onresult({ results: [Object.assign(alternatives, { isFinal })] });
+  }
+  assert.deepEqual(interims, [finals[0], finals[0]]);
+  assert.equal(finals.length, 1);
+  return mergeVoiceTranscript(prefix, finals[0]);
+}
+
+test('Vietnamese voice corrects misheard deadline in preview and in the editable final draft', () => {
+  assert.equal(hear('Dislike'), 'deadline');
+  assert.equal(hear('Ngày mai tao có dislike nào không?'), 'Ngày mai tao có deadline nào không?');
+  assert.equal(hear('Tạo dis like nộp báo cáo 15h'), 'Tạo deadline nộp báo cáo 15h');
+  assert.equal(hear('Tuần này có dead line gì?'), 'Tuần này có deadline gì?');
+  assert.equal(hear('dislike không?', { prefix: 'Hôm nay tôi có' }), 'Hôm nay tôi có deadline không?');
+  assert.equal(hear('Dislike Java', { alternative: 'Deadline Java' }), 'deadline Java');
+});
+
+test('voice leaves social terms, keyboard text and English alone', () => {
+  for (const text of ['Tôi dislike video này', 'Có bao nhiêu lượt dislike?', 'Dislike nghĩa là gì?', 'Tôi dislike bài hát này']) {
+    assert.equal(hear(text), text);
+  }
+  assert.equal(hear('dislike', { prefix: 'Hôm nay video có mấy lượt' }), 'Hôm nay video có mấy lượt dislike');
+  assert.equal(hear('dislike', { lang: 'en-US' }), 'dislike');
+  assert.equal(hear('Hôm nay', { prefix: 'dislike' }), 'dislike Hôm nay');
+  assert.equal(hear('Dislike Java', { alternative: 'Deadline Python' }), 'Dislike Java');
+});
+
 test('mergeVoiceTranscript keeps spoken draft editable and appends cleanly to existing input', () => {
   assert.equal(mergeVoiceTranscript('', 'Ghi chi 45k trà sữa hôm nay'), 'Ghi chi 45k trà sữa hôm nay');
   assert.equal(mergeVoiceTranscript('Ghi chi', '45k trà sữa'), 'Ghi chi 45k trà sữa');

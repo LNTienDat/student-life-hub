@@ -4,7 +4,17 @@ test('mobile drawer navigation closes on selection and finance controls stay bal
   await page.goto('/tai-chinh');
   await expect(page.getByRole('button',{name:'Xuất Excel',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Thêm giao dịch',exact:true})).toBeVisible();
-  const period=await page.getByLabel('Tháng/năm tài chính').boundingBox();expect(period.width).toBeGreaterThan(220);
+  const picker = page.getByRole('group', { name: 'Chọn kỳ tài chính' });
+  const period = picker.getByLabel('Tháng/năm tài chính');
+  const month = await period.inputValue();
+  const caption = picker.getByText(/^Tháng \d{1,2}\/\d{4}$/);
+  await expect(caption).toBeVisible();
+  expect(await caption.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await period.click({ trial: true });
+  await picker.getByRole('button', { name: 'Tháng trước' }).click();
+  await expect(period).not.toHaveValue(month);
+  await picker.getByRole('button', { name: 'Tháng sau' }).click();
+  await expect(period).toHaveValue(month);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const task=(await account.api('POST','/deadline',{tieuDe:'Xóa khỏi danh sách',hanChot:'2026-11-10',doUuTien:'thap'})).deadline;
   await account.api('POST','/deadline',{tieuDe:'Việc còn lại',hanChot:'2026-11-12',doUuTien:'binh_thuong'});

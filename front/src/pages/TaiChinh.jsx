@@ -1,3 +1,4 @@
+import { creationId } from '../utils/creationRequest';
 import { t as tr, getLocale } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import useSessionDraft from '../hooks/useSessionDraft';
@@ -700,8 +701,14 @@ function FinancePeriod({ period, onPeriodChange }) {
     saveLock.current = true; setSaving(true); setFormError('');
     try {
       if (original) await financeService.suaGiaoDich(original.id, payload);
-      else await financeService.themGiaoDich({...payload,...(allowDuplicate?{choPhepTrungHoaDon:true}:{})});
-      if (user?.id && payload.moTa?.trim()) {
+      let replayed = false;
+      if (!original) {
+        const idYeuCauTao = draft.idYeuCauTao || creationId();
+        setDraft(current => ({ ...current, idYeuCauTao }));
+        const response = await financeService.themGiaoDich({ ...payload, idYeuCauTao, ...(allowDuplicate ? { choPhepTrungHoaDon: true } : {}) });
+        replayed = response.data.replayed === true;
+      }
+      if (!replayed && user?.id && payload.moTa?.trim()) {
         trainFinanceSample({
           userId: user.id,
           loai: payload.loai,
@@ -795,23 +802,16 @@ function FinancePeriod({ period, onPeriodChange }) {
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
           <button type="button" onClick={exportExcel} disabled={exporting || statsBlock.loading || !!statsBlock.error || !thongKe || (!thongKe.tongThu && !thongKe.tongChi)} className="flex min-h-11 justify-center items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap transition-colors"><Download className="h-4 w-4 shrink-0" />{exporting ? tr('Đang xuất…') : tr('Xuất Excel')}</button>
+          <button type="button" disabled={busy} onClick={() => withDiscard(() => { setDraft(null); setOriginal(null); setReceiptInfo(null); setReceiptOpen(true); }, false)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <Camera className="h-4 w-4" aria-hidden="true" />{tr('Quét hóa đơn')}
+            </button>
           <SplitActionButton
-            mode="split"
+            mode="single"
             label={tr('Thêm giao dịch')}
             icon={Plus}
             disabled={busy}
-            menuAriaLabel={tr('Tùy chọn thêm giao dịch')}
             onPrimaryClick={() => openForm(null)}
             buttonClassName="bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-500/25 hover:from-emerald-500 hover:to-teal-500"
-            menuItems={[
-              {
-                key: 'receipt',
-                label: tr('Quét hóa đơn'),
-                icon: Camera,
-                iconClassName: 'text-emerald-600',
-                onClick: () => withDiscard(() => { setDraft(null); setOriginal(null); setReceiptInfo(null); setReceiptOpen(true); }, false),
-              },
-            ]}
           />
         </div>
       </div>
@@ -958,7 +958,7 @@ function FinancePeriod({ period, onPeriodChange }) {
             </div>
           )}
         </section>
-        {forecast && (
+        {forecast && !forecastBlock.error && !forecastBlock.loading && !statsBlock.error && !statsBlock.loading && (
           <FinanceForecastCard duBao={forecast} thongKe={thongKe} period={period} periodLabel={label} embedded />
         )}
       </div>

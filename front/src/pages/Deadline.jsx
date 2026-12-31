@@ -1,3 +1,4 @@
+import { creationId } from '../utils/creationRequest';
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import useSessionDraft from '../hooks/useSessionDraft';
@@ -310,6 +311,9 @@ function Deadline() {
     saveLock.current = true;
     setSaving(true);
     try {
+      if (isExam && (!hanChot.includes('T') || (examEndTime && hanChot.slice(11, 16) >= examEndTime))) {
+        throw new Error('Hãy chọn giờ bắt đầu trước giờ kết thúc thi. Bạn có thể sửa cả hai giờ tại Lịch học.');
+      }
       const encodedMeta = encodeDeadlineMeta({
         note,
         briefUrl,
@@ -333,10 +337,7 @@ function Deadline() {
         await deadlineService.suaDeadline(dangSuaId, data);
         hienToast('success', `Đã cập nhật deadline "${tieuDe}"!`);
       } else {
-        const requestId = idYeuCauTao ?? Array.from(
-          crypto.getRandomValues(new Uint8Array(16)),
-          (byte) => byte.toString(16).padStart(2, '0'),
-        ).join('');
+        const requestId = idYeuCauTao ?? creationId();
         setIdYeuCauTao(requestId);
         const response = await deadlineService.themDeadline({ ...data, idYeuCauTao: requestId });
         replayed = response.data.replayed === true;
@@ -360,8 +361,15 @@ function Deadline() {
       setMetaDraft(DEFAULT_META_DRAFT);
       taiDuLieu();
     } catch (error) {
-      console.error(error);
-      hienToast('error', error.response?.data?.message || error.message || 'Có lỗi xảy ra, vui lòng thử lại sau.');
+      if (error.response?.data?.code === 'CREATE_CONFLICT') {
+        taiDuLieu();
+        setModalXacNhan({
+          isOpen: true, type: 'warning', title: 'Nội dung đã thay đổi',
+          message: 'Việc trước đã được lưu. Chọn tạo mới để giữ nháp này thành việc riêng, hoặc quay lại và chọn Sửa trên việc đã lưu.',
+          confirmText: 'Tạo việc riêng', cancelText: 'Giữ bản nháp',
+          onConfirm: () => { setIdYeuCauTao(null); setModalXacNhan({ isOpen: false }); },
+        });
+      } else hienToast('error', error.response?.data?.message || error.message || 'Có lỗi xảy ra, vui lòng thử lại sau.');
     } finally {
       saveLock.current = false;
       setSaving(false);

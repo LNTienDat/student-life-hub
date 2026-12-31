@@ -57,7 +57,7 @@ async function noOverflow(){const l=await layout();expect(l.scroll<=l.client+2,J
   const send=await page.getByRole('button',{name:'Gửi tin nhắn'}).boundingBox(),close=await page.getByRole('button',{name:'Đóng trợ lý'}).boundingBox();
   expect(send&&send.y>=0&&send.y+send.height<=height,'Send control outside viewport '+JSON.stringify(send));
   expect(close&&close.y>=0&&close.y+close.height<=height,'Close control outside viewport '+JSON.stringify(close));
-  await noOverflow();if(height===300)await page.screenshot({path:path.join(root,'docs/qa/device-chat-short.png')});return {send,close};
+  await noOverflow();if(height===300)await page.screenshot({path:path.join(out,'device-chat-short.png')});return {send,close};
  });
  await check('Chat returns keyboard focus after Escape',async()=>{
   await page.setViewportSize({width:390,height:844});await page.goto('http://127.0.0.1:5093/dashboard');await page.waitForLoadState('networkidle');await page.getByRole('button',{name:'Mở trợ lý LifeHub'}).click();await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Mở trợ lý LifeHub');
@@ -65,7 +65,7 @@ async function noOverflow(){const l=await layout();expect(l.scroll<=l.client+2,J
  await check('Toast readable width and close target',async()=>{
   await page.setViewportSize({width:390,height:844});await page.goto('http://127.0.0.1:5093/tai-lieu');await page.waitForLoadState('networkidle');await page.getByRole('button',{name:'Thêm tài liệu',exact:true}).click();await page.getByLabel('Tên tài liệu',{exact:true}).fill('Kiểm thử thông báo');
   await page.getByLabel('Hoặc dán nội dung').fill('Nội dung tài liệu dùng riêng để kiểm thử hiển thị thông báo trên màn hình hẹp.');await page.getByRole('button',{name:'Lưu tài liệu',exact:true}).click();
-  const toast=page.locator('[role=status]').filter({hasText:'Đã thêm tài liệu'});await toast.waitFor();const r=await toast.boundingBox();expect(r.width>=280&&r.width<=374,'Toast too narrow '+JSON.stringify(r));const close=await toast.getByRole('button',{name:'Đóng thông báo'}).boundingBox();expect(close.width>=44&&close.height>=44,'Toast close target too small');await page.screenshot({path:path.join(root,'docs/qa/device-toast-mobile.png')});await toast.getByRole('button',{name:'Đóng thông báo'}).click();await toast.waitFor({state:'hidden'});return r;
+  const toast=page.locator('[role=status]').filter({hasText:'Đã thêm tài liệu'});await toast.waitFor();const r=await toast.boundingBox();expect(r.width>=280&&r.width<=374,'Toast too narrow '+JSON.stringify(r));const close=await toast.getByRole('button',{name:'Đóng thông báo'}).boundingBox();expect(close.width>=44&&close.height>=44,'Toast close target too small');await page.screenshot({path:path.join(out,'device-toast-mobile.png')});await toast.getByRole('button',{name:'Đóng thông báo'}).click();await toast.waitFor({state:'hidden'});return r;
  });
 
  for(const route of pages)await check('390px dark '+route,async()=>{
@@ -81,7 +81,7 @@ async function noOverflow(){const l=await layout();expect(l.scroll<=l.client+2,J
   await noOverflow();const edit=page.locator('button[aria-label^="Sửa buổi học"]:visible').first();await edit.tap();await page.locator('#tkb-phong-hoc').waitFor();expect(await page.locator('#tkb-ten-mon').getAttribute('maxlength')==='100','Name limit missing');expect(await page.locator('#tkb-phong-hoc').getAttribute('maxlength')==='50','Room limit missing');await page.locator('#tkb-phong-hoc').fill('B201');
   await page.getByRole('button',{name:'Cập nhật',exact:true}).tap();await page.locator('#tkb-phong-hoc').waitFor({state:'hidden'});
   expect(await prisma.thoiKhoaBieu.count({where:{idNguoiDung:a.id,phongHoc:'B201'}})===1,'Room was not saved');
-  await page.screenshot({path:path.join(root,'docs/qa/device-timetable-touch.png')});
+  await page.screenshot({path:path.join(out,'device-timetable-touch.png')});
  });
  await check('Touch emulation: grouped money entry saves correct amount',async()=>{
   await page.goto('http://127.0.0.1:5093/tai-chinh');await page.waitForLoadState('networkidle');
@@ -94,5 +94,5 @@ async function noOverflow(){const l=await layout();expect(l.scroll<=l.client+2,J
  });
 
  const result={date:'2026-10-25',mode:'Production frontend + actual API + isolated PostgreSQL; viewport/touch emulation, not physical devices',testConfiguration:{globalRequestLimit:3000,reason:'Many reloads in a short visual audit; production rate limits remain unchanged',externalAICalls:0},checks,failures,errors};
- fs.writeFileSync(path.join(root,'docs/qa/2026-10-25-device-browser.json'),JSON.stringify(result,null,2));if(failures.length||errors.length)process.exitCode=1;console.log(JSON.stringify({checks:checks.length,failed:failures.length,errors}));
+ fs.writeFileSync(path.join(out,'2026-10-25-device-browser.json'),JSON.stringify(result,null,2));if(failures.length||errors.length)process.exitCode=1;console.log(JSON.stringify({checks:checks.length,failed:failures.length,errors}));
 } catch(e){console.error(e.stack);process.exitCode=1;}finally{if(browser)await browser.close();if(ids.length)await prisma.nguoiDung.deleteMany({where:{id:{in:ids}}});await prisma.$disconnect();server.close();}})();

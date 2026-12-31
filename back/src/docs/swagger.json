@@ -149,6 +149,34 @@
                 }
               }
             }
+          },
+          "resetAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "default": 0,
+            "description": "Mốc đặt lại do máy chủ cấp, lấy từ lần đọc gần nhất."
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "deletedAt"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1200
+                },
+                "deletedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },
@@ -186,6 +214,13 @@
                 "type": "object"
               }
             }
+          },
+          "resetAt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "default": 0,
+            "description": "Mốc đặt lại do máy chủ cấp, lấy từ lần đọc gần nhất."
           }
         }
       },
@@ -384,7 +419,7 @@
     },
     "/api/academic/mon-hoc": {
       "get": {
-        "summary": "Lấy danh sách môn học kèm điểm thành phần của sinh viên",
+        "summary": "Xem các môn và điểm tổng kết theo trường",
         "tags": [
           "Academic"
         ],
@@ -400,7 +435,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+            "description": "Lọc học kỳ hoặc bỏ trống để xem tất cả."
           }
         ]
       },
@@ -415,25 +450,60 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "properties": {
+                  "ten": {
+                    "type": "string"
+                  },
+                  "tinChi": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "hocKy": {
+                    "type": "string"
+                  },
+                  "tongKetDiem10": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "nullable": true
+                  },
+                  "tongKetDiem4": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "nullable": true
+                  },
+                  "tongKetDiemChu": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "A+",
+                      "A",
+                      "B+",
+                      "B",
+                      "C+",
+                      "C",
+                      "D+",
+                      "D",
+                      "F",
+                      null
+                    ]
+                  }
+                },
                 "required": [
                   "ten",
                   "tinChi",
                   "hocKy"
-                ],
-                "properties": {
-                  "ten": {
-                    "type": "string",
-                    "example": "Cơ sở dữ liệu"
-                  },
-                  "tinChi": {
-                    "type": "integer",
-                    "example": 3
-                  },
-                  "hocKy": {
-                    "type": "string",
-                    "example": "HK1 2024"
-                  }
-                }
+                ]
+              },
+              "example": {
+                "ten": "Cơ sở dữ liệu",
+                "tinChi": 3,
+                "hocKy": "HK1 2025-2026",
+                "tongKetDiem10": 8.8,
+                "tongKetDiem4": 3.5,
+                "tongKetDiemChu": "B+"
               }
             }
           }
@@ -442,7 +512,8 @@
           "201": {
             "description": "Tạo môn học thành công"
           }
-        }
+        },
+        "description": "Nhập ít nhất một điểm tổng kết theo thang 10, thang 4 hoặc điểm chữ."
       }
     },
     "/api/academic/gpa": {
@@ -453,7 +524,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Trả về gpa, tongTinChi, xepLoai"
+            "description": "GPA hệ 10, hệ 4, số tín chỉ đủ điều kiện và chi tiết theo môn."
           }
         },
         "parameters": [
@@ -463,7 +534,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+            "description": "Lọc học kỳ hoặc bỏ trống để xem tất cả."
+          },
+          {
+            "in": "query",
+            "name": "scale",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "9_level",
+                "8_level",
+                "5_level",
+                "custom"
+              ],
+              "default": "9_level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customTiers",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Bảng quy đổi ở dạng chuỗi JSON khi chọn custom."
           }
         ]
       }
@@ -486,9 +579,121 @@
             "schema": {
               "type": "string"
             },
-            "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+            "description": "Lọc học kỳ hoặc bỏ trống để xem tất cả."
+          },
+          {
+            "in": "query",
+            "name": "scale",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "9_level",
+                "8_level",
+                "5_level",
+                "custom"
+              ],
+              "default": "9_level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customTiers",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Bảng quy đổi ở dạng chuỗi JSON khi chọn custom."
+          },
+          {
+            "in": "query",
+            "name": "nguong",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            }
           }
         ]
+      }
+    },
+    "/api/academic/mon-hoc/import-batch": {
+      "post": {
+        "summary": "Nhập điểm tổng kết theo tên môn và học kỳ",
+        "tags": [
+          "Academic"
+        ],
+        "description": "Mỗi môn cần ít nhất một điểm tổng kết. Mặc định chỉ bổ sung cột còn trống. Khi người dùng xác nhận thay điểm, gửi replaceSummary = true. Cột bị bỏ qua giữ giá trị đã lưu. Muốn thay toàn bộ, gửi đủ ba cột và đặt null cho cột muốn xóa.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "ten",
+                        "tinChi",
+                        "hocKy"
+                      ],
+                      "properties": {
+                        "ten": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "tinChi": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "hocKy": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "tongKetDiem10": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10,
+                          "nullable": true
+                        },
+                        "tongKetDiem4": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 4,
+                          "nullable": true
+                        },
+                        "tongKetDiemChu": {
+                          "type": "string",
+                          "nullable": true,
+                          "example": "B+"
+                        },
+                        "replaceSummary": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kết quả từng dòng trong rowResults gồm số dòng row tính từ 1 và trạng thái status (created, filled, replaced, unchanged hoặc duplicate). Khi không có thay đổi, cả createdSubjects và updatedSubjects đều bằng 0."
+          },
+          "400": {
+            "description": "Dữ liệu môn hoặc điểm tổng kết không hợp lệ"
+          }
+        }
       }
     },
     "/api/academic/xuat-bang-diem": {
@@ -512,7 +717,29 @@
             "schema": {
               "type": "string"
             },
-            "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+            "description": "Lọc học kỳ hoặc bỏ trống để xem tất cả."
+          },
+          {
+            "in": "query",
+            "name": "scale",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "9_level",
+                "8_level",
+                "5_level",
+                "custom"
+              ],
+              "default": "9_level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customTiers",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Bảng quy đổi ở dạng chuỗi JSON khi chọn custom."
           }
         ]
       }
@@ -536,6 +763,18 @@
               "type": "string"
             },
             "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+          },
+          {
+            "name": "trangThai",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cho_xu_ly",
+                "hoan_thanh",
+                "dang_dien_hanh"
+              ]
+            }
           }
         ]
       },
@@ -581,6 +820,14 @@
                     "items": {
                       "$ref": "#/components/schemas/ChecklistStep"
                     }
+                  },
+                  "moTa": {
+                    "type": "string"
+                  },
+                  "idYeuCauTao": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$",
+                    "description": "Dùng lại mã khi gửi lại cùng một thao tác. Mỗi thao tác mới có mã riêng trong tài khoản."
                   }
                 }
               }
@@ -590,6 +837,12 @@
         "responses": {
           "201": {
             "description": "Tạo deadline thành công"
+          },
+          "200": {
+            "description": "Yêu cầu này đã được ghi. Trả lại bản ghi cùng cờ replayed = true."
+          },
+          "409": {
+            "description": "Mã đã dùng cho nội dung khác hoặc bản ghi đã xóa (CREATE_CONFLICT)."
           }
         }
       }
@@ -633,19 +886,44 @@
         ],
         "parameters": [
           {
-            "name": "page",
+            "name": "thang",
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 1
+              "minimum": 1,
+              "maximum": 12
             }
           },
           {
-            "name": "limit",
+            "name": "nam",
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 10
+              "minimum": 1000,
+              "maximum": 9999
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tuNgay",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "denNgay",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -667,10 +945,23 @@
             }
           },
           {
-            "name": "timKiem",
+            "name": "trang",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 21474836,
+              "default": 1
+            }
+          },
+          {
+            "name": "soLuong",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
             }
           }
         ],
@@ -678,7 +969,8 @@
           "200": {
             "description": "Danh sách giao dịch và thông tin phân trang"
           }
-        }
+        },
+        "description": "Nếu lọc theo tháng, cần truyền cả thang và nam. Ngày bắt đầu và kết thúc dùng dạng YYYY-MM-DD."
       },
       "post": {
         "summary": "Thêm giao dịch thu/chi mới",
@@ -691,16 +983,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "soTien",
-                  "loai",
-                  "danhMuc"
-                ],
                 "properties": {
-                  "soTien": {
-                    "type": "number",
-                    "example": 50000
-                  },
                   "loai": {
                     "type": "string",
                     "enum": [
@@ -709,14 +992,37 @@
                     ]
                   },
                   "danhMuc": {
-                    "type": "string",
-                    "example": "an_uong"
+                    "type": "string"
+                  },
+                  "soTien": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000000
                   },
                   "moTa": {
+                    "type": "string"
+                  },
+                  "ngayGiaoDich": {
+                    "type": "string"
+                  },
+                  "anhHoaDonHash": {
                     "type": "string",
-                    "example": "Ăn trưa cơm sườn"
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "choPhepTrungHoaDon": {
+                    "type": "boolean"
+                  },
+                  "idYeuCauTao": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$",
+                    "description": "Dùng lại mã khi gửi lại cùng một thao tác. Mỗi thao tác mới có mã riêng trong tài khoản."
                   }
-                }
+                },
+                "required": [
+                  "loai",
+                  "danhMuc",
+                  "soTien"
+                ]
               }
             }
           }
@@ -724,6 +1030,12 @@
         "responses": {
           "201": {
             "description": "Tạo giao dịch thành công"
+          },
+          "200": {
+            "description": "Yêu cầu này đã được ghi. Trả lại bản ghi cùng cờ replayed = true."
+          },
+          "409": {
+            "description": "Mã đã dùng cho nội dung khác hoặc bản ghi đã xóa (CREATE_CONFLICT). Kiểm tra cả cảnh báo trùng hóa đơn (RECEIPT_DUPLICATE)."
           }
         }
       }
@@ -810,6 +1122,14 @@
               "type": "string"
             },
             "description": "Lọc học kỳ; bỏ trống để xem tất cả. Deadline không gắn môn và lịch chưa xếp kỳ vẫn được giữ lại."
+          },
+          {
+            "name": "tuNgay",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ]
       },
@@ -824,17 +1144,44 @@
           }
         },
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
+                  "tenMon": {
+                    "type": "string"
+                  },
+                  "thu": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 8
+                  },
                   "hocKy": {
+                    "type": "string"
+                  },
+                  "gioBatDau": {
                     "type": "string",
-                    "maxLength": 100,
-                    "description": "Để trống nếu dùng chung các học kỳ."
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "gioKetThuc": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "phongHoc": {
+                    "type": "string"
+                  },
+                  "giangVien": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": [
+                  "tenMon",
+                  "thu",
+                  "gioBatDau",
+                  "gioKetThuc"
+                ]
               }
             }
           }
@@ -872,13 +1219,127 @@
                 "properties": {
                   "tinNhan": {
                     "type": "string",
-                    "example": "Hôm nay tôi có lịch học không?"
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "cheDo": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "du_lieu",
+                      "ai",
+                      "tai_lieu"
+                    ],
+                    "default": "du_lieu"
+                  },
+                  "chuDeTruoc": {
+                    "type": "string"
+                  },
+                  "dungAI": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "dongYGuiAI": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "dungDuLieuCaNhan": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "thangDiem": {
+                    "type": "object",
+                    "properties": {
+                      "scale": {
+                        "type": "string",
+                        "enum": [
+                          "9_level",
+                          "8_level",
+                          "5_level",
+                          "custom"
+                        ],
+                        "default": "9_level"
+                      },
+                      "customTiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  },
+                  "nguCanhTaiLieu": {
+                    "type": "object",
+                    "properties": {
+                      "idTaiLieu": {
+                        "type": "string"
+                      },
+                      "phamVi": {
+                        "type": "string",
+                        "enum": [
+                          "tat_ca",
+                          "tai_lieu"
+                        ]
+                      },
+                      "trang": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "doan": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
                   },
                   "lichSu": {
                     "type": "array",
+                    "maxItems": 6,
+                    "description": "Tối đa 8.000 ký tự cho cả lịch sử.",
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "vaiTro",
+                        "noiDung"
+                      ],
+                      "properties": {
+                        "vaiTro": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "bot"
+                          ]
+                        },
+                        "noiDung": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "coDuLieuCaNhan": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
                     }
+                  }
+                }
+              },
+              "examples": {
+                "lich": {
+                  "value": {
+                    "tinNhan": "Thứ hai tuần sau học môn gì?",
+                    "cheDo": "auto"
+                  }
+                },
+                "nganSach": {
+                  "value": {
+                    "tinNhan": "Ngân sách tháng trước còn bao nhiêu?",
+                    "cheDo": "auto"
+                  }
+                },
+                "gpa": {
+                  "value": {
+                    "tinNhan": "GPA HK1 2025-2026 hệ 4?",
+                    "cheDo": "du_lieu"
                   }
                 }
               }
@@ -888,8 +1349,15 @@
         "responses": {
           "200": {
             "description": "Câu trả lời từ Chatbot"
+          },
+          "400": {
+            "description": "Câu hỏi hoặc tùy chọn không hợp lệ, hoặc thiếu sự đồng ý cho chế độ AI."
+          },
+          "503": {
+            "description": "Dịch vụ AI chưa sẵn sàng."
           }
-        }
+        },
+        "description": "Tra cứu lịch học theo thứ hoặc ngày, GPA theo học kỳ và năm học, ngân sách theo tháng. Khi chọn chế độ AI, cần người dùng đồng ý gửi câu hỏi. Việc chia sẻ tóm tắt dữ liệu cá nhân có tùy chọn riêng."
       }
     },
     "/api/imports/preview": {
@@ -1016,7 +1484,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "hocKy",
+            "name": "ten",
             "required": true,
             "schema": {
               "type": "string"
@@ -1025,30 +1493,53 @@
         ],
         "responses": {
           "200": {
-            "description": "Thống kê dữ liệu thuộc học kỳ"
+            "description": "Phạm vi xóa và snapshot. soMonCoDiem đếm môn có điểm tổng kết. soDiemThanhPhan đếm điểm thành phần."
           }
         }
       }
     },
     "/api/hoc-ky": {
       "delete": {
-        "summary": "Xóa một học kỳ và toàn bộ dữ liệu học kỳ theo tùy chọn",
+        "summary": "Xóa học kỳ sau khi xác nhận phạm vi. Giữ công việc và giao dịch.",
         "tags": [
           "Semester"
-        ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "hocKy",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
         ],
         "responses": {
           "200": {
             "description": "Đã xóa học kỳ"
+          },
+          "409": {
+            "description": "Dữ liệu đã thay đổi. Cần xem trước và xác nhận lại."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ten",
+                  "xacNhan",
+                  "snapshot"
+                ],
+                "properties": {
+                  "ten": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "xacNhan": {
+                    "type": "string",
+                    "description": "Tên học kỳ nhập lại để xác nhận."
+                  },
+                  "snapshot": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Mã từ lần xem trước gần nhất."
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1079,7 +1570,7 @@
     },
     "/api/finance/danh-muc/{ma}": {
       "put": {
-        "summary": "Cập nhật tên, biểu tượng hoặc trạng thái hiển thị của danh mục",
+        "summary": "Đổi tên danh mục tài chính tùy chỉnh",
         "tags": [
           "Finance"
         ],
@@ -1097,10 +1588,36 @@
           "200": {
             "description": "Đã cập nhật danh mục"
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ten": {
+                    "type": "string",
+                    "maxLength": 50
+                  },
+                  "loai": {
+                    "type": "string",
+                    "enum": [
+                      "thu",
+                      "chi"
+                    ]
+                  }
+                },
+                "required": [
+                  "ten"
+                ]
+              }
+            }
+          }
         }
       },
       "delete": {
-        "summary": "Ẩn hoặc xóa danh mục tài chính tùy chỉnh",
+        "summary": "Xóa danh mục, chuyển giao dịch sang Khác và xóa các hạn mức liên quan",
         "tags": [
           "Finance"
         ],
@@ -1112,11 +1629,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "loai",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "thu",
+                "chi"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Đã xóa hoặc ẩn danh mục"
+            "description": "Đã chuyển giao dịch và xử lý hạn mức liên quan"
           }
         }
       }
@@ -1373,6 +1901,9 @@
           },
           "413": {
             "description": "Kích thước dữ liệu vượt giới hạn"
+          },
+          "409": {
+            "description": "Mốc đặt lại đã thay đổi. Tải lại trước khi đồng bộ."
           }
         }
       },
@@ -1383,7 +1914,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Đã xóa bản sao đồng bộ"
+            "description": "Đã đặt lại dữ liệu, trả về mốc resetAt mới."
           }
         }
       }
@@ -1424,6 +1955,9 @@
           },
           "413": {
             "description": "Kích thước vượt giới hạn"
+          },
+          "409": {
+            "description": "Mốc đặt lại đã thay đổi. Tải lại trước khi đồng bộ."
           }
         }
       },
@@ -1434,7 +1968,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Đã đặt lại dữ liệu gợi ý đồng bộ"
+            "description": "Đã đặt lại dữ liệu, trả về mốc resetAt mới."
           }
         }
       }
@@ -1507,6 +2041,1327 @@
           },
           "500": {
             "description": "Lỗi máy chủ khi tra cứu ngày lễ"
+          }
+        }
+      }
+    },
+    "/api/auth/quen-mat-khau": {
+      "post": {
+        "summary": "Yêu cầu liên kết đặt lại mật khẩu",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã nhận yêu cầu. Phản hồi chung để bảo vệ thông tin tài khoản."
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          }
+        }
+      }
+    },
+    "/api/auth/dat-lai-mat-khau": {
+      "post": {
+        "summary": "Đặt mật khẩu mới bằng liên kết trong thư",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$",
+                    "writeOnly": true
+                  },
+                  "matKhauMoi": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "email",
+                  "token",
+                  "matKhauMoi"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          }
+        }
+      }
+    },
+    "/api/auth/doi-email": {
+      "put": {
+        "summary": "Thay đổi email đăng nhập",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emailMoi": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "matKhau": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "emailMoi",
+                  "matKhau"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/auth/xoa-du-lieu": {
+      "post": {
+        "summary": "Xóa dữ liệu cá nhân và giữ tài khoản",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matKhau": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "matKhau"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/auth/xoa-tai-khoan": {
+      "post": {
+        "summary": "Xóa vĩnh viễn tài khoản cùng dữ liệu liên quan",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matKhau": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "matKhau"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/academic/mon-hoc/{id}": {
+      "put": {
+        "summary": "Cập nhật môn học và điểm tổng kết",
+        "tags": [
+          "Academic"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ten": {
+                    "type": "string"
+                  },
+                  "tinChi": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "hocKy": {
+                    "type": "string"
+                  },
+                  "tongKetDiem10": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "nullable": true
+                  },
+                  "tongKetDiem4": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "nullable": true
+                  },
+                  "tongKetDiemChu": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "A+",
+                      "A",
+                      "B+",
+                      "B",
+                      "C+",
+                      "C",
+                      "D+",
+                      "D",
+                      "F",
+                      null
+                    ]
+                  },
+                  "trangThai": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "completed",
+                      "inactive"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Xóa một môn học",
+        "tags": [
+          "Academic"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/academic/diem/{id}": {
+      "delete": {
+        "summary": "Xóa một điểm thành phần cũ",
+        "tags": [
+          "Academic"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      },
+      "put": {
+        "summary": "Đã ngừng hỗ trợ điểm thành phần",
+        "tags": [
+          "Academic"
+        ],
+        "deprecated": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "410": {
+            "description": "Đã ngừng hỗ trợ. Dùng điểm tổng kết trên môn học."
+          }
+        }
+      }
+    },
+    "/api/academic/diem": {
+      "post": {
+        "summary": "Đã ngừng hỗ trợ điểm thành phần",
+        "tags": [
+          "Academic"
+        ],
+        "deprecated": true,
+        "responses": {
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "410": {
+            "description": "Đã ngừng hỗ trợ. Dùng điểm tổng kết trên môn học."
+          }
+        }
+      }
+    },
+    "/api/academic/mon-hoc/{idMonHoc}/diem": {
+      "post": {
+        "summary": "Đã ngừng hỗ trợ điểm thành phần",
+        "tags": [
+          "Academic"
+        ],
+        "deprecated": true,
+        "parameters": [
+          {
+            "name": "idMonHoc",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "410": {
+            "description": "Đã ngừng hỗ trợ. Dùng điểm tổng kết trên môn học."
+          }
+        }
+      }
+    },
+    "/api/academic/mon-hoc/{idMonHoc}/du-doan": {
+      "post": {
+        "summary": "Đã ngừng hỗ trợ điểm thành phần",
+        "tags": [
+          "Academic"
+        ],
+        "deprecated": true,
+        "parameters": [
+          {
+            "name": "idMonHoc",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "410": {
+            "description": "Đã ngừng hỗ trợ. Dùng điểm tổng kết trên môn học."
+          }
+        }
+      }
+    },
+    "/api/deadline/{id}": {
+      "put": {
+        "summary": "Chỉnh sửa công việc và danh sách bước",
+        "tags": [
+          "Deadline"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tieuDe": {
+                    "type": "string",
+                    "example": "Nộp bài tập lớn"
+                  },
+                  "hanChot": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "doUuTien": {
+                    "type": "string",
+                    "enum": [
+                      "thap",
+                      "binh_thuong",
+                      "cao"
+                    ]
+                  },
+                  "idMonHoc": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "checklist": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "$ref": "#/components/schemas/ChecklistStep"
+                    }
+                  },
+                  "moTa": {
+                    "type": "string"
+                  },
+                  "trangThai": {
+                    "type": "string",
+                    "enum": [
+                      "cho_xu_ly",
+                      "hoan_thanh",
+                      "dang_dien_hanh"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Đưa công việc vào danh sách đã xóa",
+        "tags": [
+          "Deadline"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/deadline/{id}/hoan-thanh": {
+      "patch": {
+        "summary": "Đánh dấu công việc đã hoàn thành",
+        "tags": [
+          "Deadline"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/deadline/{id}/khoi-phuc": {
+      "patch": {
+        "summary": "Khôi phục công việc đã xóa",
+        "tags": [
+          "Deadline"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/deadline/cai-dat": {
+      "put": {
+        "summary": "Tự động đưa công việc đã hoàn thành vào danh sách đã xóa sau 24 giờ",
+        "tags": [
+          "Deadline"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tuDongXoaDeadline": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "tuDongXoaDeadline"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/finance/giao-dich/{id}": {
+      "put": {
+        "summary": "Sửa một giao dịch",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "loai": {
+                    "type": "string",
+                    "enum": [
+                      "thu",
+                      "chi"
+                    ]
+                  },
+                  "danhMuc": {
+                    "type": "string"
+                  },
+                  "soTien": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000000
+                  },
+                  "moTa": {
+                    "type": "string"
+                  },
+                  "ngayGiaoDich": {
+                    "type": "string"
+                  },
+                  "anhHoaDonHash": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "choPhepTrungHoaDon": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "409": {
+            "description": "Hóa đơn đã được sử dụng"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Xóa một giao dịch",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/finance/giao-dich-nhom": {
+      "get": {
+        "summary": "Xem giao dịch theo nhóm",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "name": "thang",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "nam",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 9999
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tuNgay",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "denNgay",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "loai",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "thu",
+                "chi"
+              ]
+            }
+          },
+          {
+            "name": "danhMuc",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        },
+        "description": "Nếu lọc theo tháng, cần truyền cả thang và nam. Ngày bắt đầu và kết thúc dùng dạng YYYY-MM-DD."
+      }
+    },
+    "/api/finance/danh-muc/{ma}/tac-dong": {
+      "get": {
+        "summary": "Xem tác động trước khi xóa danh mục",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "name": "ma",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "loai",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "thu",
+                "chi"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/finance/ngan-sach": {
+      "get": {
+        "summary": "Xem ngân sách theo tháng",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "name": "thang",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "nam",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 9999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      },
+      "post": {
+        "summary": "Đặt hoặc cập nhật hạn mức chi trong tháng",
+        "tags": [
+          "Finance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "danhMuc": {
+                    "type": "string"
+                  },
+                  "soTienToiDa": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000000
+                  },
+                  "thang": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "nam": {
+                    "type": "integer",
+                    "minimum": 1000,
+                    "maximum": 9999
+                  }
+                },
+                "required": [
+                  "danhMuc",
+                  "soTienToiDa",
+                  "thang",
+                  "nam"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/thoi-khoa-bieu/{id}": {
+      "put": {
+        "summary": "Sửa lịch học lặp",
+        "tags": [
+          "Timetable"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tenMon": {
+                    "type": "string"
+                  },
+                  "thu": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 8
+                  },
+                  "hocKy": {
+                    "type": "string"
+                  },
+                  "gioBatDau": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "gioKetThuc": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "phongHoc": {
+                    "type": "string"
+                  },
+                  "giangVien": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "409": {
+            "description": "Buổi học trùng giờ"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Xóa lịch học lặp",
+        "tags": [
+          "Timetable"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/thoi-khoa-bieu/{id}/dieu-chinh": {
+      "put": {
+        "summary": "Nghỉ hoặc đổi một buổi học",
+        "tags": [
+          "Timetable"
+        ],
+        "description": "Khi đổi buổi, cần ngày mới, giờ bắt đầu và giờ kết thúc.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ngayGoc": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "loai": {
+                    "type": "string",
+                    "enum": [
+                      "nghi",
+                      "doi"
+                    ]
+                  },
+                  "ngayMoi": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "gioBatDau": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "gioKetThuc": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "phongHoc": {
+                    "type": "string"
+                  },
+                  "giangVien": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ngayGoc",
+                  "loai"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "409": {
+            "description": "Buổi học trùng giờ"
+          }
+        }
+      }
+    },
+    "/api/thoi-khoa-bieu/dieu-chinh/{idDieuChinh}": {
+      "delete": {
+        "summary": "Hủy điều chỉnh một buổi học",
+        "tags": [
+          "Timetable"
+        ],
+        "parameters": [
+          {
+            "name": "idDieuChinh",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          },
+          "409": {
+            "description": "Buổi học trùng giờ"
+          }
+        }
+      }
+    },
+    "/api/thoi-khoa-bieu/xoa-nhieu": {
+      "post": {
+        "summary": "Xóa các lịch đã chọn",
+        "tags": [
+          "Timetable"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/thong-bao/test-cron/deadline": {
+      "post": {
+        "summary": "Thử tác vụ nhắc hạn nộp",
+        "tags": [
+          "Notification"
+        ],
+        "description": "Có thể gửi email thật. Môi trường production chỉ mở đường dẫn khi ALLOW_TEST_CRON=true.",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
+          }
+        }
+      }
+    },
+    "/api/thong-bao/test-cron/ngan-sach": {
+      "post": {
+        "summary": "Thử tác vụ nhắc ngân sách",
+        "tags": [
+          "Notification"
+        ],
+        "description": "Có thể gửi email thật. Môi trường production chỉ mở đường dẫn khi ALLOW_TEST_CRON=true.",
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Cần đăng nhập"
+          },
+          "404": {
+            "description": "Tài nguyên không tồn tại hoặc không khả dụng"
           }
         }
       }

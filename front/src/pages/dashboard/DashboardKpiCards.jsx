@@ -1,3 +1,4 @@
+import { gpaForDisplay } from '../../utils/gradeScale';
 import { t as tr } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
 import { Link } from 'react-router-dom';
@@ -6,14 +7,14 @@ import { dinhDangTien } from '../../utils/formatters';
 
 export default function DashboardKpiCards({ gpa, gpaHe4, displayMode = 'both', deadlinesSapToi = [], thongKeTaiChinh, deadlineUnavailable, semester }) {
   useLanguage();
-  const prefer4 = displayMode === '4' && gpaHe4 != null;
+  const selected = gpaForDisplay(displayMode, gpa, gpaHe4);
   const cards = [
     {
       to: '/mon-hoc',
       title: `GPA ${semester ? 'học kỳ' : 'tích lũy'}`,
-      value: gpa == null ? '—' : prefer4 ? Number(gpaHe4).toFixed(2) : Number(gpa).toFixed(2),
-      unit: gpa == null ? '' : (prefer4 ? '/ 4' : '/ 10'),
-      hint: gpa == null ? 'Chưa có điểm' : '',
+      value: selected.value == null ? '—' : Number(selected.value).toFixed(2),
+      unit: selected.value == null ? '' : '/ ' + selected.scale,
+      hint: selected.value == null ? selected.empty : '',
       Icon: GraduationCap,
       cardBorder: 'border-blue-200 dark:border-blue-800/60 hover:border-blue-400 dark:hover:border-blue-500',
       cardGlow: 'hover:shadow-blue-500/15',

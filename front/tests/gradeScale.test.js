@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calcSubjectAverage10,
+  gpaForDisplay, calcSubjectAverage10,
   toGpa4,
   toLetterGrade,
   convertInputTo10,
@@ -269,4 +269,24 @@ test('calcOverallGpa rounds half-cent IEEE-754 boundary (7.02*1 + 9.39*5)/6 = 8.
   assert.equal(classifyGpa4(ov4.gpa4), 'Xuất sắc');
   assert.equal(roundGpa(3.5949), 3.59);
   assert.equal(classifyGpa4(3.5949), 'Giỏi');
+});
+
+test('LH09–11: preference versions, missing scales, zero and supported custom letters', () => {
+  const old = globalThis.localStorage, data = new Map();
+  globalThis.localStorage = { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v) };
+  try {
+    for (const scaleId of ['5_level', '8_level', '9_level']) {
+      saveGradePrefs({scaleId}, 7);
+      assert.equal(loadGradePrefs(7).scaleId,scaleId);
+      assert.equal(loadGradePrefs(8).scaleId,'9_level');
+    }
+  } finally { globalThis.localStorage = old; }
+  assert.equal(gpaForDisplay('letter',null,2.5).value,2.5);
+  assert.equal(gpaForDisplay('10',null,2.5).value,null);
+  assert.equal(gpaForDisplay('10',0,0).value,0);
+  const tiers = Array.from({length:21},(_,i)=>({letter:String.fromCharCode(65+i),min10:i/2,gpa4:i/5}));
+  assert.equal(validateCustomTiers(tiers.slice(0,20)).valid,true);
+  assert.equal(validateCustomTiers(tiers).valid,false);
+  assert.equal(validateCustomTiers([tiers[0],{...tiers[1],letter:'XS'}]).valid,false);
+  assert.equal(validateCustomTiers([tiers[0],{...tiers[1],letter:'A+'}]).valid,true);
 });

@@ -88,3 +88,25 @@ test('rereading with preserveDraft keeps edited rows when local or AI read fails
  assert.equal(job.snapshot().rows[0].tenMon,'Toán');
  job.dispose();
 });
+
+test('an empty or failed online scan falls back locally, but cancelling never restarts OCR', async () => {
+  const row = { tenMon: 'Toán', thu: 2, gioBatDau: '08:00', gioKetThuc: '09:00' };
+  let localReads = 0;
+  const job = createTimetableImportJob(async (_file, { knownSubjects }) => {
+    localReads++;
+    assert.deepEqual(knownSubjects, ['Toán']);
+    return { rows: [row], text: 'Toán' };
+  }, urls());
+  const file = { name: 'schedule.png' };
+  for (const scan of [async () => ({ rows: [] }), async () => { throw Error('offline'); }]) {
+    assert.equal(await job.startWithAI(file, 'HK1', scan, ['Toán']), true);
+    assert.deepEqual(job.snapshot().rows, [row]);
+  }
+  let rejectScan;
+  const pending = job.startWithAI(file, 'HK1', () => new Promise((_, reject) => { rejectScan = reject; }));
+  job.cancel();
+  rejectScan(Error('cancelled'));
+  assert.equal(await pending, false);
+  assert.equal(localReads, 2);
+  job.dispose();
+});

@@ -317,11 +317,12 @@ async function xuatBangDiemPDF(req, res) {
     const idNguoiDung = req.user.id;
 
     const nguoiDung = await prisma.nguoiDung.findUnique({ where: { id: idNguoiDung } });
+    const semester = normalizeSemester(req.query.hocKy);
     const monHocs = filterSemester(await prisma.monHoc.findMany({
       where: { idNguoiDung },
       include: { diems: true },
       orderBy: { hocKy: 'asc' },
-    }), req.query.hocKy);
+    }), semester);
 
     // Tính điểm từng môn (thang 10, hệ 4 và điểm chữ theo quy chuẩn chọn, đồng bộ giữa tổng kết và thành phần)
     const gpaSummary = tinhGPAService(monHocs, scaleId, customTiers);
@@ -350,25 +351,31 @@ async function xuatBangDiemPDF(req, res) {
 
     const startX = 40;
     const colWidths = [200, 48, 82, 70, 95];
-    doc.fontSize(10).font('FontViet-Bold');
-    let y = doc.y;
-    ['Môn học', 'Tín chỉ', 'Học kỳ', 'Thang 10', 'Hệ 4 / Chữ'].forEach((h, i) => {
-      const x = startX + colWidths.slice(0, i).reduce((a, b) => a + b, 0);
-      doc.text(h, x, y, { width: colWidths[i] });
-    });
-    doc.moveDown(0.5);
-    doc.font('FontViet');
+    const bottom = doc.page.height - doc.page.margins.bottom;
+    const rowHeight = cells => Math.max(...cells.map((text, i) =>
+      doc.heightOfString(text, { width: colWidths[i] - 6 }))) + 6;
+    function drawRow(cells) {
+      const y = doc.y;
+      const height = rowHeight(cells);
+      let x = startX;
+      cells.forEach((text, i) => {
+        doc.text(text, x, y, { width: colWidths[i] - 6 });
+        x += colWidths[i];
+      });
+      doc.y = y + height;
+    }
+    function drawHeader() {
+      doc.fontSize(10).font('FontViet-Bold');
+      drawRow(['Môn học', 'Tín chỉ', 'Học kỳ', 'Thang 10', 'Hệ 4 / Chữ']);
+      doc.font('FontViet');
+    }
+    drawHeader();
 
     hangMonHoc.forEach((mon) => {
-      y = doc.y;
-      if (y > 740) {
-        doc.addPage();
-        y = doc.y;
-      }
       const r = mon.resolved;
       const col10 = r.diem10 !== null ? r.diem10.toFixed(2) : (r.sourceMode === 'tong_ket' ? 'Chưa có' : '-');
       const col4 = r.diem4 !== null
-        ? `${r.diem4.toFixed(1)}${r.diemChu ? ` (${r.diemChu})` : ''}`
+        ? `${r.diem4.toFixed(2)}${r.diemChu ? ` (${r.diemChu})` : ''}`
         : (r.diemChu || '-');
       const note = !r.includedInGpa ? ' [Không tính GPA]' : '';
       const rowData = [
@@ -378,13 +385,11 @@ async function xuatBangDiemPDF(req, res) {
         col10,
         col4,
       ];
-      let maxY = y;
-      rowData.forEach((val, i) => {
-        const x = startX + colWidths.slice(0, i).reduce((a, b) => a + b, 0);
-        doc.text(val, x, y, { width: colWidths[i] });
-        if (doc.y > maxY) maxY = doc.y;
-      });
-      doc.y = maxY + 6;
+      if (doc.y + rowHeight(rowData) > bottom) {
+        doc.addPage();
+        drawHeader();
+      }
+      drawRow(rowData);
     });
 
     const scope10 = gpaSummary.credits10 > 0 && gpaSummary.credits10 < gpaSummary.gpaEligibleCredits
@@ -394,10 +399,16 @@ async function xuatBangDiemPDF(req, res) {
       ? ` (trên ${gpaSummary.credits4}/${gpaSummary.gpaEligibleCredits} tín chỉ)`
       : '';
 
-    doc.moveDown();
-    doc.font('FontViet-Bold').fontSize(12).text(`GPA tích lũy (thang 10): ${gpaSummary.hasScale10Grades ? `${gpaSummary.gpa}${scope10}` : 'Chưa có dữ liệu'}`);
-    doc.text(`GPA tích lũy (hệ 4): ${gpaSummary.hasScale4Grades ? `${gpaSummary.gpaHe4}${scope4}` : 'Chưa có dữ liệu'}`);
-    doc.text(`Tổng số tín chỉ tính GPA: ${gpaSummary.gpaEligibleCredits}`);
+    const label = semester ? `GPA học kỳ ${semester}` : 'GPA tích lũy';
+    const summary = [
+      `${label} (thang 10): ${gpaSummary.hasScale10Grades ? `${gpaSummary.gpa}${scope10}` : 'Chưa có dữ liệu'}`,
+      `${label} (hệ 4): ${gpaSummary.hasScale4Grades ? `${gpaSummary.gpaHe4}${scope4}` : 'Chưa có dữ liệu'}`,
+      `Tổng số tín chỉ tính GPA: ${gpaSummary.gpaEligibleCredits}`,
+    ].join('\n');
+    doc.font('FontViet-Bold').fontSize(12);
+    const width = doc.page.width - startX - doc.page.margins.right;
+    if (doc.y + 10 + doc.heightOfString(summary, { width }) > bottom) doc.addPage();
+    doc.text(summary, startX, doc.y + 10, { width });
 
     doc.end();
   } catch (error) {
@@ -466,7 +477,7 @@ async function nhapHangLoatMonVaDiem(req, res) {
       });
     }
 
-    const subjectKey = (ten, hocKy) => `${ten.normalize('NFC').toLocaleLowerCase('vi')}::${normalizeSemester(hocKy).normalize('NFC').toLocaleLowerCase('vi')}`;
+    const subjectKey = (ten, hocKy) => `${ten.trim().normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('vi')}::${normalizeSemester(hocKy).normalize('NFC').toLocaleLowerCase('vi')}`;
     const gradeKey = (label) => String(label || '').trim().normalize('NFC').toLocaleLowerCase('vi');
 
     const summary = await serializable(prisma, async (tx) => {
@@ -484,8 +495,17 @@ async function nhapHangLoatMonVaDiem(req, res) {
       let createdGrades = 0;
       let skippedGrades = 0;
 
-      for (const item of sanitized) {
+      const rowResults = [];
+      const seen = new Set();
+      for (const [index, item] of sanitized.entries()) {
         const key = subjectKey(item.ten, item.hocKy);
+        const result = { row: index + 1, ten: item.ten, hocKy: item.hocKy, status: 'unchanged' };
+        rowResults.push(result);
+        if (seen.has(key)) {
+          result.status = 'duplicate';
+          continue;
+        }
+        seen.add(key);
         let subject = existingMap.get(key);
         const hasSummaryInput =
           item.summary.tongKetDiem10 != null ||
@@ -497,6 +517,7 @@ async function nhapHangLoatMonVaDiem(req, res) {
             include: { diems: true },
           });
           existingMap.set(key, subject);
+          result.status = 'created';
           createdSubjects++;
           savedSemesters.add(subject.hocKy);
           if (hasSummaryInput) summarySavedIds.add(subject.id);
@@ -514,7 +535,8 @@ async function nhapHangLoatMonVaDiem(req, res) {
                   .filter((field) => subject[field] == null && item.partialSummary[field] != null)
                   .map((field) => [field, item.partialSummary[field]])
               );
-          if (Object.keys(updateData).length > 0) {
+          if (Object.entries(updateData).some(([field, value]) => subject[field] !== value)) {
+            result.status = item.replaceSummary ? 'replaced' : 'filled';
             subject = await tx.monHoc.update({
               where: { id: subject.id },
               data: updateData,
@@ -564,12 +586,13 @@ async function nhapHangLoatMonVaDiem(req, res) {
           }
           if (addedForThisSubject > 0 && existingIds.has(subject.id)) {
             updatedSubjectIds.add(subject.id);
+            if (result.status === 'unchanged') result.status = 'filled';
           }
         }
       }
 
       return {
-        createdSubjects,
+        rowResults, createdSubjects,
         updatedSubjects: updatedSubjectIds.size,
         summarySubjects: summarySavedIds.size,
         createdGrades,
@@ -579,7 +602,8 @@ async function nhapHangLoatMonVaDiem(req, res) {
       };
     });
 
-    return res.status(201).json({ message: 'Đã lưu danh sách môn học và điểm số.', ...summary });
+    const changed = summary.createdSubjects + summary.updatedSubjects > 0;
+    return res.status(201).json({ message: changed ? 'Đã lưu danh sách môn học và điểm số.' : 'Không có thay đổi. Điểm hiện có được giữ nguyên.', ...summary });
   } catch (error) {
     logError('[academic]', error);
     return res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Chưa lưu được danh sách môn học.' });

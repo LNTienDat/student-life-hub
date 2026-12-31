@@ -13,6 +13,7 @@ export function saveDraft(storage,userId,name,value) {
     else storage.setItem(draftKey(userId,name),JSON.stringify({version:1,userId,savedAt:Date.now(),value}));
   }catch { /* Storage may be unavailable; the in-memory editor remains usable. */ }
 }
-export function clearDrafts(storage) {
-  try { for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key?.startsWith(prefix))storage.removeItem(key);} }catch { /* Private mode. */ }
+export function clearDrafts(storage, userId = null) {
+  const scope = userId == null ? prefix : draftKey(userId, '');
+  try { for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key?.startsWith(scope))storage.removeItem(key);} }catch { /* Private mode. */ }
 }

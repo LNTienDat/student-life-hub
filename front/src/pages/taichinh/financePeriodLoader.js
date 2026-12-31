@@ -9,18 +9,27 @@ export function createFinancePeriodLoader({
   const inFlight = new Map();
 
   function dedupedCall(flightKey, fn, signal) {
-    if (inFlight.has(flightKey)) {
-      return inFlight.get(flightKey);
+    let flight = inFlight.get(flightKey);
+    if (!flight || flight.controller.signal.aborted) {
+      const controller = new AbortController();
+      flight = { controller, subscribers: 0 };
+      flight.promise = Promise.resolve()
+        .then(() => {
+          controller.signal.throwIfAborted();
+          return fn(controller.signal);
+        })
+        .finally(() => {
+          if (inFlight.get(flightKey) === flight) inFlight.delete(flightKey);
+        });
+      inFlight.set(flightKey, flight);
     }
-    const promise = Promise.resolve()
-      .then(() => fn(signal))
-      .finally(() => {
-        if (inFlight.get(flightKey) === promise) {
-          inFlight.delete(flightKey);
-        }
-      });
-    inFlight.set(flightKey, promise);
-    return promise;
+    // Each view can leave independently while another still needs this request.
+    flight.subscribers++;
+    signal.addEventListener('abort', () => {
+      flight.subscribers--;
+      if (flight.subscribers === 0) flight.controller.abort();
+    }, { once: true });
+    return flight.promise;
   }
 
   function initialBlock(cacheKey) {
@@ -55,11 +64,11 @@ export function createFinancePeriodLoader({
       const flightKey = `${blockName}:${requestKey}`;
       dedupedCall(flightKey, fetcher, controller.signal)
         .then((res) => {
+          if (controller.signal.aborted || !isActive(requestKey)) return;
           const data = extract(res);
           if (data !== undefined && data !== null) {
             setCache(cacheKey, data);
           }
-          if (!isActive(requestKey)) return;
           onBlockUpdate(blockName, { data, loading: false, error: '' }, requestKey);
         })
         .catch((err) => {

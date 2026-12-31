@@ -70,10 +70,12 @@ function loadModel(userId, explicitStorage) {
   }
 }
 
-function saveModel(userId, model, store) {
+function saveModel(userId, model, store, synced = false) {
   if (!store || !isValidUserId(userId)) return false;
   try {
-    store.setItem(edgeStorageKey(userId), JSON.stringify(model.serialize(userId)));
+    const value = model.serialize(userId);
+    if (!synced) value.updatedAt = Date.now();
+    store.setItem(edgeStorageKey(userId), JSON.stringify(value));
     return true;
   } catch {
     // QuotaExceededError or security error: fail safely without breaking forms.
@@ -303,7 +305,7 @@ export function exportEdgeModel(userId, storage = null) {
   if (!isValidUserId(userId)) return null;
   const { model } = loadModel(userId, storage);
   const stats = model.getStats();
-  if (stats.totalSamples === 0 && stats.vocabSize === 0) return null;
+  if (stats.totalSamples === 0 && stats.vocabSize === 0 && !model.serialize(userId).resetAt) return null;
   return model.serialize(userId);
 }
 
@@ -333,7 +335,8 @@ export function mergeEdgeModels(localSerialized, remoteSerialized, userId) {
   const remoteUpdated = Number.isFinite(remoteSerialized?.updatedAt) ? remoteSerialized.updatedAt : 0;
   const remoteResetAt = Number.isFinite(Number(remoteSerialized?.resetAt)) ? Number(remoteSerialized.resetAt) : 0;
 
-  if (remoteResetAt > 0 && localUpdated <= remoteResetAt) {
+  if (localNorm.resetAt > remoteResetAt) return { model: localNorm, changedLocal: false, needsPush: false };
+  if (remoteResetAt > localNorm.resetAt) {
     return {
       model: remoteNorm,
       changedLocal: true,
@@ -363,7 +366,7 @@ export function mergeEdgeModels(localSerialized, remoteSerialized, userId) {
   const model = createEdgeModel({
     version: 1,
     userId: isValidUserId(userId) ? userId : null,
-    tasks: mergedTasks,
+    tasks: mergedTasks, resetAt: remoteResetAt, updatedAt: Math.max(localUpdated, remoteUpdated),
   }).serialize(isValidUserId(userId) ? userId : null);
 
   return {
@@ -378,7 +381,7 @@ export function replaceEdgeModelFromSync(userId, serialized, storage = null) {
   if (!store || !isValidUserId(userId) || !serialized || typeof serialized !== 'object') return false;
   try {
     const model = createEdgeModel(serialized);
-    const ok = saveModel(userId, model, store);
+    const ok = saveModel(userId, model, store, true);
     if (ok) notifyListeners(userId, { source: 'sync' });
     return ok;
   } catch {

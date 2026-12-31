@@ -7,6 +7,16 @@ const { validateChecklist } = require('./checklist');
 const prisma = require('../../prismaClient');
 const { DEADLINE } = require('../../constants');
 
+const { fingerprint, replay } = require('../../utils/creationRequest');
+const { validateExam } = require('./deadlineMeta');
+function creationHash(row) {
+  return fingerprint({
+    tieuDe: row.tieuDe.trim(), moTa: row.moTa?.trim() || '', hanChot: row.hanChot,
+    checklist: row.checklist ?? [], idMonHoc: row.idMonHoc ? Number(row.idMonHoc) : null,
+    doUuTien: row.doUuTien || DEADLINE.MAC_DINH_DO_UU_TIEN,
+  });
+}
+
 // Thêm deadline mới
 async function themDeadline(req, res) {
   try {
@@ -40,6 +50,8 @@ async function themDeadline(req, res) {
       }
     }
 
+    validateExam(moTa, hanChotDate, hanChot);
+    const dauVanTayTao = idYeuCauTao && creationHash({ ...req.body, hanChot: hanChotDate });
     const deadline = await prisma.deadline.create({
       data: {
         tieuDe: tieuDe?.trim(),
@@ -49,14 +61,14 @@ async function themDeadline(req, res) {
         idMonHoc: idMonHoc ? parseInt(idMonHoc) : null,
         doUuTien: doUuTien || DEADLINE.MAC_DINH_DO_UU_TIEN,
         idNguoiDung,
-        idYeuCauTao,
+        idYeuCauTao, dauVanTayTao,
       },
     }).catch((error) => {
       if (!idYeuCauTao || error.code !== 'P2002') throw error;
       // A previous or concurrent attempt can have committed before its response arrived.
       return prisma.deadline.findUniqueOrThrow({
         where: { idNguoiDung_idYeuCauTao: { idNguoiDung, idYeuCauTao } },
-      }).then((existing) => ({ ...existing, replayed: true }));
+      }).then(existing => replay(existing, dauVanTayTao, existing.dauVanTayTao ?? creationHash(existing)));
     });
 
     if (deadline.replayed) {
@@ -65,6 +77,7 @@ async function themDeadline(req, res) {
     }
     res.status(201).json({ message: 'Thêm deadline thành công', deadline });
   } catch (error) {
+    if (error.code === 'CREATE_CONFLICT') return res.status(409).json({ message: error.message, code: error.code, existingId: error.existingId });
     logError('[deadline]', error);
     res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Lỗi server' });
   }
@@ -137,7 +150,7 @@ async function suaDeadline(req, res) {
         doUuTien,
         trangThai,
         idMonHoc: idMonHoc !== undefined ? (idMonHoc ? parseInt(idMonHoc) : null) : undefined,
-      });
+      }, hanChot);
     res.json({ message: 'Cập nhật thành công', deadline });
   } catch (error) {
     logError('[deadline]', error);

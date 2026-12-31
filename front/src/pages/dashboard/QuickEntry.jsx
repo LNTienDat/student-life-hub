@@ -1,3 +1,4 @@
+import { creationId } from '../../utils/creationRequest';
 import { t as tr } from '../../i18n/language';
 import useLanguage from '../../hooks/useLanguage';
 import CloseButton from '../../components/CloseButton';
@@ -38,6 +39,7 @@ export default function QuickEntry({ kind, onClose }) {
   const [due,setDue]=useSessionDraft('quick:'+kind+':due',defaultDeadlineDate);
   const [values,setValues]=useSessionDraft('quick:'+kind+':fields',{});
   const [expenseCategory,setExpenseCategory]=useSessionDraft('quick:'+kind+':category','an_uong');
+  const [expenseRequest, setExpenseRequest] = useSessionDraft('quick:expense:request', null);
   const [deadlineRequestId, setDeadlineRequestId] = useSessionDraft('quick:deadline:request-id', null);
   useEffect(() => {
     formRef.current?.scrollIntoView({ block: 'nearest' });
@@ -94,10 +96,7 @@ export default function QuickEntry({ kind, onClose }) {
       if (kind === 'deadline') {
         const dueIso = deadlineToISO(form.due);
         const priority = values.priority || form.priority || 'binh_thuong';
-        const requestId = deadlineRequestId ?? Array.from(
-          crypto.getRandomValues(new Uint8Array(16)),
-          (byte) => byte.toString(16).padStart(2, '0'),
-        ).join('');
+        const requestId = deadlineRequestId ?? creationId();
         setDeadlineRequestId(requestId);
         const response = await deadlineService.themDeadline({
           tieuDe: form.title,
@@ -124,8 +123,11 @@ export default function QuickEntry({ kind, onClose }) {
       if (kind === 'expense' && !validDong(form.amount)) throw new Error(moneyError);
       if (kind === 'expense') {
         const chosenCategory = expenseCategory || form.category;
-        await financeService.themGiaoDich({ loai: 'chi', danhMuc: chosenCategory, soTien: Number(form.amount), moTa: form.title, ngayGiaoDich: new Date().toISOString() });
-        if (user?.id && String(form.title || '').trim()) {
+        const request = expenseRequest ?? { idYeuCauTao: creationId(), ngayGiaoDich: new Date().toISOString() };
+        setExpenseRequest(request);
+        const response = await financeService.themGiaoDich({ loai: 'chi', danhMuc: chosenCategory, soTien: Number(form.amount), moTa: form.title, ...request });
+        replayed = response.data.replayed === true;
+        if (!replayed && user?.id && String(form.title || '').trim()) {
           trainFinanceSample({
             userId: user.id,
             loai: 'chi',
@@ -137,14 +139,14 @@ export default function QuickEntry({ kind, onClose }) {
           });
         }
       }
-      hienToast('success', replayed ? 'Deadline đã được lưu từ lần trước.' : 'Đã lưu. Dữ liệu đang được cập nhật.');
-      setValues({});setDue(defaultDeadlineDate());setExpenseCategory('an_uong');setDeadlineRequestId(null);
+      hienToast('success', replayed ? 'Dữ liệu đã được lưu từ lần trước.' : 'Đã lưu. Dữ liệu đang được cập nhật.');
+      setValues({});setDue(defaultDeadlineDate());setExpenseCategory('an_uong');setDeadlineRequestId(null); setExpenseRequest(null);
       onClose();
     } catch (err) { setError(err.response?.data?.message || err.message || 'Chưa lưu được, vui lòng thử lại.'); }
     finally { saveLock.current = false; setBusy(false); }
   }
   function handleClose() {
-    setDeadlineRequestId(null);
+    setDeadlineRequestId(null); setExpenseRequest(null);
     onClose();
   }
   return <form ref={formRef} onSubmit={submit} onChange={event=>{const field=event.target.name;if(field&&field!=='category'&&field!=='amount'&&field!=='priority')setValues(previous=>({...previous,[field]:event.target.value}));}} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/60 dark:bg-slate-800 sm:p-5" aria-label={tr("Thêm nhanh")}>

@@ -110,10 +110,10 @@ function Dashboard() {
     const sources = [
       gradePrefs.scaleId === 'custom'
         ? ['gpa', () => academicService.layDanhSachMonHoc(semester), (r) => {
-          const ov = calcOverallGpa(r.data.monHocs || [], 'custom');
+          const ov = calcOverallGpa(r.data.monHocs || [], 'custom', gradePrefs.customTiers);
           return ov.hasGrades ? { gpa: ov.gpa10, gpaHe4: ov.gpa4 } : null;
         }]
-        : ['gpa', () => academicService.tinhGPA(semester, gradePrefs.scaleId), (r) => r.data.hasGrades === false ? null : { gpa: r.data.gpa, gpaHe4: r.data.gpaHe4 }],
+        : ['gpa', () => academicService.tinhGPA(semester, gradePrefs.scaleId), (r) => r.data.hasGrades === false ? null : { gpa: r.data.hasScale10Grades === false ? null : r.data.gpa, gpaHe4: r.data.hasScale4Grades === false ? null : r.data.gpaHe4 }],
       ['deadlinesSapToi', () => deadlineService.layDeadlineSapToi(7, semester), (r) => r.data.deadlines || []],
       ['thongKeTaiChinh', () => financeService.layThongKe(), (r) => r.data],
     ];
@@ -126,7 +126,7 @@ function Dashboard() {
       }
     })).then(() => { if (active) update((previous) => ({ ...previous, done: true })); });
     return () => { active = false; };
-  }, [queryKey, semester, gradePrefs.scaleId, user?.id]);
+  }, [queryKey, semester, gradePrefs.scaleId, gradePrefs.customTiers, user?.id]);
 
   return (
     <div className="w-full min-w-0 space-y-6">

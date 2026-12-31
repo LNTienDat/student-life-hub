@@ -7,166 +7,78 @@ function exceedPayloadSize(value) {
   return Buffer.byteLength(JSON.stringify(value), 'utf8') > MAX_SYNC_PAYLOAD_BYTES;
 }
 
-async function getSm2Deck(req, res) {
-  try {
-    const row = await prisma.boTheOnTap.findUnique({
-      where: { idNguoiDung: req.user.id },
-    });
+function decode(row, userId, deck) {
+  if (!row) return null;
+  const common = { version: row.phienBan, userId, updatedAt: row.capNhatLuc.getTime() };
+  if (deck) {
+    const raw = Array.isArray(row.cacThe) ? { cards: row.cacThe } : row.cacThe || {};
+    return { ...common, cards: raw.cards || [], deleted: raw.deleted || [], totalReviews: row.tongLuotOn, resetAt: raw.resetAt || 0 };
+  }
+  const { __resetAt = 0, ...tasks } = row.duLieu || {};
+  return { ...common, tasks, resetAt: __resetAt };
+}
 
-    if (!row) {
-      return res.json({ deck: null });
+function mergeCards(previous, input) {
+  // A late PUT must also respect deletions made since the device's last GET.
+  const removed = new Map();
+  for (const d of [...(previous?.deleted || []), ...input.deleted]) {
+    removed.set(d.key, Math.max(removed.get(d.key) || 0, Date.parse(d.deletedAt)));
+  }
+  const kept = new Map();
+  for (const card of [...(previous?.cards || []), ...input.cards]) {
+    const key = String(card.docId) + '::' + card.matTruoc.trim().toLowerCase().replace(/\s+/g, ' ');
+    const created = Date.parse(card.createdAt) || 0;
+    if (removed.has(key) && created <= removed.get(key)) continue;
+    const prior = kept.get(key);
+    if (!prior || created > (Date.parse(prior.createdAt) || 0) ||
+        (created === (Date.parse(prior.createdAt) || 0) && (Date.parse(card.lastReviewedAt) || 0) >= (Date.parse(prior.lastReviewedAt) || 0))) kept.set(key, card);
+  }
+  const deleted = Array.from(removed, ([key, at]) => ({ key, deletedAt: new Date(at).toISOString() }));
+  return { cards: Array.from(kept.values()).slice(-400), deleted, resetAt: input.resetAt };
+}
+
+function syncHandler(deck, method) {
+  const table = deck ? 'boTheOnTap' : 'moHinhEdgeAi';
+  const key = deck ? 'deck' : 'model';
+  return async (req, res) => {
+    const idNguoiDung = req.user.id;
+    const where = { idNguoiDung };
+    try {
+      if (method === 'get') {
+        const row = await prisma[table].findUnique({ where });
+        return res.json({ [key]: decode(row, idNguoiDung, deck) });
+      }
+      const reset = method === 'reset';
+      const input = req.body;
+      if (!reset && exceedPayloadSize(input)) return res.status(413).json({ message: 'Dữ liệu vượt quá giới hạn đồng bộ.' });
+      const result = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "NguoiDung" WHERE id = ${idNguoiDung} FOR UPDATE`;
+        const previous = decode(await tx[table].findUnique({ where }), idNguoiDung, deck);
+        const epoch = previous?.resetAt || 0;
+        if (!reset && epoch !== (input.resetAt || 0)) return { status: 409, message: 'Dữ liệu đã được đặt lại. Hãy tải lại trước khi đồng bộ.' };
+        const resetAt = reset ? Math.max(Date.now(), epoch + 1) : epoch;
+        const data = deck ? {
+          phienBan: 1, tongLuotOn: reset ? 0 : Math.max(previous?.totalReviews || 0, input.totalReviews),
+          cacThe: reset ? { resetAt, cards: [], deleted: [] } : mergeCards(previous, { ...input, resetAt, deleted: input.deleted || [] }),
+        } : { phienBan: 1, duLieu: { ...(reset ? {} : input.tasks), __resetAt: resetAt } };
+        if (exceedPayloadSize(data)) return { status: 413, message: 'Dữ liệu vượt quá giới hạn đồng bộ.' };
+        const row = await tx[table].upsert({ where, create: { idNguoiDung, ...data }, update: data });
+        return { [key]: decode(row, idNguoiDung, deck) };
+      });
+      if (result.status) return res.status(result.status).json({ message: result.message });
+      return res.json(result);
+    } catch (error) {
+      logError('sync ' + key, error);
+      return res.status(503).json({ message: 'Chưa đồng bộ được dữ liệu.' });
     }
-
-    const isResetObj = row.cacThe && !Array.isArray(row.cacThe) && typeof row.cacThe === 'object';
-    const cards = Array.isArray(row.cacThe)
-      ? row.cacThe
-      : (isResetObj && Array.isArray(row.cacThe.cards) ? row.cacThe.cards : []);
-    const resetAt = isResetObj && Number.isFinite(Number(row.cacThe.resetAt)) ? Number(row.cacThe.resetAt) : 0;
-
-    return res.json({
-      deck: {
-        version: row.phienBan,
-        userId: req.user.id,
-        totalReviews: row.tongLuotOn,
-        cards,
-        ...(resetAt > 0 ? { resetAt } : {}),
-        updatedAt: row.capNhatLuc.getTime(),
-      },
-    });
-  } catch (error) {
-    logError('getSm2Deck error:', error);
-    return res.status(503).json({ message: 'Chưa tải được dữ liệu bộ thẻ ôn tập.' });
-  }
+  };
 }
-
-async function putSm2Deck(req, res) {
-  try {
-    const { version, totalReviews, cards } = req.body;
-    if (exceedPayloadSize(cards)) {
-      return res.status(413).json({ message: 'Dữ liệu bộ thẻ ôn tập vượt quá giới hạn đồng bộ.' });
-    }
-
-    const row = await prisma.boTheOnTap.upsert({
-      where: { idNguoiDung: req.user.id },
-      create: {
-        idNguoiDung: req.user.id,
-        phienBan: version,
-        tongLuotOn: totalReviews,
-        cacThe: cards,
-      },
-      update: {
-        phienBan: version,
-        tongLuotOn: totalReviews,
-        cacThe: cards,
-      },
-    });
-
-    return res.json({
-      deck: {
-        version: row.phienBan,
-        userId: req.user.id,
-        totalReviews: row.tongLuotOn,
-        cards: Array.isArray(row.cacThe) ? row.cacThe : [],
-        updatedAt: row.capNhatLuc.getTime(),
-      },
-    });
-  } catch (error) {
-    logError('putSm2Deck error:', error);
-    return res.status(503).json({ message: 'Chưa lưu đồng bộ được bộ thẻ ôn tập.' });
-  }
-}
-
-async function deleteSm2Deck(req, res) {
-  try {
-    await prisma.boTheOnTap.deleteMany({
-      where: { idNguoiDung: req.user.id },
-    });
-    return res.json({ message: 'Đã xóa dữ liệu bộ thẻ ôn tập đồng bộ.' });
-  } catch (error) {
-    logError('deleteSm2Deck error:', error);
-    return res.status(503).json({ message: 'Chưa xóa được dữ liệu bộ thẻ ôn tập.' });
-  }
-}
-
-async function getEdgeModel(req, res) {
-  try {
-    const row = await prisma.moHinhEdgeAi.findUnique({
-      where: { idNguoiDung: req.user.id },
-    });
-
-    if (!row) {
-      return res.json({ model: null });
-    }
-
-    const rawTasks = row.duLieu && typeof row.duLieu === 'object' ? { ...row.duLieu } : {};
-    const resetAt = Number.isFinite(Number(rawTasks.__resetAt)) ? Number(rawTasks.__resetAt) : 0;
-    delete rawTasks.__resetAt;
-
-    return res.json({
-      model: {
-        version: row.phienBan,
-        userId: req.user.id,
-        updatedAt: row.capNhatLuc.getTime(),
-        ...(resetAt > 0 ? { resetAt } : {}),
-        tasks: rawTasks,
-      },
-    });
-  } catch (error) {
-    logError('getEdgeModel error:', error);
-    return res.status(503).json({ message: 'Chưa tải được dữ liệu gợi ý đồng bộ.' });
-  }
-}
-
-async function putEdgeModel(req, res) {
-  try {
-    const { version, tasks } = req.body;
-    if (exceedPayloadSize(tasks)) {
-      return res.status(413).json({ message: 'Dữ liệu gợi ý vượt quá giới hạn đồng bộ.' });
-    }
-
-    const row = await prisma.moHinhEdgeAi.upsert({
-      where: { idNguoiDung: req.user.id },
-      create: {
-        idNguoiDung: req.user.id,
-        phienBan: version,
-        duLieu: tasks,
-      },
-      update: {
-        phienBan: version,
-        duLieu: tasks,
-      },
-    });
-
-    const rawTasks = row.duLieu && typeof row.duLieu === 'object' ? { ...row.duLieu } : {};
-    const resetAt = Number.isFinite(Number(rawTasks.__resetAt)) ? Number(rawTasks.__resetAt) : 0;
-    delete rawTasks.__resetAt;
-
-    return res.json({
-      model: {
-        version: row.phienBan,
-        userId: req.user.id,
-        updatedAt: row.capNhatLuc.getTime(),
-        ...(resetAt > 0 ? { resetAt } : {}),
-        tasks: rawTasks,
-      },
-    });
-  } catch (error) {
-    logError('putEdgeModel error:', error);
-    return res.status(503).json({ message: 'Chưa lưu đồng bộ được dữ liệu gợi ý.' });
-  }
-}
-
-async function deleteEdgeModel(req, res) {
-  try {
-    await prisma.moHinhEdgeAi.deleteMany({
-      where: { idNguoiDung: req.user.id },
-    });
-    return res.json({ message: 'Đã đặt lại dữ liệu gợi ý đồng bộ.' });
-  } catch (error) {
-    logError('deleteEdgeModel error:', error);
-    return res.status(503).json({ message: 'Chưa đặt lại được dữ liệu gợi ý.' });
-  }
-}
+const getSm2Deck = syncHandler(true, 'get');
+const putSm2Deck = syncHandler(true, 'put');
+const deleteSm2Deck = syncHandler(true, 'reset');
+const getEdgeModel = syncHandler(false, 'get');
+const putEdgeModel = syncHandler(false, 'put');
+const deleteEdgeModel = syncHandler(false, 'reset');
 
 module.exports = {
   getSm2Deck,

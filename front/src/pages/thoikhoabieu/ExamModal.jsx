@@ -1,3 +1,4 @@
+import { creationId } from '../../utils/creationRequest';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import ModalDialog from '../../components/ModalDialog';
@@ -21,6 +22,8 @@ export default function ExamModal({
   onDelete,
 }) {
   useLanguage();
+  const [requestId] = useState(creationId);
+  const [subjectId, setSubjectId] = useState(initialExam?.idMonHoc ?? null);
   const [monThi, setMonThi] = useState(() => stripExamPrefix(initialExam?.tieuDe || ''));
   const [ngayThi, setNgayThi] = useState(() => initialExam?.ngayThi || defaultDate || '');
   const [gioThi, setGioThi] = useState(() => initialExam?.gioThi || '08:00');
@@ -52,9 +55,7 @@ export default function ExamModal({
       setError('Giờ kết thúc phải sau giờ bắt đầu.');
       return;
     }
-    const matchedSubject = (subjects || []).find(
-      (m) => String(m?.ten || '').trim().toLowerCase() === cleanName.toLowerCase()
-    );
+    const matchedSubject = subjects.find(m => m.id === subjectId);
     const resolvedHocKy = normalizeSemester(
       matchedSubject?.hocKy || initialExam?.hocKy || initialExam?.meta?.hocKy || defaultSemester || ''
     );
@@ -66,7 +67,8 @@ export default function ExamModal({
       gioKetThuc: gioKetThuc || '',
       phongThi: phongThi.trim().slice(0, 60),
       hocKy: resolvedHocKy.slice(0, 100),
-      idMonHoc: matchedSubject?.id || initialExam?.idMonHoc || null,
+      idMonHoc: subjectId,
+      requestId,
       existingMeta: initialExam?.meta || null,
     });
   }
@@ -91,10 +93,26 @@ export default function ExamModal({
             maxLength={100}
             required
             value={monThi}
-            onChange={(e) => { setMonThi(e.target.value); setError(''); }}
+            onChange={(e) => { const name = e.target.value;
+              setMonThi(name);
+              const matches = subjects.filter(m => m.ten.trim().toLowerCase() === name.trim().toLowerCase());
+              setSubjectId(matches.length === 1 ? matches[0].id : null);
+              setError(''); }}
             placeholder={tr('Chọn môn trong kỳ hoặc gõ tên môn thi')}
             className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500/30 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
           />
+          <label className="mt-3 block text-sm">{tr('Liên kết môn học')}
+            <select className="mt-1 block w-full rounded-xl border p-2 dark:bg-slate-900" value={subjectId ?? ''}
+              onChange={e => {
+                const subject = subjects.find(m => String(m.id) === e.target.value);
+                setSubjectId(subject?.id ?? null);
+                if (subject) setMonThi(subject.ten);
+              }}>
+              <option value="">{tr('Không liên kết')}</option>
+              {subjectId && !subjects.some(m => m.id === subjectId) && <option value={subjectId}>{monThi} · {initialExam?.hocKy || subjectId}</option>}
+              {subjects.map(m => <option key={m.id} value={m.id}>{m.ten} · {m.hocKy} (#{m.id})</option>)}
+            </select>
+          </label>
           {subjectNames.length > 0 && (
             <datalist id="exam-subject-list">
               {subjectNames.map((name) => (

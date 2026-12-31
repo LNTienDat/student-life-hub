@@ -1,6 +1,14 @@
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
 import { test, expect } from './fixtures.js';
+const requireBack = createRequire(new URL('../../back/package.json', import.meta.url));
 
-test('student daily flow: 7-day view, start task with links from Today, quick expense copy, and Profile exports', async ({ session: page, account }) => {
+// Use UTC getters on this shifted date to keep test data in the same day as the browser.
+function vietnamDate(daysAhead = 0) {
+  return new Date(Date.now() + (7 + 24 * daysAhead) * 3600000);
+}
+
+test('Today opens the right deadline with its links and a temporary subtle highlight', async ({ session: page, account }) => {
   const dueSoon = new Date(Date.now() + 36 * 3600 * 1000).toISOString();
   const createdDl = await account.api('POST', '/deadline', {
     tieuDe: 'Bài Cơ sở dữ liệu',
@@ -31,20 +39,34 @@ test('student daily flow: 7-day view, start task with links from Today, quick ex
   await expect(page).toHaveURL(new RegExp(`/deadline\\?highlight=${dlId}`));
   const highlightedDeadline = page.locator(`#deadline-${dlId}`);
   await expect(highlightedDeadline).toBeVisible();
-  await expect(highlightedDeadline).toHaveClass(/ring-4/);
+  await expect(highlightedDeadline).toHaveClass(/\bring-1\b/);
+  await expect(highlightedDeadline).not.toHaveClass(/\bring-4\b/);
   await expect(highlightedDeadline.getByRole('link', { name: 'Đề bài' })).toHaveAttribute('href', 'https://example.edu/csdl-de.pdf');
   await expect(highlightedDeadline.getByRole('link', { name: 'Nộp bài' })).toHaveAttribute('href', 'https://lms.example.edu/csdl-nop');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // 2. Finance quick expense preset & copy
+  await expect(highlightedDeadline).not.toHaveClass(/ring-1/);
+  await expect(page).toHaveURL(/highlightAt=done/);
+
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: /^Thông báo/ }).click();
+  await page.getByRole('region', { name: 'Thông báo' }).getByRole('button', { name: /Bài Cơ sở dữ liệu/ }).click();
+  await expect(highlightedDeadline).toHaveClass(/\bring-1\b/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(highlightedDeadline).not.toHaveClass(/\bring-1\b/);
+  await expect(page).toHaveURL(/highlightAt=done/);
+});
+
+test('quick expense saves once and can be copied from the group', async ({ session: page }) => {
   await page.goto('/tai-chinh');
   await page.getByRole('button', { name: /Ăn trưa · 35k/ }).click();
   await expect(page.getByLabel('Mô tả', { exact: true })).toHaveValue('Ăn trưa');
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
   await page.getByRole('button', { name: /Ăn uống/ }).click();
   await expect(page.getByRole('button', { name: /Sao chép giao dịch/ }).first()).toBeVisible();
+});
 
-  // 3. Streamlined Profile page + page-level exports stay intact on Finance/Academic
+test('profile keeps help links and page-level exports remain available', async ({ session: page, account }) => {
   await page.goto('/ho-so');
   await expect(page.getByRole('region', { name: 'Xuất dữ liệu của tôi' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Góp ý & Báo lỗi' })).toHaveCount(0);
@@ -57,12 +79,12 @@ test('student daily flow: 7-day view, start task with links from Today, quick ex
 
   await page.goto('/tai-chinh');
   await expect(page.getByRole('button', { name: 'Xuất Excel' })).toBeVisible();
-  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn xuất PDF', tinChi: 2, hocKy: 'HK1-2026' });
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn xuất PDF', tinChi: 2, hocKy: 'HK1-2026', tongKetDiem10: 7.5 });
   await page.goto('/mon-hoc');
   await expect(page.getByRole('button', { name: 'Xuất PDF', exact: true })).toBeVisible();
 });
 
-test('deadline and finance adjustments: no pct in hint, no trash panel, wider chart, daily split, and reusable templates', async ({ session: page, account }) => {
+test('deadline hints, validation and legacy metadata survive editing', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // 1 + 2. Deadline adjustments
@@ -132,26 +154,91 @@ test('deadline and finance adjustments: no pct in hint, no trash panel, wider ch
   const savedLegacy = allDeadlines.find((item) => item.id === legacyDl.id);
   expect(savedLegacy.checklist).toEqual([{ id: 's1', title: 'Bước 1', done: true }]);
   expect(JSON.parse(savedLegacy.moTa).remindMinutes).toBe(60);
+});
 
-  // 3 + 4 + 5. Finance adjustments
-  await account.api('POST', '/finance/ngan-sach', { danhMuc: 'an_uong', soTienToiDa: 3000000, thang: 12, nam: 2026 });
-  await account.api('POST', '/finance/giao-dich', { loai: 'thu', danhMuc: 'luong', soTien: 3000000, moTa: 'Trợ cấp', ngayGiaoDich: '2026-12-01' });
+test('finance after reload matches the six half-month periods, list, budget, forecast and Excel', async ({ session: page, account }) => {
+  const today = vietnamDate();
+  const thang = today.getUTCMonth() + 1;
+  const nam = today.getUTCFullYear();
+  await account.api('POST', '/finance/ngan-sach', { danhMuc: 'an_uong', soTienToiDa: 3000000, thang, nam });
+  const expectedTrend = [];
+  const ticks = [];
+  for (const offset of [2, 1, 0]) {
+    const start = new Date(Date.UTC(nam, thang - 1 - offset, 1));
+    const month = start.getUTCMonth() + 1;
+    const label = `${month}/${start.getUTCFullYear()}`;
+    const period = start.toISOString().slice(0, 7);
+    const thu = 500000 - offset * 100000;
+    const chi = 80000 - offset * 10000;
+    await account.api('POST', '/finance/giao-dich', { loai: 'thu', danhMuc: 'luong', soTien: thu, moTa: 'Trợ cấp', ngayGiaoDich: period + '-14' });
+    await account.api('POST', '/finance/giao-dich', { loai: 'chi', danhMuc: 'an_uong', soTien: chi, moTa: 'Ăn trưa', ngayGiaoDich: period + '-15' });
+    expectedTrend.push({ thang: label, ngayBatDau: 1, thu, chi: 0 }, { thang: label, ngayBatDau: 15, thu: 0, chi });
+    ticks.push('T' + month, '15/' + month);
+  }
   await page.goto('/tai-chinh');
+  const forecastSection = page.getByRole('region', { name: 'Chia chi tiêu thông minh' });
+  await expect(forecastSection).toBeVisible();
+  const [trend] = await Promise.all([
+    page.waitForResponse(response => response.url().includes('/finance/xu-huong?') && response.ok()),
+    page.reload(),
+  ]);
+  expect((await trend.json()).xuHuong).toMatchObject(expectedTrend);
+  for (const [label, amount] of [['Tổng thu', '500.000'], ['Tổng chi', '80.000'], ['Số dư trong tháng', '420.000']]) {
+    await expect(page.getByText(label, { exact: true }).locator('..')).toContainText(amount);
+  }
+  await expect(page.getByRole('button', { name: 'Ghi khoản chi Ăn uống' })).toContainText(/80\.000.*3\.000\.000/);
+  const group = page.locator('[data-category-group="chi:an_uong"]');
+  await expect(group).toContainText('1 giao dịch');
+  await expect(group).toContainText('80.000');
+  await expect(page.locator('[data-category-group="thu:luong"]')).toContainText('500.000');
 
   const budgetHeading = page.getByRole('heading', { name: /Ngân sách/ });
-  const chartHeading = page.getByRole('heading', { name: /Thu\/chi 6 tháng/ });
+  const chartHeading = page.getByRole('heading', { name: /Thu\/chi 3 tháng/ });
   await expect(budgetHeading).toBeVisible();
   await expect(chartHeading).toBeVisible();
   const budgetBox = await budgetHeading.locator('..').locator('..').boundingBox();
   const chartBox = await chartHeading.locator('..').boundingBox();
   expect(chartBox.width).toBeGreaterThan(budgetBox.width);
 
-  const forecastSection = page.getByRole('region', { name: 'Chia chi tiêu thông minh' });
+  const axisLabels = page.getByRole('application').locator('text').filter({ hasText: /^(T|15\/)\d+$/ });
+  await expect(axisLabels).toHaveText(ticks);
   await expect(forecastSection).toContainText('Còn lại');
+  await expect(forecastSection).toContainText('420.000');
   await expect(forecastSection).toContainText('Gợi ý');
-  await expect(forecastSection).toContainText(/Còn \d+ ngày/);
+  await expect(forecastSection).toContainText(/\d+ ngày/);
   await expect(forecastSection.getByRole('button', { name: 'Theo tuần' })).toHaveCount(0);
 
+  // A quick round trip must not export or display the previous month's data.
+  const picker = page.getByRole('group', { name: 'Chọn kỳ tài chính' });
+  const period = picker.getByLabel('Tháng/năm tài chính');
+  const current = await period.inputValue();
+  await picker.getByRole('button', { name: 'Tháng trước' }).click();
+  await expect(period).not.toHaveValue(current);
+  await picker.getByRole('button', { name: 'Tháng sau' }).click();
+  await expect(period).toHaveValue(current);
+  await expect(forecastSection).toContainText('420.000');
+  await expect(group).toContainText('80.000');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Xuất Excel', exact: true }).click(),
+  ]);
+  const { Workbook } = requireBack('exceljs');
+  const book = new Workbook();
+  await book.xlsx.readFile(await download.path());
+  const detail = book.getWorksheet('Chi tiết giao dịch');
+  expect(detail.rowCount).toBe(3);
+  expect(detail.getRow(2).values.slice(4)).toEqual(['Trợ cấp', 500000]);
+  expect(detail.getRow(3).values.slice(4)).toEqual(['Ăn trưa', 80000]);
+  const categories = book.getWorksheet('Tổng hợp theo danh mục');
+  expect(categories.rowCount).toBe(3);
+  expect(categories.getRow(3).values.slice(1)).toEqual(['Ăn uống', 'Chi tiêu', 80000]);
+  const totals = book.getWorksheet('Tổng kết');
+  expect(totals.getColumn(2).values.slice(1)).toEqual([`Tháng ${thang}/${nam}`, 500000, 80000, 420000]);
+});
+
+test('a saved quick expense template persists and records the chosen date', async ({ session: page }) => {
+  const date = vietnamDate().toISOString().slice(0, 10);
+  await page.goto('/tai-chinh');
   const quickBar = page.getByRole('region', { name: 'Ghi nhanh hay dùng' });
   await quickBar.getByRole('button', { name: 'Thêm mẫu', exact: true }).click();
   const tplDialog = page.getByRole('dialog', { name: 'Lưu mẫu ghi nhanh' });
@@ -165,162 +252,180 @@ test('deadline and finance adjustments: no pct in hint, no trash panel, wider ch
   await expect(quickBarReloaded.getByRole('button', { name: 'Ăn · 30.000 đ' })).toBeVisible();
   await quickBarReloaded.getByRole('button', { name: 'Ăn · 30.000 đ' }).click();
 
-  await page.getByLabel('Ngày giao dịch').fill('2026-12-05');
+  await page.getByLabel('Ngày giao dịch').fill(date);
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
 
   const foodGroup = page.locator('[data-category-group="chi:an_uong"]');
   await expect(foodGroup).toContainText('1 giao dịch');
   await foodGroup.getByRole('button').first().click();
-  await expect(foodGroup.getByText('05/12/2026')).toBeVisible();
+  await expect(foodGroup.getByText(date.split('-').reverse().join('/'))).toBeVisible();
   await expect(foodGroup.getByText(/-30\.000\s*₫/).first()).toBeVisible();
   await expect(quickBarReloaded.getByRole('button', { name: 'Ăn · 30.000 đ' })).toBeVisible();
 });
 
-test('course cards stay collapsed and put GPA tools in details', async ({ session: page, account }) => {
-  await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK1-2026' });
-
-  const net = (await account.api('POST', '/academic/mon-hoc', { ten: 'Mạng máy tính', tinChi: 3, hocKy: 'HK1-2026' })).monHoc;
-  await account.api('POST', `/academic/mon-hoc/${net.id}/diem`, { loaiDanhGia: 'Giữa kỳ', diem: 7.5, trongSo: 100 });
-  await account.api('POST', '/academic/mon-hoc', { ten: 'Thực tập doanh nghiệp', tinChi: 2, hocKy: 'HK1-2026' });
-
+test('course cards keep options collapsed and GPA tools under details', async ({ session: page, account }) => {
+  const hocKy = 'HK1-2026';
+  await account.api('PUT', '/auth/ho-so', { hocKyHienTai: hocKy });
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Mạng máy tính', tinChi: 3, hocKy, tongKetDiem10: 7.5 });
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Thực tập doanh nghiệp', tinChi: 2, hocKy, tongKetDiem4: 3.75 });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/mon-hoc');
-    const network = page.getByRole('article', { name: 'Mạng máy tính' });
-    const internship = page.getByRole('article', { name: 'Thực tập doanh nghiệp' });
-    const networkToggle = network.getByRole('button', { name: /(?:Xem|Ẩn) điểm môn/ });
-    await expect(networkToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(internship).toContainText('Chưa có điểm');
-    await expect(internship.getByRole('button')).toHaveCount(1);
+    const network = page.getByRole('article').filter({ hasText: 'Mạng máy tính' });
+    const internship = page.getByRole('article').filter({ hasText: 'Thực tập doanh nghiệp' });
+    const options = network.getByRole('button', { name: /tùy chọn môn/ });
+    await expect(options).toHaveAttribute('aria-expanded', 'false');
+    await expect(internship).toContainText('Chưa có điểm hệ 10');
     await expect(page.getByRole('button', { name: 'Mở rộng tất cả' })).toHaveCount(0);
-
     await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
     await expect(network).toContainText('3,00 / 4');
-    await networkToggle.click();
-    await expect(network.getByText('Giữa kỳ', { exact: true })).toBeVisible();
-    await expect(internship.getByRole('button', { name: /Nhập điểm/ })).toHaveAttribute('aria-expanded', 'false');
-    await networkToggle.click();
-    await expect(network.getByText('Giữa kỳ', { exact: true })).toHaveCount(0);
-
-    const simulate = page.getByRole('button', { name: 'Thử tính GPA', exact: true });
-    await expect(simulate).toHaveCount(0);
+    await expect(internship).toContainText('3,75 / 4');
+    await options.click();
+    await expect(network.getByRole('button', { name: 'Sửa môn' })).toBeVisible();
+    await expect(internship.getByRole('button', { name: /tùy chọn môn/ })).toHaveAttribute('aria-expanded', 'false');
+    await options.click();
+    const conversion = page.getByRole('button', { name: 'Quy đổi điểm', exact: true });
+    await expect(conversion).toHaveCount(0);
     await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
-    await simulate.click();
-    const simulation = page.getByRole('dialog', { name: 'Thử tính GPA' });
-    await expect(simulation).toBeVisible();
-    await simulation.getByRole('button', { name: 'Đóng', exact: true }).click();
-    await expect(networkToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(conversion).toBeVisible();
+    await expect(options).toHaveAttribute('aria-expanded', 'false');
     await page.getByRole('button', { name: 'Hệ 10', exact: true }).click();
     await expect(network).toContainText('7,50 / 10');
   }
 });
 
-test('official summary grades: create, scale-4-only scope, mixed sources, validation, PDF export & multi-row batch entry', async ({ session: page, account }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test('one final grade in any of three scales saves and missing scores stay out of scale-10 GPA', async ({ session: page, account }) => {
   await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK1-2026' });
-
   await page.goto('/mon-hoc');
-
-  // 1. Add summary-only subject: Nguyên lý hệ điều hành (2 TC, 5.6, 2, C)
-  await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
-  const dialog1 = page.getByRole('dialog', { name: 'Thêm môn', exact: true });
-  await dialog1.getByLabel('Tên môn', { exact: true }).fill('Nguyên lý hệ điều hành');
-  await dialog1.getByLabel('Tín chỉ').fill('2');
-  await dialog1.getByLabel('Học kỳ').fill('HK1-2026');
-  await dialog1.getByRole('button', { name: 'Nhập điểm tổng kết' }).click();
-
-  // Criterion 7: missing summary disables save; invalid letter shows validation
-  await expect(dialog1.getByRole('button', { name: 'Lưu môn học' })).toBeDisabled();
-  await dialog1.getByLabel('Điểm chữ').fill('A+');
-  await expect(dialog1.getByRole('alert')).toContainText('chưa có ánh xạ');
-  await expect(dialog1.getByRole('button', { name: 'Lưu môn học' })).toBeDisabled();
-
-  await dialog1.getByLabel('Hệ 10', { exact: true }).fill('5.6');
-  await dialog1.getByLabel('Hệ 4', { exact: true }).fill('2');
-  await dialog1.getByLabel('Điểm chữ').fill('C');
-  await dialog1.getByRole('button', { name: 'Lưu môn học' }).click();
-
-  const osToggle = page.getByRole('article', { name: 'Nguyên lý hệ điều hành' });
-  await expect(osToggle).toContainText('2 tín chỉ');
-  await expect(osToggle).toContainText('5,60 / 10');
-  await osToggle.getByRole('button', { name: 'Xem điểm môn Nguyên lý hệ điều hành' }).click();
-  await expect(osToggle.getByText('Điểm tổng kết', { exact: true })).toBeVisible();
-  await osToggle.getByRole('button', { name: 'Thêm điểm', exact: true }).click();
-  await expect(osToggle.getByRole('radio', { name: 'Điểm tổng kết', exact: true })).toBeVisible();
-  await osToggle.getByRole('button', { name: 'Hủy', exact: true }).click();
-  await expect(page.getByText('Chuyên cần')).toHaveCount(0);
-
-  // 2. Add scale-4-only subject (3 TC, 3.0) via API/UI and check scale-10 GPA scope + missing label
-  await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
-  const dialog2 = page.getByRole('dialog', { name: 'Thêm môn', exact: true });
-  await dialog2.getByLabel('Tên môn', { exact: true }).fill('Lập trình tổng kết');
-  await dialog2.getByLabel('Tín chỉ').fill('3');
-  await dialog2.getByLabel('Học kỳ').fill('HK1-2026');
-  await dialog2.getByRole('button', { name: 'Nhập điểm tổng kết' }).click();
-  await dialog2.getByLabel('Hệ 4', { exact: true }).fill('3.0');
-  await dialog2.getByRole('button', { name: 'Lưu môn học' }).click();
-
-  const progToggle = page.getByRole('article', { name: 'Lập trình tổng kết' });
-  await expect(progToggle).toContainText('Chưa có điểm hệ 10');
-  await expect(page.getByText('GPA hệ 10 tính trên 2/5 tín chỉ đủ điều kiện')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
-  await expect(progToggle).toContainText('3,00 / 4');
-
-  // 3. Mixed component + official summary subject: switch source and verify PDF endpoint succeeds
-  const compSub = (await account.api('POST', '/academic/mon-hoc', { ten: 'Thuật toán', tinChi: 3, hocKy: 'HK1-2026' })).monHoc;
-  await account.api('POST', `/academic/mon-hoc/${compSub.id}/diem`, { loaiDanhGia: 'Giữa kỳ', diem: 7.0, trongSo: 100 });
-  await account.api('PUT', `/academic/mon-hoc/${compSub.id}`, { tongKetDiem10: 8.5, tongKetDiem4: 4.0, tongKetDiemChu: 'A', nguonDiem: 'tong_ket' });
-
+  const rows = [
+    ['Nguyên lý hệ điều hành', '2', '10', '5.6'],
+    ['Lập trình tổng kết', '3', '4', '3.75'],
+    ['Thuật toán', '2', 'letter', 'A+'],
+  ];
+  for (const [name, credits, scale, score] of rows) {
+    await page.getByRole('button', { name: 'Thêm môn', exact: true }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Thêm môn', exact: true });
+    await dialog.getByLabel(/^Tên môn/).fill(name);
+    await dialog.getByLabel(/^Tín chỉ/).fill(credits);
+    await dialog.getByLabel(/^Học kỳ/).fill('HK1-2026');
+    await dialog.getByLabel('Thang điểm').selectOption(scale);
+    const save = dialog.getByRole('button', { name: 'Lưu môn', exact: true });
+    await expect(save).toBeDisabled();
+    const input = dialog.getByLabel(/^Điểm tổng kết \(/);
+    if (scale === 'letter') await input.selectOption(score);
+    else await input.fill(score);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('article').filter({ hasText: name })).toContainText(credits + ' tín chỉ');
+  }
   await page.reload();
-  await page.getByRole('button', { name: 'Hệ 10', exact: true }).click();
-  const algoToggle = page.getByRole('article', { name: 'Thuật toán' });
-  await expect(algoToggle).toContainText('8,50 / 10');
-  await algoToggle.getByRole('button', { name: 'Xem điểm môn Thuật toán' }).click();
-  await expect(algoToggle.getByText('Tính GPA từ:', { exact: true })).toBeVisible();
-  await algoToggle.getByRole('button', { name: 'Điểm thành phần', exact: true }).click();
-  await expect(algoToggle).toContainText('7,00 / 10');
-  await algoToggle.getByRole('button', { name: 'Điểm tổng kết', exact: true }).click();
-  await expect(algoToggle).toContainText('8,50 / 10');
+  await expect(page.getByText('GPA hệ 10 tính trên 2/7 tín chỉ đủ điều kiện')).toBeVisible();
+  await expect(page.getByText('Chưa có điểm hệ 10', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('5,60 / 10', { exact: true })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Hệ 4', exact: true }).click();
+  await expect(page.getByRole('article').filter({ hasText: rows[1][0] })).toContainText('3,75 / 4');
+  await page.getByRole('button', { name: 'Điểm chữ', exact: true }).click();
+  await expect(page.getByRole('article').filter({ hasText: rows[2][0] })).toContainText('A+');
+  const { monHocs } = await account.api('GET', '/academic/mon-hoc');
+  expect(monHocs).toHaveLength(3);
+  for (const [i, expected] of [[0, [5.6, null, null]], [1, [null, 3.75, null]], [2, [null, null, 'A+']]]) {
+    const subject = monHocs.find(m => m.ten === rows[i][0]);
+    expect([subject.tongKetDiem10, subject.tongKetDiem4, subject.tongKetDiemChu]).toEqual(expected);
+  }
+});
 
-  const [pdfDownload] = await Promise.all([
+test('multi-row import preserves school grades on reimport and exports the selected semester PDF', async ({ session: page, account }) => {
+  await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK2' });
+  await page.goto('/mon-hoc');
+  await expect(page.getByRole('button', { name: 'Chọn học kỳ', exact: true })).toContainText('HK2');
+  const name = 'Kiến trúc máy tính';
+  const dialog = page.getByRole('dialog', { name: 'Quét bảng điểm từ ảnh' });
+  async function startImport() {
+    await page.getByRole('button', { name: 'Tùy chọn thêm môn học', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: 'Quét bảng điểm', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Nhập nhiều dòng' }).click();
+    await dialog.getByPlaceholder('Tên môn học').first().fill(name);
+  }
+  async function save(count) {
+    await dialog.getByRole('button', { name: 'Lưu ' + count + ' môn học' }).click();
+    await dialog.getByRole('button', { name: 'Xem môn vừa lưu' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('article')).toHaveCount(2);
+  }
+  await startImport();
+  await dialog.getByLabel('Điểm hệ 10 ' + name).fill('8.86');
+  await dialog.getByLabel('Điểm hệ 4 ' + name).fill('3.5');
+  await dialog.getByLabel('Điểm chữ ' + name).fill('B+');
+  await dialog.getByRole('button', { name: 'Thêm dòng tổng kết mới' }).click();
+  await dialog.getByPlaceholder('Tên môn học').last().fill('Tin');
+  await expect(dialog.getByRole('button', { name: 'Lưu 2 môn học' })).toBeDisabled();
+  await dialog.getByLabel('Điểm hệ 4 Tin').fill('3.75');
+  await save(2);
+  await startImport();
+  await dialog.getByLabel('Điểm hệ 10 ' + name).fill('7');
+  await expect(dialog.getByLabel(/Thay thế toàn bộ/)).not.toBeChecked();
+  await dialog.getByRole('button', {name: 'Lưu 1 môn học'}).click();
+  await expect(dialog.getByRole('status')).toContainText('Không có thay đổi');
+  await expect(dialog.getByRole('status')).toContainText('Giữ nguyên điểm hiện có');
+  await dialog.getByRole('button', {name: 'Xem danh sách môn'}).click();
+  await page.reload();
+  const course = page.getByRole('article').filter({ hasText: name });
+  for (const [button, value] of [['Hệ 10','8,86 / 10'], ['Hệ 4','3,50 / 4'], ['Điểm chữ','B+']]) {
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(course).toContainText(value);
+    await expect(course).not.toContainText('Kiểm tra');
+  }
+  const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Xuất PDF' }).click(),
   ]);
-  expect(pdfDownload.suggestedFilename()).toBe('bang-diem.pdf');
+  expect(download.suggestedFilename()).toBe('bang-diem.pdf');
+  const { extractInput } = requireBack('./src/modules/rag/document.service');
+  const data = await readFile(await download.path());
+  const { cacDoan } = await extractInput({ tieuDe: 'HK2', tep: { ten: 'bang-diem.pdf', base64: data.toString('base64') } });
+  const text = cacDoan.map(part => part.noiDung).join(' ').replace(/\s+/g, ' ');
+  expect(text).toContain(name + ' 3 HK2 8.86 3.50 (B+)');
+  expect(text).toContain('Tin 3 HK2 Chưa có 3.75');
+  expect(text).toContain('GPA học kỳ HK2 (thang 10): 8.86 (trên 3/6 tín chỉ)');
+  expect(text).toContain('Tổng số tín chỉ tính GPA: 6');
 
-  // 4. Multi-row summary batch entry in TranscriptImportModal
-  await page.getByRole('button', { name: 'Tùy chọn thêm môn học', exact: true }).first().click();
-  await page.getByRole('menuitem', { name: 'Quét bảng điểm', exact: true }).click();
-  const importDialog = page.getByRole('dialog', { name: 'Quét bảng điểm từ ảnh' });
-  await importDialog.getByRole('button', { name: 'Nhập nhiều dòng' }).click();
-  await importDialog.getByPlaceholder('Tên môn học').fill('Kiến trúc máy tính');
-  await importDialog.getByLabel(/Điểm hệ 10/).fill('8.2');
-  await importDialog.getByLabel(/Điểm hệ 4/).fill('3.5');
-  await importDialog.getByLabel(/Điểm chữ/).fill('B+');
-  await importDialog.getByRole('button', { name: /Lưu 1 môn học/ }).click();
-
-  await expect(page.getByRole('article', { name: 'Kiến trúc máy tính' })).toContainText('8,20 / 10');
+  // Only an explicit replacement may clear the two existing numeric grades.
+  await startImport();
+  await dialog.getByLabel('Điểm chữ ' + name).fill('C+');
+  await dialog.getByLabel(/Thay thế toàn bộ/).check();
+  await save(1);
+  await page.reload();
+  await page.getByRole('button', { name: 'Điểm chữ', exact: true }).click();
+  await expect(course).toContainText('C+');
+  const { monHocs } = await account.api('GET', '/academic/mon-hoc');
+  expect(monHocs).toHaveLength(2);
+  expect(monHocs.find(row => row.ten === name)).toMatchObject({
+    tongKetDiem10: null, tongKetDiem4: null, tongKetDiemChu: 'C+',
+  });
+  expect(monHocs.find(row => row.ten === 'Tin').tongKetDiem4).toBe(3.75);
 });
 
 test('exam schedule on timetable: week-scoped display, class overlap, cross-screen room edit, and cancellation', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // Compute Wednesday of the current Monday-based week so it sits on an active weekday column.
-  const now = new Date();
-  const offsetToMon = (now.getDay() + 6) % 7;
-  const wed = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offsetToMon + 2);
-  const wedStr = `${wed.getFullYear()}-${String(wed.getMonth() + 1).padStart(2, '0')}-${String(wed.getDate()).padStart(2, '0')}`;
+  // Use tomorrow in Vietnam, including the Sunday -> Monday week boundary.
+  const tomorrow = vietnamDate(1);
+  const examDate = tomorrow.toISOString().slice(0, 10);
+  const nextWeek = tomorrow.getUTCDay() === 1;
+  const showExamWeek = async () => {
+    await page.goto('/thoi-khoa-bieu');
+    if (nextWeek) await page.getByRole('button', { name: 'Tuần sau', exact: true }).click();
+  };
 
   await account.api('POST', '/thoi-khoa-bieu', {
     tenMon: 'Lập trình Python',
     phongHoc: 'A101',
-    thu: 4,
+    thu: (tomorrow.getUTCDay() || 7) + 1,
     gioBatDau: '07:30',
     gioKetThuc: '09:30',
   });
 
-  await page.goto('/thoi-khoa-bieu');
+  await showExamWeek();
   await expect(page.getByRole('heading', { name: 'Lập trình Python', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Tùy chọn thêm lịch', exact: true }).first().click();
@@ -329,7 +434,7 @@ test('exam schedule on timetable: week-scoped display, class overlap, cross-scre
   const examDialog = page.getByRole('dialog', { name: 'Thêm lịch thi' });
   await expect(examDialog.getByLabel('Học kỳ (tùy chọn)')).toHaveCount(0);
   await examDialog.getByLabel('Môn thi').fill('Lập trình Python');
-  await examDialog.getByLabel('Ngày thi').fill(wedStr);
+  await examDialog.getByLabel('Ngày thi').fill(examDate);
   await examDialog.getByLabel('Giờ thi').fill('08:00');
   await examDialog.getByLabel('Giờ kết thúc').fill('09:30');
   await examDialog.getByLabel('Phòng thi').fill('B203');
@@ -361,7 +466,7 @@ test('exam schedule on timetable: week-scoped display, class overlap, cross-scre
   await expect(page.getByLabel('Lịch tổng hợp 7 ngày tới')).toContainText('B205');
 
   // Cancel exam from timetable
-  await page.goto('/thoi-khoa-bieu');
+  await showExamWeek();
   await page.getByRole('button', { name: /Thi · Lập trình Python/ }).first().click();
   await page.getByRole('dialog', { name: 'Cập nhật lịch thi' }).getByRole('button', { name: 'Hủy lịch thi' }).click();
   await expect(page.getByText('Thi · Lập trình Python')).toHaveCount(0);
@@ -399,8 +504,9 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
 
   // Open All Templates modal: compact header without 5/5 counter, check 5-pin cap, unpin 1, pin 6th, and remove duplicate Lưu mẫu mới button
-  await quickBar.getByRole('button', { name: 'Tất cả mẫu (6)' }).click();
+  await quickBar.getByRole('button', { name: 'Mẫu ghi nhanh', exact: true }).click();
   const allModal = page.getByRole('dialog', { name: /^Tất cả mẫu \(\d+\)$/ });
+  await expect(allModal).toHaveAccessibleName('Tất cả mẫu (6)');
   await expect(allModal.getByRole('button', { name: 'Lưu mẫu mới' })).toHaveCount(0);
   await expect(allModal).not.toContainText('Đã ghim ra hàng ghi nhanh');
   await expect(allModal.locator('button[aria-pressed="true"][aria-label^="Bỏ ghim mẫu "]')).toHaveCount(5);
@@ -414,8 +520,13 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await allModal.locator('li', { hasText: 'Bún bò siêu dài nhiều topping' }).getByRole('button', { name: 'Ghim mẫu Bún bò siêu dài nhiều topping' }).click();
   await expect(allModal.locator('button[aria-pressed="true"][aria-label^="Bỏ ghim mẫu "]')).toHaveCount(5);
 
-  // Manage mode: no up/down move buttons, keyboard drag handle reorder + Escape cancel, unified Trash icon + undo
-  await allModal.getByRole('button', { name: 'Quản lý mẫu' }).click();
+  // Management controls are directly available on each row.
+  async function deleteTemplate(name) {
+    await allModal.getByRole('button', { name: 'Xóa mẫu ' + name, exact: true }).click();
+    const confirm = allModal.getByRole('alertdialog', { name: 'Xóa mẫu' });
+    await expect(confirm).toContainText(name);
+    await confirm.getByRole('button', { name: 'Xóa mẫu', exact: true }).click();
+  }
   await expect(allModal.getByRole('button', { name: 'Ẩn mẫu' })).toHaveCount(0);
   await expect(allModal.getByRole('button', { name: /Di chuyển lên|Di chuyển xuống/i })).toHaveCount(0);
 
@@ -432,7 +543,7 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await page.keyboard.press('Enter');
   const orderAfterDrag = await allModal.locator('li').allInnerTexts();
 
-  await allModal.locator('li', { hasText: 'Ăn sáng' }).getByRole('button', { name: 'Xóa mẫu Ăn sáng' }).click();
+  await deleteTemplate('Ăn sáng');
   await expect(allModal.getByRole('status')).toContainText('Đã xóa mẫu “Ăn sáng”');
   await expect(page.getByRole('dialog', { name: /^Tất cả mẫu \(5\)$/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Sửa giao dịch|Thêm giao dịch/ })).toHaveCount(0);
@@ -441,18 +552,17 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await expect(allModal.getByRole('status')).toHaveCount(0);
   await expect(allModal.locator('li', { hasText: 'Ăn sáng' })).toBeVisible();
 
-  await allModal.locator('li', { hasText: 'Ăn sáng' }).getByRole('button', { name: 'Xóa mẫu Ăn sáng' }).click();
-  await allModal.locator('li', { hasText: 'Gửi xe' }).getByRole('button', { name: 'Xóa mẫu Gửi xe' }).click();
+  await deleteTemplate('Ăn sáng');
+  await deleteTemplate('Gửi xe');
   await expect(allModal.getByRole('status')).toContainText('Đã xóa mẫu “Gửi xe”');
 
-  // Wait 6.3s so auto-dismiss clears Undo status
-  await page.waitForTimeout(6300);
-  await expect(allModal.getByRole('status')).toHaveCount(0);
+  // Expect the undo notice to expire on its own.
+  await expect(allModal.getByRole('status')).toHaveCount(0, { timeout: 10000 });
 
   await allModal.getByRole('button', { name: 'Đóng' }).click();
 
   // Verify Dùng mẫu + Đóng does not save a transaction or change pinned order
-  await quickBar.getByRole('button', { name: 'Tất cả mẫu (4)' }).click();
+  await quickBar.getByRole('button', { name: 'Mẫu ghi nhanh', exact: true }).click();
   await page.getByRole('dialog', { name: /^Tất cả mẫu \(4\)$/ }).getByRole('button', { name: 'Dùng mẫu Bún bò siêu dài nhiều topping' }).click();
   const useTemplateDialog = page.getByRole('dialog', { name: 'Thêm giao dịch mới' });
   await expect(useTemplateDialog.getByLabel('Số tiền', { exact: true })).toHaveValue('45 000');
@@ -463,7 +573,7 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await page.reload();
 
   const quickBarAfter = page.getByRole('region', { name: 'Ghi nhanh hay dùng' });
-  await expect(quickBarAfter.getByRole('button', { name: 'Tất cả mẫu (4)' })).toBeVisible();
+  await expect(quickBarAfter.getByRole('button', { name: 'Mẫu ghi nhanh', exact: true })).toBeVisible();
   await expect(quickBarAfter.getByRole('button', { name: /Ăn sáng/ })).toHaveCount(0);
   await expect(quickBarAfter.getByRole('button', { name: /Gửi xe/ })).toHaveCount(0);
   const bunBoBtn = quickBarAfter.getByRole('button', { name: /Bún bò siêu dài nhiều topping/ });
@@ -483,7 +593,8 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   await page.getByRole('alertdialog', { name: 'Bỏ thay đổi?' }).getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click();
   // Relative drag order persists across reload (Bún bò should appear before the 4th original pinned item)
   const bunBoIndexInReordered = orderAfterDrag.findIndex((text) => text.includes('Bún bò siêu dài nhiều topping'));
-  await quickBarAfter.getByRole('button', { name: 'Tất cả mẫu (4)' }).click();
+  await quickBarAfter.getByRole('button', { name: 'Mẫu ghi nhanh', exact: true }).click();
+  await expect(allModal).toHaveAccessibleName('Tất cả mẫu (4)');
   const persistedItems = await page.getByRole('dialog', { name: /^Tất cả mẫu \(4\)$/ }).locator('li').allInnerTexts();
   expect(persistedItems.findIndex((t) => t.includes('Bún bò siêu dài nhiều topping'))).toBeLessThan(bunBoIndexInReordered + 1);
   await page.getByRole('dialog', { name: /^Tất cả mẫu \(4\)$/ }).getByRole('button', { name: 'Đóng' }).click();
@@ -497,14 +608,13 @@ test('finance quick-log template manager: max-5 pins, unified delete, 6s undo ti
   expect(overflowX).toBeLessThanOrEqual(1);
 });
 
-test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial doc export 2/3, and storage warning', async ({ session: page, account }) => {
+test('exam fetch can be retried and the timetable only displays exams in the selected semester', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await account.api('PUT', '/auth/ho-so', { hocKyHienTai: 'HK1-2026' });
 
-  const now = new Date();
-  const offsetToMon = (now.getDay() + 6) % 7;
-  const thu = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offsetToMon + 3);
-  const thuStr = `${thu.getFullYear()}-${String(thu.getMonth() + 1).padStart(2, '0')}-${String(thu.getDate()).padStart(2, '0')}`;
+  const thu = vietnamDate();
+  thu.setUTCDate(thu.getUTCDate() - (thu.getUTCDay() + 6) % 7 + 3);
+  const thuStr = thu.toISOString().slice(0, 10);
 
   await account.api('POST', '/thoi-khoa-bieu', {
     tenMon: 'Môn học kỳ 1',
@@ -524,7 +634,7 @@ test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial 
     tieuDe: 'Thi · Môn thi kỳ 2',
     hanChot: `${thuStr}T10:00:00+07:00`,
     doUuTien: 'cao',
-    moTa: JSON.stringify({ __slhMeta: 1, isExam: true, examRoom: 'P202', hocKy: 'HK2-2026' }),
+    moTa: JSON.stringify({ __slhMeta: 1, isExam: true, examRoom: 'P202', hocKy: 'HK2 2026-2027' }),
   });
 
   // 1. Fail only the deadline request while timetable succeeds -> show exam error banner + retry cleanly
@@ -549,17 +659,22 @@ test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial 
   // Desktop grid + mobile DOM each hold 1 card -> total count 2, so 1 exam instance rendered
   await expect(page.getByRole('button', { name: /Thi · Môn thi kỳ 1/ })).toHaveCount(1);
 
-  // 2. Semester isolation: HK1-2026 hides HK2-2026 exam, switching to HK2-2026 from Header shows only HK2-2026 exam
+  // 2. Semester isolation: HK1-2026 hides HK2 2026-2027 exam, switching to HK2 2026-2027 from Header shows only HK2 2026-2027 exam
   await expect(page.getByText('Thi · Môn thi kỳ 2')).toHaveCount(0);
   await page.locator('header').getByRole('button', { name: 'Chọn học kỳ', exact: true }).click();
   const semDialog = page.getByRole('dialog', { name: 'Đổi học kỳ' });
-  await semDialog.getByLabel('Nhập học kỳ mới').fill('HK2-2026');
+  await semDialog.getByLabel('Số học kỳ').fill('2');
+  await expect(semDialog.getByRole('button', { name: 'Áp dụng học kỳ' })).toBeDisabled();
+  await semDialog.getByLabel('Hai số cuối của năm bắt đầu').fill('26');
+  await expect(semDialog.getByLabel('Năm kết thúc')).toHaveValue('2027');
   await semDialog.getByRole('button', { name: 'Áp dụng học kỳ' }).click();
   await expect(semDialog).toHaveCount(0);
   await expect(page.getByText('Thi · Môn thi kỳ 2').first()).toBeVisible();
   await expect(page.getByText('Thi · Môn thi kỳ 1')).toHaveCount(0);
+});
 
-  // 3. Holiday API failure uses local cache + Retry button recovers cleanly while preserving personal deadlines
+test('holiday query failure keeps cached dates and personal deadlines until retry', async ({ session: page, account }) => {
+  await page.clock.setFixedTime(new Date('2026-01-12T09:00:00+07:00'));
   let failHolidays = false;
   await page.route('**/api/holidays*', (route) => {
     if (failHolidays) {
@@ -570,24 +685,12 @@ test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial 
   await account.api('POST', '/deadline', { tieuDe: 'Deadline Tết Dương', hanChot: '2026-01-01T09:00:00+07:00', doUuTien: 'cao' });
   await page.goto('/deadline');
   await page.getByRole('button', { name: 'Xem dạng lịch', exact: true }).click();
-  for (let i = 0; i < 24; i++) {
-    const h = await page.locator('h2').filter({ hasText: /\d+\s*-\s*\d{4}/ }).first().innerText();
-    const m = h.match(/(\d+)\s*-\s*(\d{4})/);
-    if (m && Number(m[1]) === 1 && Number(m[2]) === 2026) break;
-    await page.getByRole('button', { name: 'Xem tháng trước' }).click();
-  }
   await expect(page.locator('[data-calendar-date="2026-01-01"]')).toContainText('Tết Dương lịch');
   await expect(page.locator('[data-calendar-date="2026-01-01"]')).toContainText('Deadline Tết Dương');
 
   failHolidays = true;
   await page.reload();
   await page.getByRole('button', { name: 'Xem dạng lịch', exact: true }).click();
-  for (let i = 0; i < 24; i++) {
-    const h = await page.locator('h2').filter({ hasText: /\d+\s*-\s*\d{4}/ }).first().innerText();
-    const m = h.match(/(\d+)\s*-\s*(\d{4})/);
-    if (m && Number(m[1]) === 1 && Number(m[2]) === 2026) break;
-    await page.getByRole('button', { name: 'Xem tháng trước' }).click();
-  }
   await expect(page.getByRole('status').filter({ hasText: 'Thử lại' })).toContainText('bản lưu gần nhất');
   await expect(page.locator('[data-calendar-date="2026-01-01"]')).toContainText('Tết Dương lịch');
   await expect(page.locator('[data-calendar-date="2026-01-01"]')).toContainText('Deadline Tết Dương');
@@ -595,8 +698,9 @@ test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial 
   failHolidays = false;
   await page.getByRole('button', { name: 'Thử lại' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Thử lại' })).toHaveCount(0);
+});
 
-  // 4. Warn clearly when browser blocks saving quick-log template storage
+test('quick expense templates warn when the browser blocks local storage', async ({ session: page }) => {
   await page.goto('/tai-chinh');
   await page.evaluate(() => {
     const origSetItem = Storage.prototype.setItem;
@@ -616,7 +720,7 @@ test('resilience fixes: exam fetch retry banner, semester-scoped exams, partial 
   await expect(quickBar.getByRole('alert')).toContainText('bộ nhớ cục bộ');
 });
 
-test('navigation & action buttons: Dashboard quick-add, split buttons, collapsible sidebar widening week grid, and mobile drawer', async ({ session: page, account }) => {
+test('dashboard quick expense, fixed desktop navigation and timetable actions', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/dashboard');
 
@@ -629,26 +733,11 @@ test('navigation & action buttons: Dashboard quick-add, split buttons, collapsib
   await page.getByRole('menuitem', { name: 'Ghi khoản chi' }).click();
   await expect(page.getByRole('heading', { name: /Ghi khoản chi/ })).toBeVisible();
 
-  // Narrow desktop sidebar (160px) with collapse button pinned at bottom of aside (not inside header)
-  const sidebarBox = await page.locator('aside').first().boundingBox();
+  const sidebar = page.locator('aside').first();
+  const sidebarBox = await sidebar.boundingBox();
   expect(sidebarBox.width).toBeGreaterThanOrEqual(150);
   expect(sidebarBox.width).toBeLessThanOrEqual(172);
-  await expect(page.locator('header').getByRole('button', { name: 'Thu gọn thanh bên', exact: true })).toHaveCount(0);
-  const boundaryCollapseBtn = page.locator('aside').first().getByRole('button', { name: 'Thu gọn thanh bên', exact: true });
-  await expect(boundaryCollapseBtn).toBeVisible();
-  await expect(boundaryCollapseBtn).toHaveText('');
-  const toggleBtnStyle = await boundaryCollapseBtn.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return { border: parseFloat(cs.borderTopWidth), radius: parseFloat(cs.borderRadius) };
-  });
-  expect(toggleBtnStyle.border).toBeGreaterThanOrEqual(1);
-  expect(toggleBtnStyle.radius).toBeGreaterThanOrEqual(8);
-  const toggleBtnBox = await boundaryCollapseBtn.boundingBox();
-  expect(toggleBtnBox.y).toBeGreaterThan(700);
-  expect(toggleBtnBox.height).toBeGreaterThanOrEqual(40);
-  // Centered horizontally inside expanded sidebar
-  expect(Math.abs((toggleBtnBox.x + toggleBtnBox.width / 2) - (sidebarBox.x + sidebarBox.width / 2))).toBeLessThanOrEqual(2);
-
+  await expect(page.getByRole('button', { name: /Thu gọn thanh bên|Mở rộng thanh bên/ })).toHaveCount(0);
   const desktopNav = page.getByRole('navigation', { name: 'Điều hướng chính' });
   const navLinks = desktopNav.getByRole('link');
   await expect(navLinks).toHaveCount(6);
@@ -674,25 +763,13 @@ test('navigation & action buttons: Dashboard quick-add, split buttons, collapsib
   await expect(page.getByRole('dialog', { name: 'Thêm lịch thi' }).getByRole('button', { name: 'Hủy', exact: true })).toHaveCount(0);
   await page.getByRole('dialog', { name: 'Thêm lịch thi' }).getByRole('button', { name: 'Đóng' }).click();
 
-  // 4. Collapsing sidebar via boundary handle increases weekly timetable grid width & portal tooltip renders outside clipped sidebar
-  const expandedBox = await page.locator('main .overflow-x-auto').first().boundingBox();
-  await boundaryCollapseBtn.click();
-  await page.waitForTimeout(250);
-  const collapsedBox = await page.locator('main .overflow-x-auto').first().boundingBox();
-  expect(collapsedBox.width).toBeGreaterThan(expandedBox.width + 80);
+  await expect(desktopNav.getByRole('link', { name: 'Lịch học' })).toBeVisible();
+  expect((await sidebar.boundingBox()).width).toBe(sidebarBox.width);
+  expect((await page.locator('main').boundingBox()).x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width);
+});
 
-  await desktopNav.getByRole('link', { name: 'Deadline', exact: true }).hover();
-  const floatingTip = page.getByRole('tooltip');
-  await expect(floatingTip).toHaveText('Deadline');
-  const tipBox = await floatingTip.boundingBox();
-  const asideBoxCollapsed = await page.locator('aside').first().boundingBox();
-  expect(tipBox.x).toBeGreaterThan(asideBoxCollapsed.x + asideBoxCollapsed.width);
-  const expandBtn = page.locator('aside').first().getByRole('button', { name: 'Mở rộng thanh bên', exact: true });
-  const expandBtnBox = await expandBtn.boundingBox();
-  expect(Math.abs((expandBtnBox.x + expandBtnBox.width / 2) - (asideBoxCollapsed.x + asideBoxCollapsed.width / 2))).toBeLessThanOrEqual(2);
-  await expandBtn.click();
-
-  // Chatbot launcher uses JPG avatar inside circular white button; welcome screen stays concise with 3 chips
+test('chatbot launcher opens a concise welcome with three suggested questions', async ({ session: page }) => {
+  await page.goto('/thoi-khoa-bieu');
   const chatLauncher = page.getByRole('button', { name: 'Mở trợ lý LifeHub', exact: true });
   await expect(chatLauncher.locator('img')).toBeVisible();
   const imgNaturalWidth = await chatLauncher.locator('img').evaluate((img) => img.naturalWidth);
@@ -706,8 +783,11 @@ test('navigation & action buttons: Dashboard quick-add, split buttons, collapsib
   await expect(chatDialog.getByRole('button', { name: 'Tháng này chi tiêu bao nhiêu?' })).toBeVisible();
   await expect(chatDialog.getByRole('button', { name: /Ghi chi 45k|Tạo deadline nộp báo cáo|Cách tính điểm GPA/ })).toHaveCount(0);
   await chatDialog.getByRole('button', { name: 'Đóng trợ lý' }).click();
+});
 
-  // 3. Tài chính & Deadline primary buttons + Học tập split menu
+test('finance and deadline actions and grade import options open from the desktop menu', async ({ session: page }) => {
+  await page.goto('/dashboard');
+  const desktopNav = page.getByRole('navigation', { name: 'Điều hướng chính' });
   await desktopNav.getByRole('link', { name: 'Tài chính', exact: true }).click();
   await page.getByRole('button', { name: 'Thêm giao dịch', exact: true }).click();
   const txAddDialog = page.getByRole('dialog', { name: 'Thêm giao dịch mới' });
@@ -725,12 +805,14 @@ test('navigation & action buttons: Dashboard quick-add, split buttons, collapsib
 
   await desktopNav.getByRole('link', { name: 'Học tập', exact: true }).click();
   await page.getByRole('button', { name: 'Tùy chọn thêm môn học', exact: true }).first().click();
-  await expect(page.getByRole('menuitem', { name: 'Nhập bảng điểm từ ảnh' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Nhập từ file' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Quét bảng điểm' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Nhập từ tệp' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: 'Tùy chọn thêm môn học' })).toHaveCount(0);
+});
 
-  // Mobile drawer opens, compact Vietnam clock fits cleanly, navigates cleanly, and auto-closes
+test('mobile navigation fits the clock and closes on route changes', async ({ session: page }) => {
+  await page.goto('/mon-hoc');
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileClockBox = await page.getByTestId('vietnam-clock').boundingBox();
   expect(mobileClockBox.width).toBeGreaterThan(20);
@@ -745,6 +827,7 @@ test('navigation & action buttons: Dashboard quick-add, split buttons, collapsib
 
 test('deadline calendar Vietnam holidays: solar/lunar holidays, adjacent cells, detail modal, toggle persistence, unverified year & English mode', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-01-12T09:00:00+07:00'));
   await account.api('POST', '/deadline', {
     tieuDe: 'Nộp đồ án 30/4',
     hanChot: '2026-04-30T10:00:00+07:00',
@@ -757,21 +840,7 @@ test('deadline calendar Vietnam holidays: solar/lunar holidays, adjacent cells, 
   const toggle = page.getByRole('checkbox', { name: 'Ngày lễ Việt Nam' });
   await expect(toggle).toBeChecked();
 
-  const gotoCalendarMonth = async (targetMonth, targetYear) => {
-    for (let i = 0; i < 60; i++) {
-      const heading = await page.locator('h2').filter({ hasText: /^\w+.*\d+ - \d{4}$/ }).first().innerText();
-      const match = heading.match(/(\d+)\s*-\s*(\d{4})/);
-      if (!match) break;
-      const curM = Number(match[1]);
-      const curY = Number(match[2]);
-      if (curM === targetMonth && curY === targetYear) return;
-      const diff = (targetYear - curY) * 12 + (targetMonth - curM);
-      await page.getByRole('button', { name: diff > 0 ? 'Xem tháng sau' : 'Xem tháng trước' }).click();
-    }
-  };
-
-  // Tháng 1 - 2026: Tết Dương lịch on 2026-01-01
-  await gotoCalendarMonth(1, 2026);
+  // January 2026, independent of the real month on the test runner.
   await expect(page.locator('[data-calendar-date="2026-01-01"]')).toContainText('Tết Dương lịch');
 
   // Tháng 2 - 2026: Tết Nguyên đán on 2026-02-17
@@ -779,7 +848,9 @@ test('deadline calendar Vietnam holidays: solar/lunar holidays, adjacent cells, 
   await expect(page.locator('[data-calendar-date="2026-02-17"]')).toContainText('Tết Nguyên đán');
 
   // Tháng 4 - 2026: Giỗ Tổ + Nghỉ bù + 30/4 + personal deadline + adjacent 01/05
-  await gotoCalendarMonth(4, 2026);
+  const nextMonth = page.getByRole('button', { name: 'Xem tháng sau' });
+  await nextMonth.click();
+  await nextMonth.click();
   await expect(page.locator('[data-calendar-date="2026-04-26"]')).toContainText('Giỗ Tổ Hùng Vương');
   await expect(page.locator('[data-calendar-date="2026-04-27"]')).toContainText('Nghỉ bù Giỗ Tổ Hùng Vương');
   const cell3004 = page.locator('[data-calendar-date="2026-04-30"]');
@@ -807,28 +878,24 @@ test('deadline calendar Vietnam holidays: solar/lunar holidays, adjacent cells, 
   await page.getByRole('checkbox', { name: 'Ngày lễ Việt Nam' }).check();
 
   // Unverified year (2029) displays status notice
-  await gotoCalendarMonth(1, 2029);
+  // Keep one navigation across a year boundary, even if the test runs years later.
+  for (let month = 0; month < 36; month++) await nextMonth.click();
+  await expect(page.getByRole('heading', { name: 'Tháng 1 - 2029' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Chưa cập nhật đủ ngày lễ năm này');
 
   // English mode renders single English label without Vietnamese duplicate
   await page.evaluate(() => { localStorage.setItem('slh:language', 'en'); });
   await page.reload();
   await page.getByRole('button', { name: 'Calendar view', exact: true }).click();
-  for (let i = 0; i < 24; i++) {
-    const heading = await page.locator('h2').filter({ hasText: /\d+\s*-\s*\d{4}/ }).first().innerText();
-    const match = heading.match(/(\d+)\s*-\s*(\d{4})/);
-    if (match && Number(match[1]) === 1 && Number(match[2]) === 2026) break;
-    await page.getByRole('button', { name: /Previous month/i }).click();
-  }
   const jan1En = page.locator('[data-calendar-date="2026-01-01"]');
   await expect(jan1En).toContainText("New Year's Day");
   await expect(jan1En).not.toContainText('Tết Dương lịch');
   await page.evaluate(() => { localStorage.setItem('slh:language', 'vi'); });
 });
 
-test('default categories are locked while deleting custom category migrates history/templates to Khác, deletes category budget cleanly, and keeps crisp light contrast', async ({ session: page, account }) => {
+test('Khác stays locked and deleting a custom category migrates history and templates without merging budgets', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const now = new Date(Date.now() + 7 * 3600000);
+  const now = vietnamDate();
   const thang = now.getUTCMonth() + 1;
   const nam = now.getUTCFullYear();
 
@@ -865,10 +932,10 @@ test('default categories are locked while deleting custom category migrates hist
   await tplModal.getByRole('button', { name: 'Lưu mẫu' }).click();
   await expect(quickBar.getByRole('button', { name: /Cà phê sáng/ })).toBeVisible();
 
-  // Open Thêm giao dịch -> Quản lý danh mục chi tiêu -> verify defaults locked, then delete Cà phê with impact summary
+  // Open Thêm giao dịch -> Quản lý danh mục -> verify defaults locked, then delete Cà phê with impact summary
   await page.getByRole('button', { name: 'Thêm giao dịch', exact: true }).click();
   const txModal = page.getByRole('dialog', { name: 'Thêm giao dịch mới' });
-  await txModal.getByRole('button', { name: 'Quản lý danh mục chi tiêu', exact: true }).click();
+  await txModal.getByRole('button', { name: 'Quản lý danh mục', exact: true }).click();
   const manageModal = page.getByRole('dialog', { name: 'Quản lý danh mục' });
 
   await expect(manageModal.getByText('Mặc định')).toHaveCount(0);
@@ -961,7 +1028,7 @@ test('default categories are locked while deleting custom category migrates hist
   await page.getByRole('alertdialog', { name: 'Bỏ thay đổi?' }).getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click();
 });
 
-test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integrated profile semester, forecast tooltip & negative state, and 2-col filtered summary', async ({ session: page, account }) => {
+test('dashboard GPA has a single scale line', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 680 });
 
   // 1. Dashboard KPI: single GPA scale line without Thang 4:/Thang 10:/Tạm tính secondary line
@@ -980,23 +1047,38 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
   await expect(gpaCard).not.toContainText('Thang 4:');
   await expect(gpaCard).not.toContainText('Thang 10:');
   await expect(gpaCard).not.toContainText('Tạm tính từ điểm đã nhập');
+});
 
-  // 2. Header SemesterPicker: changing semester in Header preserves unsaved Họ tên draft on /ho-so without remounting
+test('changing semester from the header preserves an unsaved profile name', async ({ session: page, account }) => {
   await page.goto('/ho-so');
   await expect(page.getByText('Học kỳ đang học')).toHaveCount(0);
-  const accountCard = page.getByRole('heading', { name: 'Thông tin tài khoản' }).locator('../../..');
+  const accountCard = page.getByRole('region', { name: 'Tài khoản', exact: true });
   await expect(accountCard.getByRole('region', { name: 'Thiết lập học kỳ' })).toHaveCount(0);
   await expect(page.locator('header').getByRole('region', { name: 'Thiết lập học kỳ' })).toBeVisible();
+  await accountCard.getByRole('button', { name: 'Sửa tên' }).click();
   const nameInput = accountCard.getByLabel('Họ tên');
   await nameInput.fill('Sinh viên Đang Nhập Dở');
   await page.locator('header').getByRole('button', { name: 'Chọn học kỳ', exact: true }).click();
   const semModal = page.getByRole('dialog', { name: 'Chọn học kỳ đang học' });
-  await semModal.getByLabel('Nhập học kỳ mới').fill('HK2-2026');
+  await semModal.getByLabel('Số học kỳ').fill('2');
+  await expect(semModal.getByRole('button', { name: 'Áp dụng học kỳ' })).toBeDisabled();
+  await semModal.getByLabel('Hai số cuối của năm bắt đầu').fill('26');
+  await expect(semModal.getByLabel('Năm kết thúc')).toHaveValue('2027');
   await semModal.getByRole('button', { name: 'Áp dụng học kỳ' }).click();
   await expect(semModal).toHaveCount(0);
   await expect(nameInput).toHaveValue('Sinh viên Đang Nhập Dở');
 
-  // 3. Deadline Chi tiết: Link đề bài + Link nộp bài LMS on same row; Giờ hạn chót + Ghi chú on next row; single scroll body
+  const profile = (await account.api('GET', '/auth/ho-so')).user;
+  expect(profile.ten).toBe(account.user.ten);
+  expect(profile.hocKyHienTai).toBe('HK2 2026-2027');
+  await accountCard.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await expect(nameInput).toHaveCount(0);
+  await page.reload();
+  await expect(accountCard).toContainText('Sinh viên Đang Nhập Dở');
+});
+
+test('deadline details fit a short desktop window with aligned fields', async ({ session: page }) => {
+  await page.setViewportSize({ width: 1280, height: 680 });
   await page.goto('/deadline');
   await page.getByRole('button', { name: 'Tạo deadline', exact: true }).click();
   const deadlineModal = page.getByRole('dialog', { name: 'Tạo deadline mới' });
@@ -1018,8 +1100,9 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
   const submitBtnBox = await deadlineModal.getByRole('button', { name: 'Lưu công việc' }).boundingBox();
   expect(submitBtnBox.y + submitBtnBox.height).toBeLessThanOrEqual(680);
   await deadlineModal.getByRole('button', { name: 'Đóng' }).click();
+});
 
-  // 4. Finance: click-only explanation popover, grouped-only transactions + expandable pagination, right-hand Thời gian, Ngân sách below Giao dịch
+test('finance tooltip, grouped pagination, date controls and overspend state', async ({ session: page, account }) => {
   const now = new Date();
   const vnToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   await account.api('POST', '/finance/giao-dich', { loai: 'thu', danhMuc: 'khac', soTien: 1000000, moTa: 'Trợ cấp', ngayGiaoDich: vnToday });
@@ -1042,7 +1125,7 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
 
   await tipBtn.click();
   const tipPopover = page.getByRole('region', { name: 'Giải thích gợi ý chi tiêu' });
-  await expect(tipPopover).toContainText('Gợi ý mỗi ngày = số tiền còn lại trong tháng');
+  await expect(tipPopover).toContainText('Gợi ý mỗi ngày = số tiền còn lại ÷ số ngày còn lại');
   await tipPopover.click();
   await expect(tipPopover).toBeVisible();
 
@@ -1077,19 +1160,19 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
   const budgetHeadingBox = await page.getByRole('heading', { name: 'Ngân sách tháng' }).boundingBox();
   expect(budgetHeadingBox.y).toBeGreaterThan(txListBox.y + txListBox.height - 2);
 
-  const timeAside = page.getByRole('complementary', { name: 'Bộ chọn thời gian' });
-  const timeAsideBox = await timeAside.boundingBox();
-  expect(timeAsideBox.x).toBeGreaterThan(txListBox.x + txListBox.width - 5);
+  const timeControls = page.getByRole('group', { name: 'Bộ chọn thời gian giao dịch' });
+  const timeControlsBox = await timeControls.boundingBox();
+  expect(timeControlsBox.y + timeControlsBox.height).toBeLessThanOrEqual(txListBox.y + 4);
 
   // Selecting Mọi thời gian hides month/date picker completely
-  await timeAside.getByRole('button', { name: 'Mọi thời gian', exact: true }).click();
-  await expect(timeAside.getByLabel('Tháng/năm tìm giao dịch')).toHaveCount(0);
-  await timeAside.getByRole('button', { name: 'Tháng', exact: true }).click();
-  await expect(timeAside.getByLabel('Tháng/năm tìm giao dịch')).toBeVisible();
+  await timeControls.getByRole('button', { name: 'Mọi thời gian', exact: true }).click();
+  await expect(timeControls.getByLabel('Tháng/năm tìm giao dịch')).toHaveCount(0);
+  await timeControls.getByRole('button', { name: 'Tháng', exact: true }).click();
+  await expect(timeControls.getByLabel('Tháng/năm tìm giao dịch')).toBeVisible();
 
   // Mobile 390x844: Thời gian appears BEFORE transaction list with zero horizontal overflow
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileTimeBox = await timeAside.boundingBox();
+  const mobileTimeBox = await timeControls.boundingBox();
   const mobileListBox = await groupList.boundingBox();
   expect(mobileTimeBox.y + mobileTimeBox.height).toBeLessThanOrEqual(mobileListBox.y + 4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
@@ -1100,10 +1183,9 @@ test('layout refinements 2026-12-15: compact deadline details, 1-line GPA, integ
   const forecastCard = page.getByRole('region', { name: 'Chia chi tiêu thông minh' });
   await expect(forecastCard).toContainText('Đã chi vượt thu 300.000 đ');
   await expect(forecastCard).not.toContainText('Gợi ý 0 đ/ngày');
-
 });
 
-test('today column highlight, header clock contrast, and arrow-only sidebar toggle across weeks and viewports', async ({ session: page, account }) => {
+test('today column highlight and header clock contrast across weeks and viewports', async ({ session: page, account }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // Header clock emphasizes time with tabular-nums and subtle background

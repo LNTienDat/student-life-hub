@@ -204,3 +204,11 @@ test('deadlineMeta preserves hocKy and buildWeekExams filters exams strictly by 
   const allExams = buildWeekExams({ deadlines, weekStart: '2026-12-14', semester: '' });
   assert.deepEqual(allExams.map((e) => e.id), [1, 2, 3, 4]);
 });
+
+test('LH19: adjusted date and half-open times use Vietnam even on a UTC machine', () => {
+  const items = [{thu: 3, ngayHoc:'2026-12-28',gioBatDau:'07:00',gioKetThuc:'11:15'}, {thu:2,ngayHoc:'2026-12-29'}];
+  for (const [clock,status] of [['00:00','upcoming'],['06:59','upcoming'],['07:00','ongoing'],['11:15','done']]) {
+    const result = getTodayClasses(items,new Date('2026-12-28T'+clock+':00+07:00'));
+    assert.deepEqual(result.map(r=>r.status),[status]);
+  }
+});

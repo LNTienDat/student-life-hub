@@ -35,8 +35,6 @@ export const taoLich = (thang) => {
   return lich;
 };
 
-export const khoaNgay = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-
 export function calendarDateIso(date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');

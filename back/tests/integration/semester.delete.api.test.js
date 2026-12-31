@@ -48,3 +48,19 @@ test('a profile-only empty semester can be removed without deleting any academic
  expect((await call(a,'delete','/',{ten:'EMPTY',snapshot:preview.snapshot,xacNhan:'EMPTY'})).status).toBe(200);
  expect(await prisma.monHoc.count({where:{idNguoiDung:a.id}})).toBe(subjects);expect(await prisma.giaoDich.count({where:{idNguoiDung:a.id}})).toBe(money);
 });
+
+test('LH01: a new score, credit or room invalidates the confirmed snapshot', async () => {
+  const ten = 'HK-AUDIT';
+  const m = await subject(a, ten), c = await lesson(a, ten);
+  await prisma.monHoc.update({ where: { id: m.id }, data: { tongKetDiem10: 0, tongKetDiem4: 0, tongKetDiemChu: 'F' } });
+  for (const mutate of [
+    () => prisma.monHoc.update({ where: { id: m.id }, data: { tongKetDiem10: 1 } }),
+    () => prisma.monHoc.update({ where: { id: m.id }, data: { tinChi: 2 } }),
+    () => prisma.thoiKhoaBieu.update({ where: { id: c.id }, data: { phongHoc: 'P2' } }),
+  ]) {
+    const preview = (await call(a, 'get', '/kiem-tra-xoa?ten=' + ten)).body;
+    expect(preview).toMatchObject({ soMonCoDiem: 1, soDiemThanhPhan: 1 });
+    await mutate();
+    expect((await call(a, 'delete', '/', { ten, xacNhan: ten, snapshot: preview.snapshot })).status).toBe(409);
+  }
+});

@@ -1,3 +1,4 @@
+import { clearDrafts } from '../services/drafts';
 import { t as tr, getLanguage } from '../i18n/language';
 import { formatVietnamClock } from '../utils/vietnamClock';
 import useLanguage from '../hooks/useLanguage';
@@ -20,7 +21,7 @@ import ThemeToggle from './ThemeToggle';
 function readSeenNotificationIds(key) {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string').slice(-500) : [];
+    return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
   } catch {
     return [];
   }
@@ -72,6 +73,17 @@ function Layout({ children }) {
   const [notificationError, setNotificationError] = useState(false);
   const [chuongMo, setChuongMo] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    function resetTab(event) {
+      if (event.key === `slh:reset:${user.id}`) {
+        clearDrafts(sessionStorage, user.id);
+        window.location.reload();
+      }
+    }
+    window.addEventListener('storage', resetTab);
+    return () => window.removeEventListener('storage', resetTab);
+  }, [user?.id]);
   const notificationKey = `slh:notifications:${user?.id}`;
   const [seenState, setSeenState] = useState(() => ({
     key: notificationKey,
@@ -143,7 +155,9 @@ function Layout({ children }) {
   }, [chuongMo, mobileMenuOpen]);
 
   function remember(ids) {
-    const next = [...new Set([...daXemId, ...ids])].slice(-500);
+    const active = new Set(thongBaos.map(item => item.id));
+    const seen = [...new Set([...daXemId, ...ids])];
+    const next = [...seen.filter(id => !active.has(id)).slice(-500), ...seen.filter(id => active.has(id))];
     setSeenState({ key: notificationKey, ids: next });
     try { localStorage.setItem(notificationKey, JSON.stringify(next)); } catch { /* Reading notifications still works without storage. */ }
   }
@@ -163,7 +177,8 @@ function Layout({ children }) {
     }
     navigate(item.loai === 'hoc_tap' ? '/mon-hoc' : '/tai-chinh');
   }
-  const soChuaXem = thongBaos.filter((item) => !daXemId.includes(item.id)).length;
+  const seenIds = new Set(daXemId);
+  const soChuaXem = thongBaos.filter(item => !seenIds.has(item.id)).length;
   const isStudyPath = (p) => p === '/mon-hoc' || p === '/on-tap' || p === '/tai-lieu' || p.startsWith('/tai-lieu/');
   const navMenu = [
     { path: '/dashboard', label: tr('Hôm nay'), Icon: Home },

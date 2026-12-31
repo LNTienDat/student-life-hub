@@ -74,6 +74,7 @@ model Diem {
 }
 
 model Deadline {
+  dauVanTayTao String?
   id          Int       @id @default(autoincrement())
   idNguoiDung Int
   idYeuCauTao String?
@@ -100,6 +101,8 @@ model Deadline {
 }
 
 model GiaoDich {
+  idYeuCauTao String?
+  dauVanTayTao String?
   anhHoaDonHash String?
   id          Int       @id @default(autoincrement())
   idNguoiDung Int
@@ -116,6 +119,7 @@ model GiaoDich {
   @@index([idNguoiDung, loai, ngayGiaoDich])
   @@index([idNguoiDung, loai, danhMuc])
   @@index([idNguoiDung, anhHoaDonHash])
+  @@unique([idNguoiDung, idYeuCauTao])
 }
 
 model NganSach {

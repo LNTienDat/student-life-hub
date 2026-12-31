@@ -591,7 +591,8 @@ export function createEdgeModel(savedState = null) {
     return {
       version: 1,
       userId,
-      updatedAt: Date.now(),
+      updatedAt: savedState?.updatedAt || 0,
+      resetAt: savedState?.resetAt || 0,
       tasks,
     };
   }

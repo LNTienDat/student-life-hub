@@ -59,7 +59,7 @@ const THOIKHOABIEU = {
 
 // 6. Cấu hình Chatbot AI
 const CHATBOT = {
-  // Free Tier availability/quotas depend on the Google project; see docs/guides/CHATBOT_AI.md.
+  // Free Tier availability/quotas depend on the Google project.
   DEFAULT_MODEL: 'gemini-3.5-flash-lite',
   TIMEOUT_MS: 15000,
   MAX_HISTORY_LENGTH: 6,

@@ -1,4 +1,10 @@
 {
+  "Số học kỳ": "Semester number",
+  "Hai số cuối của năm bắt đầu": "Last two digits of the starting year",
+  "Năm kết thúc": "Ending year",
+  "Năm kết thúc phải bằng hoặc sau năm bắt đầu.": "The ending year must be the same as or later than the starting year.",
+  "Chưa nhận ra buổi học. Thử ảnh rõ hơn hoặc thêm dòng.": "No classes recognized. Try a clearer image or add a row.",
+  "Không đọc được ảnh trên thiết bị. Hãy thử lại với ảnh rõ hơn.": "Could not read the image. Try a clearer image.",
   "Tham khảo điểm": "Grade reference",
   "Bảng tham khảo điểm LifeHub": "LifeHub grade reference table",
   "Bảng quy đổi tham khảo của LifeHub. Mỗi trường có thể dùng thang điểm riêng.": "LifeHub's reference conversion table. Each university may use its own grading scale.",

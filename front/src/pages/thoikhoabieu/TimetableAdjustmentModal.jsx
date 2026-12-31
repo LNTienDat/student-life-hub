@@ -13,8 +13,8 @@ export default function TimetableAdjustmentModal({ item, onClose, onSaved }) {
   const [tab, setTab] = useState('single'); // 'single' | 'weekly'
 
   // Tab 1: Điều chỉnh 1 buổi
-  const [kind, setKind] = useState('nghi');
-  const [date, setDate] = useState(item.ngayGoc || item.ngayHoc || '');
+  const [kind, setKind] = useState(item.daDieuChinh || (item.ngayHoc && item.ngayGoc && item.ngayHoc !== item.ngayGoc) ? 'doi' : 'nghi');
+  const [date, setDate] = useState(item.ngayHoc || item.ngayGoc || '');
   const [start, setStart] = useState(item.gioBatDau || '07:00');
   const [end, setEnd] = useState(item.gioKetThuc || '09:00');
   const [room, setRoom] = useState(item.phongHoc || '');

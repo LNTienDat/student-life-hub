@@ -20,6 +20,7 @@ const financeRoutes = require('./src/modules/finance/finance.routes');
 const thoiKhoaBieuRoutes = require('./src/modules/thoikhoabieu/thoikhoabieu.routes');
 const thongBaoRoutes = require('./src/modules/thongbao/thongbao.routes');
 const chatbotRoutes = require('./src/modules/chatbot/chatbot.routes');
+const { cauHinhAI } = require('./src/modules/chatbot/gemini.service');
 const { khoiDongCronJobs } = require('./src/cron/thongBao.cron');
 const prisma = require('./src/prismaClient');
 
@@ -66,7 +67,12 @@ app.get('/api/health', createHealthLimiter(), async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ status: 'ok', chatbotRevision: 'project-chat-v2', uptime: Math.round(process.uptime()), timestamp: new Date().toISOString() });
+    const health = { status: 'ok', chatbotRevision: 'project-chat-v2', uptime: Math.round(process.uptime()), timestamp: new Date().toISOString() };
+    if (process.env.NODE_ENV === 'development' && process.env.RENDER !== 'true') {
+      health.aiEnabled = cauHinhAI().sanSang;
+      health.cronEnabled = deployment.enableCron;
+    }
+    res.json(health);
   } catch (error) {
     res.status(503).json({ message: 'Database connection failed' });
   }

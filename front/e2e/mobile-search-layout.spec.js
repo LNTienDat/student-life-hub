@@ -21,7 +21,7 @@ test('transaction time presets find previous-month and custom-year records indep
  await page.getByRole('button',{name:'Mọi thời gian',exact:true}).click();
  await expect(rows).toContainText('Giao dịch tháng trước');await expect(rows).toContainText('Lịch sử năm 2024');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
- await page.screenshot({path:'../docs/qa/finance-time-presets-20261104.png',fullPage:true});
+ await page.screenshot({path: test.info().outputPath('finance-time-presets-20261104.png'), fullPage:true});
 });
 
 test('compact priority filters clearly select one importance level',async({session:page,account})=>{
@@ -34,7 +34,7 @@ test('compact priority filters clearly select one importance level',async({sessi
   await expect(page.getByRole('button',{name:'Đánh dấu hoàn thành: Việc nhẹ',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Đánh dấu hoàn thành: Việc gấp',exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
-  if(width===1440)await page.screenshot({path:'../docs/qa/deadline-filter-20261104.png',fullPage:true});
+  if(width===1440)await page.screenshot({path: test.info().outputPath('deadline-filter-20261104.png'), fullPage:true});
  }
 });
 
@@ -55,7 +55,7 @@ test('finds a transaction recorded in the wrong year, corrects its date, clears 
  await page.getByLabel('Lọc theo loại giao dịch',{exact:true}).selectOption('thu');
  await expect(rows).toHaveCount(0);
  await page.getByRole('button',{name:'Xóa bộ lọc',exact:true}).click();await expect(rows).toContainText('Bill ghi nhầm năm');
- await page.screenshot({path:'../docs/qa/mobile-all-time-search-20261104.png',fullPage:true});
+ await page.screenshot({path: test.info().outputPath('mobile-all-time-search-20261104.png'), fullPage:true});
  await rows.getByRole('button',{name:/Sửa giao dịch/}).click();
  await page.getByLabel('Ngày giao dịch',{exact:true}).fill('2026-11-04');
  await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
@@ -88,7 +88,7 @@ test('page names match navigation and semester settings follow the title on desk
     await expect(page.locator('header').getByRole('region',{name:'Thiết lập học kỳ'})).toBeVisible();
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
-   if(width===390&&['/thoi-khoa-bieu','/ho-so'].includes(route))await page.screenshot({path:'../docs/qa/mobile-'+(route==='/ho-so'?'profile':'schedule')+'-20261104.png',fullPage:true});
+   if(width===390&&['/thoi-khoa-bieu','/ho-so'].includes(route))await page.screenshot({path: test.info().outputPath('mobile-'+(route==='/ho-so'?'profile':'schedule')+'-20261104.png'), fullPage:true});
   }
  }
 });
@@ -104,7 +104,7 @@ test('completed deadlines remain compact and restorable, with matching closed se
  await completed.locator('summary').click();
  const row=completed.locator('article');await expect(row).toContainText('Việc đã xong');
  expect((await row.boundingBox()).height).toBeLessThan(115);
- await page.screenshot({path:'../docs/qa/mobile-completed-20261104.png',fullPage:true});
+ await page.screenshot({path: test.info().outputPath('mobile-completed-20261104.png'), fullPage:true});
  await completed.getByRole('button',{name:'Đánh dấu chưa hoàn thành: Việc đã xong',exact:true}).click();
  await expect(page.getByRole('button',{name:'Đánh dấu hoàn thành: Việc đã xong',exact:true})).toBeVisible();
 });

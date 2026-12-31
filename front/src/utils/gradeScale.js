@@ -84,15 +84,17 @@ export function validateCustomTiers(tiers) {
   if (!Array.isArray(tiers) || tiers.length < 2) {
     return { valid: false, error: 'Cần ít nhất 2 bậc điểm (bao gồm bậc 0.0).' };
   }
+  if (tiers.length > 20) return { valid: false, error: 'Chỉ hỗ trợ tối đa 20 bậc điểm.' };
   const normalized = [];
   const seenLetters = new Set();
   const seenMins = new Set();
 
-  for (const row of tiers) {
-    const letter = String(row?.letter || '').trim().toUpperCase().slice(0, 4);
+  for (const [index, row] of tiers.entries()) {
+    const letter = String(row?.letter || '').trim().toUpperCase();
+    if (!/^[A-Z][+-]?$/.test(letter)) return { valid: false, error: `Dòng ${index + 1} cần một chữ từ A đến Z, có thể kèm + hoặc - (ví dụ A+).` };
+    if (![row.min10, row.gpa4].every(v => String(v ?? '').trim())) return { valid: false, error: `Dòng ${index + 1} thiếu ngưỡng hoặc điểm hệ 4.` };
     const min10 = Number(String(row?.min10 ?? '').replace(',', '.'));
     const gpa4 = Number(String(row?.gpa4 ?? '').replace(',', '.'));
-    if (!letter) return { valid: false, error: 'Tên điểm chữ không được để trống.' };
     if (!Number.isFinite(min10) || min10 < 0 || min10 > 10) {
       return { valid: false, error: 'Ngưỡng thang 10 phải nằm trong khoảng 0 đến 10.' };
     }
@@ -133,14 +135,14 @@ export function loadGradePrefs(userId) {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     const customCheck = validateCustomTiers(parsed?.customTiers);
-    const scaleValid = Boolean(GRADE_SCALE_PRESETS[parsed?.scaleId]);
+    const scaleValid = Object.hasOwn(GRADE_SCALE_PRESETS, parsed?.scaleId);
     return {
       // The project's built-in conversion standard changed. Move old built-in
       // selections to the current standard, while preserving an explicit valid
       // university-specific custom table.
       scaleId: parsed?.scaleId === 'custom' && customCheck.valid
         ? 'custom'
-        : scaleValid && parsed.scaleId === DEFAULT_GRADE_SCALE ? parsed.scaleId : DEFAULT_GRADE_SCALE,
+        : scaleValid && parsed.version === 2 ? parsed.scaleId : DEFAULT_GRADE_SCALE,
       displayMode: ['4', 'letter'].includes(parsed?.displayMode) ? parsed.displayMode : '10',
       inputScale: ['10', '4', 'letter'].includes(parsed?.inputScale) ? parsed.inputScale : '10',
       customTiers: customCheck.valid ? customCheck.tiers : fallback.customTiers,
@@ -152,7 +154,7 @@ export function loadGradePrefs(userId) {
 
 export function saveGradePrefs(prefs, userId) {
   try {
-    localStorage.setItem(getPrefsKey(userId), JSON.stringify(prefs));
+    localStorage.setItem(getPrefsKey(userId), JSON.stringify({ ...prefs, version: 2 }));
   } catch { /* Optional preference */ }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new Event('slh:grade-prefs'));
@@ -483,4 +485,9 @@ export function calcOverallGpa(monHocs = [], scaleId = DEFAULT_GRADE_SCALE, cust
     passedCount,
     riskCount,
   };
+}
+
+export function gpaForDisplay(mode, gpa10, gpa4) {
+  const scale = ['4', 'letter'].includes(mode) ? '4' : '10';
+  return { scale, value: scale === '4' ? gpa4 : gpa10, empty: 'Chưa có điểm hệ ' + scale };
 }

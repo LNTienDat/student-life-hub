@@ -25,8 +25,27 @@ export function mergeVoiceTranscript(existingDraft = '', transcript = '') {
   return `${base} ${spoken}`;
 }
 
+// Correct only the microphone's words. A typed prefix can supply context, but never changes.
+const MISHEARD_DEADLINE = /(?<![\p{L}\p{N}_])(?:dis[\s-]*like|dead[\s-]+line|đ[ée]t[\s-]+(?:lai[n]?|line))(?![\p{L}\p{N}_])/giu;
+
+function correctSpokenDeadline(text, prefix, alternatives) {
+  const corrected = text.replace(MISHEARD_DEADLINE, 'deadline');
+  if (corrected === text) return text;
+  const fold = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+    .replaceAll('đ', 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+  const q = fold(mergeVoiceTranscript(prefix, corrected));
+  if (/\b(?:video|youtube|tiktok|bai dang|bai hat|bo phim|binh luan|luot|nut|bam|like|nghia la|dich tu|tieng anh|khong thich)\b/.test(q)) return text;
+  const taskContext = q === 'deadline' ||
+    /\b(?:hom nay|hom qua|ngay kia|mai|tuan|thang|qua han|sap toi|den han|can nop|nop bai|bai tap|cong viec|khan cap|uu tien|chua xong|hoan thanh)\b/.test(q) ||
+    /\b(?:tao|them|dat|xem|kiem tra|nhac|con|co|cac|may|liet ke) (?:cac |nhung |mot |\d+ )?deadline\b|\bdeadline (?:gi|nao|cua|mon|gan nhat|khi nao|bao gio|hom|thu)\b/.test(q);
+  // An alternative may resolve ambiguity, but must agree on every other word.
+  const matchesAlternative = alternatives.some(alt => fold(alt) === fold(corrected));
+  return taskContext || matchesAlternative ? corrected : text;
+}
+
 export function createVoiceSession({
   lang = 'vi-VN',
+  prefix = '',
   onInterim = null,
   onFinal = null,
   onError = null,
@@ -44,7 +63,8 @@ export function createVoiceSession({
   recognition.lang = lang;
   recognition.interimResults = true;
   recognition.continuous = false;
-  recognition.maxAlternatives = 1;
+  const vietnamese = /^vi(?:-|$)/i.test(lang);
+  recognition.maxAlternatives = vietnamese ? 3 : 1;
 
   let ended = false;
   let finalEmitted = false;
@@ -61,24 +81,25 @@ export function createVoiceSession({
     const results = event?.results;
     if (!results) return;
 
-    let finalParts = [];
-    let interimParts = [];
+    const parts = [];
+    let isFinal = true;
     for (let i = 0; i < results.length; i++) {
       const item = results[i];
-      const text = item?.[0]?.transcript || '';
+      const text = item?.[0]?.transcript?.trim();
       if (!text) continue;
-      if (item.isFinal) finalParts.push(text);
-      else interimParts.push(text);
+      parts.push(text);
+      if (!item.isFinal) isFinal = false;
     }
 
-    const finalText = finalParts.join(' ').trim();
-    const preview = (finalText || interimParts.join(' ')).trim();
-    if (preview) {
-      onInterim?.(preview);
-    }
-    if (finalText && !finalEmitted) {
+    const text = parts.join(' ');
+    if (!text) return;
+    const alternatives = results.length === 1
+      ? Array.from(results[0] || []).slice(1).map(alt => alt?.transcript || '') : [];
+    const preview = vietnamese ? correctSpokenDeadline(text, prefix, alternatives) : text;
+    onInterim?.(preview);
+    if (isFinal && !finalEmitted) {
       finalEmitted = true;
-      onFinal?.(finalText);
+      onFinal?.(preview);
     }
   };
 

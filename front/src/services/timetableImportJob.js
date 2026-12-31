@@ -32,14 +32,14 @@ export function createTimetableImportJob(recognize, urls = URL) {
           onProgress: progress => { if (current === version) update({ progress }); } });
         if (current !== version) return false;
         const sortedRows = sortTimetableRows(result.rows);
-        update({ rows: sortedRows, text: result.text, lastErrorMode: null, message: sortedRows.length ? `Đã nhận ${sortedRows.length} buổi. Kiểm tra từng buổi trước khi lưu.` : 'Chưa nhận ra buổi học. Thử ảnh rõ hơn, dùng chế độ Trực tuyến hoặc thêm dòng.' });
+        update({ rows: sortedRows, text: result.text, lastErrorMode: null, message: sortedRows.length ? `Đã nhận ${sortedRows.length} buổi. Kiểm tra từng buổi trước khi lưu.` : 'Chưa nhận ra buổi học. Thử ảnh rõ hơn hoặc thêm dòng.' });
         return true;
       } catch (error) {
-        if (current === version) update({ lastErrorMode: 'local', message: error.message || 'Không đọc được ảnh trên thiết bị. Hãy thử lại hoặc chọn chế độ Trực tuyến.' });
+        if (current === version) update({ lastErrorMode: 'local', message: error.message || 'Không đọc được ảnh trên thiết bị. Hãy thử lại với ảnh rõ hơn.' });
         return false;
       } finally { if (current === version) update({ busy: false }); }
     },
-    async startWithAI(file, semester, recognizeAI) {
+    async startWithAI(file, semester, recognizeAI, knownSubjects = []) {
       controller?.abort(); const current = ++version; controller = new AbortController();
       if (state.image) urls.revokeObjectURL(state.image);
       update({ open: true, semester, rows: [], text: '', image: urls.createObjectURL(file), file, busy: true, progress: 50, message: 'Đang gửi ảnh đến Google Gemini để đọc thời khóa biểu…', lastErrorMode: null });
@@ -47,6 +47,9 @@ export function createTimetableImportJob(recognize, urls = URL) {
         const result = await recognizeAI(file, { signal: controller.signal });
         if (current !== version) return false;
         const sortedRows = sortTimetableRows(result.rows);
+        if (!sortedRows.length) {
+          return this.read(file, semester, knownSubjects);
+        }
         update({
           rows: sortedRows,
           text: result.text || '',
@@ -55,12 +58,9 @@ export function createTimetableImportJob(recognize, urls = URL) {
           message: sortedRows.length ? `Đã nhận ${sortedRows.length} buổi từ Google Gemini. Kiểm tra lại trước khi lưu.` : 'Google Gemini chưa tìm thấy buổi học rõ ràng trong ảnh này.',
         });
         return true;
-      } catch (error) {
-        if (current === version) {
-          const fallbackMsg = error?.response?.data?.message || error?.message || 'Chưa quét được bằng Google Gemini.';
-          update({ lastErrorMode: 'gemini', message: fallbackMsg });
-        }
-        return false;
+      } catch {
+        if (current !== version) return false;
+        return this.read(file, semester, knownSubjects);
       } finally { if (current === version) update({ busy: false }); }
     },
     async readWithAI(recognizeAI) {

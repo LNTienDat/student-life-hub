@@ -8,8 +8,12 @@ import academicService from '../services/academicService';
 import { SUMMARY_LETTER_OPTIONS, validateSummaryInputs } from '../utils/gradeScale';
 import { useToast } from '../context/ToastContext';
 
+import { normalizeSemester } from '../utils/semester';
+
+const rowStatus = { created: 'Tạo mới', filled: 'Bổ sung điểm còn thiếu', replaced: 'Thay thế điểm', unchanged: 'Giữ nguyên điểm hiện có', duplicate: 'Trùng trong lô, chỉ xử lý dòng đầu' };
+
 function normalizeKey(ten, hocKy) {
-  return `${String(ten || '').trim().normalize('NFC').toLocaleLowerCase('vi')}::${String(hocKy || '').trim().normalize('NFC').toLocaleLowerCase('vi')}`;
+  return `${String(ten || '').trim().normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('vi')}::${normalizeSemester(hocKy).normalize('NFC').toLocaleLowerCase('vi')}`;
 }
 
 export default function TranscriptImportModal({
@@ -28,6 +32,15 @@ export default function TranscriptImportModal({
   const abortRef = useRef(null);
   const imageUrlRef = useRef('');
 
+  const [allSubjects, setAllSubjects] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    academicService.layDanhSachMonHoc('').then(({ data }) => {
+      if (active) setAllSubjects(data.monHocs || []);
+    }).catch(() => { if (active) setAllSubjects(null); });
+    return () => { active = false; };
+  }, [open]);
   const [aiAvailable, setAiAvailable] = useState(false);
   const [allowAI, setAllowAI] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,7 +156,7 @@ export default function TranscriptImportModal({
     setRows((prev) => prev.filter((r) => r.id !== id));
   }
 
-  const existingSet = new Set(existingSubjects.map((m) => normalizeKey(m.ten, m.hocKy)));
+  const existingSet = new Set((allSubjects ?? existingSubjects).map((m) => normalizeKey(m.ten, m.hocKy)));
   const selectedRows = rows.filter((r) => r.selected);
 
   function rowHasSummary(r) {
@@ -192,7 +205,7 @@ export default function TranscriptImportModal({
     if (data.createdGrades > 0) parts.push(tr('Đã thêm {0} cột điểm', data.createdGrades));
     if (data.skippedGrades > 0) parts.push(tr('{0} cột bỏ qua', data.skippedGrades));
     if (!parts.length && data.createdSubjects > 0) parts.push(tr('Đã thêm {0} môn học', data.createdSubjects));
-    return parts.join(' · ') || tr('Đã lưu bảng điểm.');
+    return parts.join(' · ') || tr('Không có thay đổi. Để thay điểm đã có, hãy quay lại và chọn thay thế.');
   }
 
   async function handleSave() {
@@ -226,13 +239,16 @@ export default function TranscriptImportModal({
       const { data } = await academicService.nhapHangLoat(payload);
       const semesters = data.semesters ?? [...new Set(payload.map(item => item.hocKy))];
       const summaryMsg = formatSaveMessage(data);
-      hienToast('success', summaryMsg);
+      const changed = Boolean(data.createdSubjects || data.updatedSubjects || data.createdGrades);
+      hienToast(changed ? 'success' : 'info', summaryMsg);
       setSaveResult({
+        changed,
+        rowResults: (data.rowResults || []).map(item => ({ ...item, row: rows.indexOf(selectedRows[item.row - 1]) + 1 })),
         message: summaryMsg,
         skippedDetails: Array.isArray(data.skippedDetails) ? data.skippedDetails : [],
         semesters,
       });
-      onImported?.({ semesters });
+      if (changed) onImported?.({ semesters });
     } catch (err) {
       setError(err?.response?.data?.message || 'Chưa lưu được bảng điểm. Hãy kiểm tra lại dữ liệu.');
     } finally {
@@ -330,9 +346,13 @@ export default function TranscriptImportModal({
                 }}
                 className="inline-flex min-h-9 items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
               >
-                {tr('Xem môn vừa lưu')}
+                {tr(saveResult.changed ? 'Xem môn vừa lưu' : 'Xem danh sách môn')}
               </button>
             </div>
+            <ul className="max-h-48 overflow-y-auto space-y-1">
+              {saveResult.rowResults.map(r => <li key={r.row}>{r.row}. {r.ten} · {r.hocKy} — {tr(rowStatus[r.status])}</li>)}
+            </ul>
+            {!saveResult.changed && <button type="button" className="underline" onClick={() => setSaveResult(null)}>{tr('Quay lại kiểm tra')}</button>}
             {saveResult.skippedDetails?.length > 0 && (
               <details className="pt-1">
                 <summary className="cursor-pointer font-medium text-amber-800 dark:text-amber-300">
@@ -380,7 +400,7 @@ export default function TranscriptImportModal({
                           </span>
                         )}
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${isExisting ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'}`}>
-                          {isExisting ? tr('Cập nhật môn') : tr('Môn mới')}
+                          {isExisting ? tr('Cập nhật môn') : allSubjects ? tr('Môn mới') : tr('Chưa đối chiếu')}
                         </span>
                       </div>
                     </div>

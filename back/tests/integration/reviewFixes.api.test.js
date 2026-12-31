@@ -114,7 +114,7 @@ test('PUT /academic/mon-hoc/:id rejects clearing all summary scores even when ng
   expect(cleared.status).toBe(400);
 });
 
-test('academic API accepts plus letter grades, keeps raw 10-point precision, and rejects contradictory summary fields', async () => {
+test('academic API preserves precision and independent school grades including B+', async () => {
   const exact = await call('post', '/academic/mon-hoc', {
     ten: 'Môn ranh giới 8.499',
     tinChi: 3,
@@ -135,15 +135,15 @@ test('academic API accepts plus letter grades, keeps raw 10-point precision, and
   expect(edited.status).toBe(200);
   expect(edited.body.monHoc.tongKetDiemChu).toBe('C+');
 
-  const conflict = await call('post', '/academic/mon-hoc', {
-    ten: 'Môn sai thang quy đổi',
+  const schoolGrade = await call('post', '/academic/mon-hoc', {
+    ten: 'Môn theo thang điểm riêng của trường',
     tinChi: 2,
     hocKy: 'HK1 2026-2027',
     tongKetDiem10: 8.86,
     tongKetDiemChu: 'B+',
   });
-  expect(conflict.status).toBe(400);
-  expect(conflict.body.message).toContain('không khớp');
+  expect(schoolGrade.status).toBe(201);
+  expect(schoolGrade.body.monHoc).toMatchObject({ tongKetDiem10: 8.86, tongKetDiemChu: 'B+' });
 });
 
 test('transcript batch import requires summary-only grades and makes existing-score replacement explicit', async () => {
@@ -161,19 +161,21 @@ test('transcript batch import requires summary-only grades and makes existing-sc
   });
   expect(components.status).toBe(400);
 
-  const conflict = await call('post', '/academic/mon-hoc/import-batch', {
-    items: [{ ten: 'Môn nhập ảnh đã có điểm', tinChi: 2, hocKy: 'HK1 2026-2027', tongKetDiemChu: 'B+' }],
+  async function importScores(scores) {
+    const result = await call('post', '/academic/mon-hoc/import-batch', {
+      items: [{ ten: 'Môn nhập ảnh đã có điểm', tinChi: 2, hocKy: 'HK1 2026-2027', ...scores }],
+    });
+    expect(result.status).toBe(201);
+    return prisma.monHoc.findUnique({ where: { id } });
+  }
+  const filled = await importScores({ tongKetDiem10: 7, tongKetDiem4: 3.5, tongKetDiemChu: 'B+' });
+  expect(filled).toMatchObject({ tongKetDiem10: 8.86, tongKetDiem4: 3.5, tongKetDiemChu: 'B+' });
+  const partial = await importScores({ replaceSummary: true, tongKetDiemChu: 'A' });
+  expect(partial).toMatchObject({ tongKetDiem10: 8.86, tongKetDiem4: 3.5, tongKetDiemChu: 'A' });
+  const replaced = await importScores({
+    replaceSummary: true, tongKetDiem10: null, tongKetDiem4: null, tongKetDiemChu: 'B+',
   });
-  expect(conflict.status).toBe(400);
-  expect(conflict.body.message).toContain('Thay thế toàn bộ điểm tổng kết');
-
-  const replaced = await call('post', '/academic/mon-hoc/import-batch', {
-    items: [{ ten: 'Môn nhập ảnh đã có điểm', tinChi: 2, hocKy: 'HK1 2026-2027', tongKetDiemChu: 'B+', replaceSummary: true }],
-  });
-  expect(replaced.status).toBe(200);
-  const saved = await prisma.monHoc.findUnique({ where: { id } });
-  expect(saved.tongKetDiem10).toBeNull();
-  expect(saved.tongKetDiemChu).toBe('B+');
+  expect(replaced).toMatchObject({ tongKetDiem10: null, tongKetDiem4: null, tongKetDiemChu: 'B+' });
 });
 
 test('GET /thong-bao formats scale-4-only risk subjects cleanly without null/10', async () => {

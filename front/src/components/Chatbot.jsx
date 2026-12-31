@@ -1,6 +1,6 @@
 import { t as tr, getLocale } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
-import { useState, useRef, useEffect, useId, memo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useId, memo } from 'react';
 import { Link } from 'react-router-dom';
 import DocumentSources from './DocumentSources';
 import AgentActionCard from './AgentActionCard';
@@ -8,6 +8,7 @@ import { X, Send, RotateCcw, FileText, GripVertical, Mic, MicOff, ThumbsDown } f
 import chatbotAvatar from '../assets/chatbot-avatar.jpg';
 import api from '../services/api';
 import { chatbotHistory, ragSessionContext } from '../services/chatbotHistory';
+import { loadGradePrefs } from '../utils/gradeScale';
 import { createVoiceSession, isSpeechRecognitionSupported, mergeVoiceTranscript } from '../utils/speechRecognition';
 
 const POS_STORAGE_KEY = 'slh:chatbot-pos';
@@ -77,14 +78,16 @@ function Chatbot({ userId }) {
     height: typeof window !== 'undefined' ? window.innerHeight : 720,
   }));
   const consentKey = userId == null ? null : `slh:chatbot-ai-consent:${userId}`;
-  const [quyenAI, setQuyenAI] = useState(() => {
+  const normalizeConsent = (raw) => (raw === 'yes' || raw === 'with-data' ? raw : null);
+  const consentRank = (val) => (val === 'with-data' ? 2 : val === 'yes' ? 1 : 0);
+  const readStoredConsent = () => {
     try {
-      const stored = consentKey === null ? null : localStorage.getItem(consentKey);
-      return stored === 'yes' || stored === 'with-data' ? stored : null;
+      return consentKey === null ? null : normalizeConsent(localStorage.getItem(consentKey));
     } catch {
       return null;
     }
-  });
+  };
+  const [quyenAI, setQuyenAI] = useState(readStoredConsent);
   const dungDuLieu = quyenAI === 'with-data';
   const dongY = quyenAI === 'yes' || dungDuLieu;
   const danhSachRef = useRef(null);
@@ -98,6 +101,11 @@ function Chatbot({ userId }) {
   const dragRef = useRef(null);
   const dragCleanupRef = useRef(null);
   const movedRef = useRef(false);
+  const quyenAIRef = useRef(quyenAI);
+  const privacyEpochRef = useRef(0);
+  const minHistoryEpochRef = useRef(0);
+  const storageWritableRef = useRef(true);
+  const prevConsentKeyRef = useRef(consentKey);
   const dialogId = useId();
   const titleId = useId();
   const inputId = useId();
@@ -105,31 +113,69 @@ function Chatbot({ userId }) {
 
   useEffect(() => { moChatRef.current = moChat; }, [moChat]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function onResize() {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      setViewport(current => current.width === width && current.height === height ? current : { width, height });
     }
     window.addEventListener('resize', onResize);
+    // The window may have changed between the first render and listener registration.
+    onResize();
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [moChat]);
+
+  function applyConsentValue(raw) {
+    const next = normalizeConsent(raw);
+    const prev = quyenAIRef.current;
+    if (consentRank(next) < consentRank(prev)) {
+      privacyEpochRef.current += 1;
+      minHistoryEpochRef.current = privacyEpochRef.current;
+    }
+    quyenAIRef.current = next;
+    setQuyenAI(next);
+    return next;
+  }
+
+  function syncConsentFromStorage() {
+    if (consentKey === null || !storageWritableRef.current) return quyenAIRef.current;
+    try {
+      return applyConsentValue(localStorage.getItem(consentKey));
+    } catch {
+      return quyenAIRef.current;
+    }
+  }
 
   function doiDongY(value) {
-    setQuyenAI(value);
+    const next = applyConsentValue(value);
     if (consentKey === null) return;
     try {
-      if (value) localStorage.setItem(consentKey, value);
-      else localStorage.setItem(consentKey, 'off');
-    } catch { /* The choice still applies to the current session. */ }
+      localStorage.setItem(consentKey, next || 'off');
+      storageWritableRef.current = true;
+    } catch {
+      storageWritableRef.current = false;
+      /* The choice still applies to the current session. */
+    }
   }
 
   useEffect(() => {
-    if (consentKey === null) return;
+    if (prevConsentKeyRef.current !== consentKey) {
+      prevConsentKeyRef.current = consentKey;
+      privacyEpochRef.current += 1;
+      minHistoryEpochRef.current = privacyEpochRef.current;
+      storageWritableRef.current = true;
+      const stored = readStoredConsent();
+      quyenAIRef.current = stored;
+      setQuyenAI(stored);
+    }
+    if (consentKey === null) return undefined;
     function dongBoDongY(event) {
       if (event.storageArea !== localStorage || (event.key !== consentKey && event.key !== null)) return;
-      setQuyenAI(event.newValue === 'yes' || event.newValue === 'with-data' ? event.newValue : null);
+      applyConsentValue(event.newValue);
     }
     window.addEventListener('storage', dongBoDongY);
     return () => window.removeEventListener('storage', dongBoDongY);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consentKey]);
 
   useEffect(() => {
@@ -289,6 +335,7 @@ function Chatbot({ userId }) {
     const baseDraft = noiDungNhap;
     const session = createVoiceSession({
       lang: language === 'en' ? 'en-US' : 'vi-VN',
+      prefix: baseDraft,
       onInterim: (transcript) => setNoiDungNhap(mergeVoiceTranscript(baseDraft, transcript)),
       onFinal: (transcript) => {
         setNoiDungNhap(mergeVoiceTranscript(baseDraft, transcript));
@@ -310,34 +357,61 @@ function Chatbot({ userId }) {
     setVoiceError('');
     const content = String(text || '').trim();
     if (!content || content.length > 2000 || requestRef.current) return;
+    const currentConsent = syncConsentFromStorage();
+    const dongYNow = currentConsent === 'yes' || currentConsent === 'with-data';
+    const dungDuLieuNow = currentConsent === 'with-data';
+    const sentEpoch = privacyEpochRef.current;
+    const minEpoch = minHistoryEpochRef.current;
     const cheDo = options.forceMode || 'auto';
     const nextScope = options.phamVi && docContext ? { ...docContext, phamVi: options.phamVi } : docContext;
     if (options.phamVi && docContext) setDocContext(nextScope);
     const nguCanhTaiLieu = nextScope?.id
       ? { idTaiLieu: nextScope.id, trang: nextScope.trang || 0, doan: nextScope.doan || 0, phamVi: nextScope.phamVi || 'tai_lieu' }
       : undefined;
-    const { lichSuTaiLieu, nguonTruoc } = cheDo === 'ai' ? { lichSuTaiLieu: [], nguonTruoc: [] } : ragSessionContext(tinNhans, nextScope);
+    const { lichSuTaiLieu, nguonTruoc } = cheDo === 'ai'
+      ? { lichSuTaiLieu: [], nguonTruoc: [] }
+      : ragSessionContext(tinNhans, nextScope, { allowPersonalData: dungDuLieuNow, minEpoch });
 
     const controller = new AbortController();
     requestRef.current = controller;
-    const lichSu = chatbotHistory(tinNhans);
-    setTinNhans((prev) => [...prev, { vaiTro: 'user', noiDung: content, cheDo, docId: nextScope?.id ?? null }]);
+    const lichSu = chatbotHistory(tinNhans, { allowPersonalData: dungDuLieuNow, minEpoch });
+    setTinNhans((prev) => [...prev, {
+      vaiTro: 'user',
+      noiDung: content,
+      cheDo,
+      docId: nextScope?.id ?? null,
+      dungDuLieuCaNhan: dungDuLieuNow,
+      privacyEpoch: sentEpoch,
+    }]);
     setNoiDungNhap(''); setDangGui(true); setLoi(null);
     try {
+      const gradePrefs = loadGradePrefs(userId);
+      const thangDiem = {
+        scale: gradePrefs.scaleId,
+        ...(gradePrefs.scaleId === 'custom' ? { customTiers: gradePrefs.customTiers } : {}),
+      };
       const res = await api.post('/chatbot/hoi-dap', {
         tinNhan: content,
         chuDeTruoc: tinNhans.at(-1)?.chuDe,
         lichSu,
         cheDo,
-        dongYGuiAI: dongY,
-        dungDuLieuCaNhan: dungDuLieu,
-        dungAI: dongY,
+        dongYGuiAI: dongYNow,
+        dungDuLieuCaNhan: dungDuLieuNow,
+        dungAI: dongYNow,
+        thangDiem,
         ...(nguCanhTaiLieu ? { nguCanhTaiLieu } : {}),
         ...(lichSuTaiLieu.length ? { lichSuTaiLieu } : {}),
         ...(nguonTruoc.length ? { nguonTruoc } : {}),
       }, { signal: controller.signal, timeout: 25000 });
       if (!controller.signal.aborted) {
-        setTinNhans(prev => [...prev, { vaiTro: 'bot', noiDung: res.data.traLoi, sourceQuestion: content, ...res.data }]);
+        setTinNhans(prev => [...prev, {
+          vaiTro: 'bot',
+          noiDung: res.data.traLoi,
+          sourceQuestion: content,
+          ...res.data,
+          coDuLieuCaNhan: Boolean(res.data.coDuLieuCaNhan || (res.data.nguon === 'ai' && dungDuLieuNow)),
+          privacyEpoch: sentEpoch,
+        }]);
         if (!moChatRef.current) setCoTinMoi(true);
       }
     } catch (error) {
@@ -473,7 +547,7 @@ function Chatbot({ userId }) {
                           key={idx}
                           type="button"
                           disabled={dangGui}
-                          onClick={() => guiTinNhan(item.prompt)}
+                          onClick={() => guiTinNhan(item.prompt, item.forceMode ? { forceMode: item.forceMode } : undefined)}
                           className="rounded-lg border border-ink-200 dark:border-ink-700 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-left text-xs font-medium text-ink-700 dark:text-ink-300 hover:border-ink-400 hover:bg-ink-50 dark:hover:bg-ink-900/40 disabled:opacity-50 transition-colors"
                         >
                           {item.label}

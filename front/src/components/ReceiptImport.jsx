@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { Camera, ChevronDown, Cpu, ImagePlus, RotateCcw, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, ImagePlus, RotateCcw } from 'lucide-react';
 import ModalDialog from './ModalDialog';
 import { useAuth } from '../context/AuthContext';
 import useLanguage from '../hooks/useLanguage';
@@ -19,11 +19,6 @@ function readSavedScanMode(userId) {
   return null;
 }
 
-function saveScanMode(userId, mode) {
-  try {
-    localStorage.setItem(`${PREF_KEY_PREFIX}${userId || 'guest'}`, mode);
-  } catch { /* ignore */ }
-}
 
 function extractTechnicalDetail(error) {
   if (!error) return '';
@@ -46,13 +41,12 @@ export default function ReceiptImport({ open, onClose, onRecognized, onManualEnt
   const controller = useRef(null);
   const version = useRef(0);
   const pickerMode = useRef(null);
-  const methodPanelId = useId();
+  const lastScanMode = useRef('local');
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [techError, setTechError] = useState('');
   const [lastFile, setLastFile] = useState(null);
-  const [methodOpen, setMethodOpen] = useState(false);
   const [preferredMode, setPreferredMode] = useState(() => readSavedScanMode(user?.id) || 'gemini');
   const [aiAvailable, setAiAvailable] = useState(false);
   const [prevSessionKey, setPrevSessionKey] = useState(() => `${open}:${user?.id || 'guest'}`);
@@ -66,7 +60,6 @@ export default function ReceiptImport({ open, onClose, onRecognized, onManualEnt
       setMessage('');
       setTechError('');
       setLastFile(null);
-      setMethodOpen(false);
     }
   }
 
@@ -96,16 +89,10 @@ export default function ReceiptImport({ open, onClose, onRecognized, onManualEnt
     onClose();
   }
 
-  function selectScanMode(mode) {
-    if (busy) return;
-    setPreferredMode(mode);
-    saveScanMode(user?.id, mode);
-    setMessage('');
-    setTechError('');
-  }
 
   async function runScan(file, scanMode) {
     if (!file) return;
+    lastScanMode.current = scanMode;
     setLastFile(file);
     if (!ALLOWED_IMAGE_TYPES.has(file.type) || file.size > MAX_IMAGE_BYTES) {
       setMessage('Ảnh không hợp lệ. Chọn ảnh JPG, PNG hoặc WebP dưới 10 MB, hoặc nhập tay.');
@@ -257,7 +244,7 @@ export default function ReceiptImport({ open, onClose, onRecognized, onManualEnt
             {lastFile && (
               <button
                 type="button"
-                onClick={() => runScan(lastFile, effectiveMode)}
+                onClick={() => runScan(lastFile, lastScanMode.current)}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -285,62 +272,6 @@ export default function ReceiptImport({ open, onClose, onRecognized, onManualEnt
         </div>
       )}
 
-      <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-700/60">
-        <button
-          type="button"
-          disabled={busy}
-          aria-expanded={methodOpen}
-          aria-controls={methodPanelId}
-          onClick={() => setMethodOpen((v) => !v)}
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:text-white"
-        >
-          <span>{tr('Cách đọc')}</span>
-          <span className="text-slate-400 dark:text-slate-500">· {useGemini ? tr('Trực tuyến') : tr('Trên thiết bị')}</span>
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${methodOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-        </button>
-
-        {methodOpen && (
-          <div id={methodPanelId} className="mt-2.5 space-y-2">
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-900/60" role="radiogroup" aria-label={tr('Cách đọc')}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={useGemini}
-                disabled={busy || !aiAvailable}
-                onClick={() => selectScanMode('gemini')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                  useGemini
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Trực tuyến')}</span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!useGemini}
-                disabled={busy}
-                onClick={() => selectScanMode('local')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                  !useGemini
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Trên thiết bị')}</span>
-              </button>
-            </div>
-            {!aiAvailable && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {tr('Dịch vụ trực tuyến chưa khả dụng — đang dùng cách đọc trên thiết bị.')}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
     </ModalDialog>
   );
 }

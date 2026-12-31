@@ -26,13 +26,18 @@ export async function pushStudyDeck(userId) {
   if (!isValidUserId(userId) || !isOnline()) return false;
   try {
     const deck = loadDeck(userId);
-    await api.put('/sync/sm2', {
+    const response = await api.put('/sync/sm2', {
       version: 1,
       totalReviews: deck.totalReviews || 0,
-      cards: deck.cards || [],
+      cards: deck.cards || [], deleted: deck.deleted || [], resetAt: deck.resetAt || 0,
     });
+    if (response.data?.deck) {
+      const merged = mergeStudyDecks(loadDeck(userId), response.data.deck, userId);
+      if (merged.changedLocal) replaceDeckFromSync(userId, merged.deck);
+    }
     return true;
-  } catch {
+  } catch (error) {
+    if (error.response?.status === 409) await hydrateAiSync(userId, false);
     return false;
   }
 }
@@ -45,10 +50,11 @@ export async function pushEdgeModel(userId) {
     await api.put('/sync/edge-ai', {
       version: 1,
       updatedAt: exported.updatedAt,
-      tasks: exported.tasks,
+      tasks: exported.tasks, resetAt: exported.resetAt || 0,
     });
     return true;
-  } catch {
+  } catch (error) {
+    if (error.response?.status === 409) await hydrateAiSync(userId, false);
     return false;
   }
 }
@@ -63,7 +69,7 @@ export async function pushResetEdgeModel() {
   }
 }
 
-export async function hydrateAiSync(userId) {
+export async function hydrateAiSync(userId, allowPush = true) {
   if (!isValidUserId(userId) || !isOnline()) {
     return { sm2Synced: false, edgeSynced: false };
   }
@@ -80,7 +86,7 @@ export async function hydrateAiSync(userId) {
       const remoteDeck = sm2Res.value?.data?.deck || null;
       const { deck, changedLocal, needsPush } = mergeStudyDecks(loadDeck(userId), remoteDeck, userId);
       if (changedLocal) replaceDeckFromSync(userId, deck);
-      if (needsPush) await pushStudyDeck(userId);
+      if (allowPush && needsPush) await pushStudyDeck(userId);
     } catch {
       // Never break app flow if local merge fails.
     }
@@ -93,7 +99,7 @@ export async function hydrateAiSync(userId) {
       const remoteModel = edgeRes.value?.data?.model || null;
       const { model, changedLocal, needsPush } = mergeEdgeModels(exportEdgeModel(userId), remoteModel, userId);
       if (changedLocal) replaceEdgeModelFromSync(userId, model);
-      if (needsPush) await pushEdgeModel(userId);
+      if (allowPush && needsPush) await pushEdgeModel(userId);
     } catch {
       // Never break app flow if local merge fails.
     }

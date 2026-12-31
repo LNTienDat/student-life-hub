@@ -68,15 +68,13 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
   if (!duBao?.burnRate) return null;
 
   const { burnRate } = duBao;
-  const hasStats = Number.isFinite(Number(thongKe?.tongThu)) || Number.isFinite(Number(thongKe?.tongChi));
-  const remainingBalance = hasStats
-    ? (Number(thongKe?.tongThu) || 0) - (Number(thongKe?.tongChi) || 0)
-    : (Number(burnRate.remainingBudget) || 0);
-  const daysLeft = Math.max(Number(burnRate.remainingDays) || 1, 1);
-  const perDay = remainingBalance > 0 ? remainingBalance / daysLeft : 0;
+  if (![thongKe?.tongThu, thongKe?.tongChi, burnRate.remainingDays].every(v => v != null && v !== '' && Number.isFinite(Number(v)))) return null;
+  const remainingBalance = Number(thongKe.tongThu) - Number(thongKe.tongChi);
+  const daysLeft = Number(burnRate.remainingDays);
+  const perDay = remainingBalance > 0 && daysLeft > 0 ? remainingBalance / daysLeft : 0;
 
   const currentMonth = localDateInput().slice(0, 7);
-  const isClosedMonth = Boolean(period && period < currentMonth);
+  const isClosedMonth = daysLeft <= 0 || Boolean(period && period < currentMonth);
 
   return (
     <section
@@ -123,7 +121,7 @@ export default function FinanceForecastCard({ duBao, thongKe, period = '', perio
 
             {isClosedMonth ? (
               <span className="text-slate-500 dark:text-slate-400">
-                {tr('Tháng đã kết thúc · Tổng chi {0}', formatMoney(thongKe?.tongChi || 0))}
+                {tr(period === currentMonth ? 'Hôm nay là ngày cuối tháng · Tổng chi {0}' : 'Tháng đã kết thúc · Tổng chi {0}', formatMoney(thongKe.tongChi))}
               </span>
             ) : (
               <div className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">

@@ -9,10 +9,13 @@ async function moveExpired(tx, idNguoiDung, now = new Date()) {
   });
 }
 
-async function updateActive(idNguoiDung, id, data) {
+async function updateActive(idNguoiDung, id, data, rawDate) {
   return serializable(prisma, async tx => {
     const current = await tx.deadline.findFirst({ where: { id, idNguoiDung, xoaLuc: null } });
     if (!current) throw httpError(404, 'Không tìm thấy deadline hoặc bạn không có quyền sửa');
+    if (data.hanChot !== undefined || data.moTa !== undefined) {
+      require('./deadlineMeta').validateExam(data.moTa === undefined ? current.moTa : data.moTa, data.hanChot ?? current.hanChot, rawDate);
+    }
     const completion = data.trangThai === undefined ? {} : {
       hoanThanhLuc: data.trangThai === 'hoan_thanh' ? (current.hoanThanhLuc || new Date()) : null,
     };

@@ -1,6 +1,10 @@
 function isRetryableConflict(error) {
   if (!error) return false;
-  if (error.code === 'P2034') return true;
+  // A serialization failure on COMMIT can come directly from the PostgreSQL adapter.
+  if (['P2034', '40001', '40P01'].includes(error.code)) return true;
+  if (error.cause?.kind === 'TransactionWriteConflict' || error.kind === 'TransactionWriteConflict' ||
+      ['40001', '40P01'].includes(error.cause?.originalCode) ||
+      /TransactionWriteConflict|could not serialize access|deadlock detected/i.test(String(error.message || ''))) return true;
   if (error.code === 'P2010') {
     if (['40001', '40P01'].includes(error.meta?.code)) return true;
     const driverErr = error.meta?.driverAdapterError;

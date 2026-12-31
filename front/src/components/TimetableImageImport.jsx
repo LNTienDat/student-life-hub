@@ -1,7 +1,7 @@
 import { t as tr } from '../i18n/language';
 import useLanguage from '../hooks/useLanguage';
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Cpu, Eye, ImagePlus, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Camera, Eye, ImagePlus, Plus, RefreshCw, X } from 'lucide-react';
 import api from '../services/api';
 import timetableService from '../services/timetableService';
 import { fetchVisionOcrStatus, scanTimetableWithAI } from '../services/visionOcr';
@@ -26,7 +26,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
   const [existing, setExisting] = useState([]);
   const [existingReady, setExistingReady] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [scanMode, setScanMode] = useState('gemini'); // 'gemini' | 'local'
+  const pickerMode = useRef('local');
   const [aiAvailable, setAiAvailable] = useState(false);
   const [editingRowId, setEditingRowId] = useState(null);
   const [showOriginalImage, setShowOriginalImage] = useState(false);
@@ -43,11 +43,9 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
       if (!active) return;
       const ready = Boolean(status?.aiSanSang);
       setAiAvailable(ready);
-      setScanMode(ready ? 'gemini' : 'local');
     }).catch(() => {
       if (!active) return;
       setAiAvailable(false);
-      setScanMode('local');
     });
     return () => { active = false; };
   }, [pickerOpen, open]);
@@ -83,8 +81,8 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
     setConfirmRereadMode(null);
     setOpen(true);
     onPickerClose();
-    if (aiAvailable && scanMode === 'gemini') {
-      job.startWithAI(chosen, semester, scanTimetableWithAI);
+    if (pickerMode.current === 'gemini') {
+      job.startWithAI(chosen, semester, scanTimetableWithAI, existing.map(item => item.tenMon));
     } else {
       job.read(chosen, semester, existing.map((item) => item.tenMon));
     }
@@ -100,7 +98,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
     if (ok) setDraftEdited(false);
   }
 
-  function requestReread(mode = scanMode) {
+  function requestReread(mode) {
     if (!file || busy || saving) return;
     if (draftEdited && rows.length > 0) {
       setConfirmRereadMode(mode);
@@ -157,66 +155,21 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
     }
   }
 
-  const useGemini = aiAvailable && scanMode === 'gemini';
+  const useGemini = aiAvailable;
 
   return (
     <>
       <ModalDialog open={pickerOpen} onClose={onPickerClose} title={tr('Nhập lịch từ ảnh')}>
-        {aiAvailable ? (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-900/70" role="radiogroup" aria-label={tr('Phương thức nhận diện ảnh')}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={useGemini}
-                disabled={busy}
-                onClick={() => setScanMode('gemini')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                  useGemini
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Trực tuyến')}</span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!useGemini}
-                disabled={busy}
-                onClick={() => setScanMode('local')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                  !useGemini
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{tr('Trên thiết bị')}</span>
-              </button>
-            </div>
-            <p className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${
-              useGemini
-                ? 'border-indigo-200 bg-indigo-50/70 text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/30 dark:text-indigo-200'
-                : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300'
-            }`}>
-              {useGemini
-                ? tr('Ảnh sẽ được gửi tới Google Gemini để nhận diện. Kiểm tra kết quả trước khi lưu.')
-                : tr('Xử lý ảnh trực tiếp trên thiết bị, không gửi ảnh ra ngoài. Kiểm tra kết quả trước khi lưu.')}
-            </p>
-          </div>
-        ) : (
-          <p className="text-sm text-slate-500 dark:text-slate-300">
-            {tr('Đọc ảnh trực tiếp trên thiết bị. Kiểm tra kết quả trước khi lưu.')}
-          </p>
-        )}
-
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {useGemini
+            ? tr('Ảnh sẽ được gửi tới Google Gemini để nhận diện. Kiểm tra kết quả trước khi lưu.')
+            : tr('Đọc ảnh trực tiếp trên thiết bị. Kiểm tra kết quả trước khi lưu.')}
+        </p>
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <button
             type="button"
             disabled={busy || saving}
-            onClick={() => fileRef.current?.click()}
+            onClick={() => { pickerMode.current = useGemini ? 'gemini' : 'local'; fileRef.current?.click(); }}
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white disabled:opacity-50 whitespace-nowrap ${
               useGemini ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-ink-600 hover:bg-ink-700'
             }`}
@@ -227,7 +180,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
           <button
             type="button"
             disabled={busy || saving}
-            onClick={() => cameraRef.current?.click()}
+            onClick={() => { pickerMode.current = useGemini ? 'gemini' : 'local'; cameraRef.current?.click(); }}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 whitespace-nowrap"
           >
             <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -268,7 +221,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
                 <button
                   type="button"
                   disabled={saving || busy}
-                  onClick={() => requestReread(scanMode)}
+                  onClick={() => requestReread(lastErrorMode === 'gemini' ? 'local' : pickerMode.current)}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
                 >
                   <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -308,54 +261,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
               </span>
             </div>
 
-            {!busy && file && (
-              <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900/40">
-                <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-200">
-                  {tr('Tùy chọn đọc ảnh')}
-                </summary>
-                <div className="mt-2 space-y-2 pb-1">
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('Tùy chọn đọc ảnh')}>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={scanMode === 'local'}
-                      disabled={saving || busy}
-                      onClick={() => setScanMode('local')}
-                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                        scanMode === 'local'
-                          ? 'border-ink-500 bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
-                          : 'border-slate-200 text-slate-600 hover:bg-white dark:border-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{tr('Trên thiết bị')}</span>
-                    </button>
-                    {aiAvailable && (
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={scanMode === 'gemini'}
-                        disabled={saving || busy}
-                        onClick={() => setScanMode('gemini')}
-                        className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                          scanMode === 'gemini'
-                            ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                            : 'border-slate-200 text-slate-600 hover:bg-white dark:border-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{tr('Trực tuyến')}</span>
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {useGemini
-                      ? tr('Ảnh sẽ được gửi tới Google Gemini khi bấm Đọc lại ảnh.')
-                      : tr('Xử lý trực tiếp trên thiết bị, không gửi ảnh ra ngoài.')}
-                  </p>
-                </div>
-              </details>
-            )}
+
           </div>
 
           {confirmRereadMode && (
@@ -414,15 +320,7 @@ export default function TimetableImageImport({ semester: initialSemester = '', o
                   >
                     {tr('Thử lại')}
                   </button>
-                  {aiAvailable && (
-                    <button
-                      type="button"
-                      onClick={() => { setScanMode('gemini'); requestReread('gemini'); }}
-                      className="inline-flex min-h-8 items-center rounded-lg bg-indigo-600 px-2.5 font-semibold text-white hover:bg-indigo-700"
-                    >
-                      {tr('Chọn trực tuyến')}
-                    </button>
-                  )}
+
                 </div>
               )}
             </div>

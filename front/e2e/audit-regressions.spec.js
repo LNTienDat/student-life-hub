@@ -64,8 +64,16 @@ test('QuickEntry deadline creation on Dashboard is idempotent across reload mid-
 
     const restoredForm = page.getByRole('form', { name: 'Thêm nhanh' });
     await expect(restoredForm.getByLabel('Tên công việc', { exact: true })).toHaveValue(tieuDe);
-    await restoredForm.getByRole('button', { name: 'Lưu', exact: true }).click();
+    const savedLink = page.getByRole('link', { name: tieuDe, exact: true });
+    await expect(savedLink).toBeVisible();
+    // Let the refresh triggered by the replay finish before the fixture deletes its user.
+    const [refreshed] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/deadline'),
+      restoredForm.getByRole('button', { name: 'Lưu', exact: true }).click(),
+    ]);
+    expect(refreshed.status()).toBe(200);
     await expect(restoredForm).toHaveCount(0);
+    await expect(savedLink).toBeVisible();
     expect(await prisma.deadline.findMany({ where, select: { id: true } })).toEqual([{ id: first.id }]);
   } finally {
     releaseResponse.resolve();

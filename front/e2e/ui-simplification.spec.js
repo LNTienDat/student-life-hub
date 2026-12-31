@@ -84,7 +84,8 @@ for (const width of [1440, 390]) {
 
     test('receipt retry stays local and online failure falls back before a single save', async ({ session: page, account }) => {
       let cloudCalls = 0;
-      await page.route('**/api/imports/ocr-ai/status', route => route.fulfill({ json: { aiSanSang: true } }));
+      let online = false;
+      await page.route('**/api/imports/ocr-ai/status', route => route.fulfill({ json: { aiSanSang: online } }));
       await page.route('**/api/imports/ocr-ai', route => {
         cloudCalls++;
         return route.fulfill({ status: 503, json: { message: 'Dịch vụ thử đang bận' } });
@@ -112,13 +113,10 @@ export default { createWorker, PSM };`,
       const upload = picker.getByLabel('Chọn ảnh hóa đơn', { exact: true });
       const review = page.getByRole('dialog', { name: 'Kiểm tra giao dịch từ hóa đơn' });
       async function openPicker() {
-        await page.getByRole('button', { name: 'Tùy chọn thêm giao dịch' }).click();
-        await page.getByRole('menuitem', { name: 'Quét hóa đơn' }).click();
+        await page.getByRole('button', { name: 'Quét hóa đơn' }).click();
       }
       await openPicker();
-      await expect(picker.getByText('Ảnh sẽ được gửi đến Google Gemini để đọc.', { exact: true })).toBeVisible();
-      await methods.click();
-      await picker.getByRole('radio', { name: 'Trên thiết bị' }).click();
+      await expect(methods).toHaveCount(0);
       await upload.setInputFiles([]);
       await expect(picker).toBeVisible();
       expect(cloudCalls).toBe(0);
@@ -134,10 +132,9 @@ export default { createWorker, PSM };`,
       await review.getByRole('button', { name: 'Đóng', exact: true }).click();
       await expect(review).toHaveCount(0);
 
+      online = true;
       await openPicker();
-      await expect(methods).toContainText('Trên thiết bị');
-      await methods.click();
-      await picker.getByRole('radio', { name: 'Trực tuyến' }).click();
+      await expect(picker.getByText('Ảnh sẽ được gửi đến Google Gemini để đọc.', { exact: true })).toBeVisible();
       await page.evaluate(() => { globalThis.lifehubOcrTestReady = true; });
       const cameraInput = picker.getByLabel('Chụp hóa đơn', { exact: true });
       await expect(cameraInput).toHaveAttribute('capture', 'environment');
@@ -190,8 +187,7 @@ test('a receipt chosen before the online notice uses real on-device OCR', async 
     context.fillText('TONG TIEN: 20.000 VND', 45, 340);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await page.getByRole('button', { name: 'Tùy chọn thêm giao dịch' }).click();
-  await page.getByRole('menuitem', { name: 'Quét hóa đơn' }).click();
+  await page.getByRole('button', { name: 'Quét hóa đơn' }).click();
   const picker = page.getByRole('dialog', { name: 'Quét hóa đơn' });
   const notice = picker.getByText('Ảnh sẽ được gửi đến Google Gemini để đọc.', { exact: true });
   await expect(notice).toHaveCount(0);
@@ -213,21 +209,26 @@ test('final grades save, reload, and calculate credit-weighted GPA', async ({ se
   await page.setViewportSize({ width: 390, height: 844 });
   const semester = 'HK TEST TINH GON';
   await account.api('PUT', '/auth/ho-so', { hocKyHienTai: semester });
-  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn hai tín chỉ', tinChi: 2, hocKy: semester, allowEmptySubject: true });
-  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn ba tín chỉ', tinChi: 3, hocKy: semester, allowEmptySubject: true });
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn hai tín chỉ', tinChi: 2, hocKy: semester, tongKetDiem10: 0 });
+  await account.api('POST', '/academic/mon-hoc', { ten: 'Môn ba tín chỉ', tinChi: 3, hocKy: semester, tongKetDiem10: 0 });
   await page.goto('/mon-hoc');
   const first = page.locator('article').filter({ hasText: 'Môn hai tín chỉ' });
   const second = page.locator('article').filter({ hasText: 'Môn ba tín chỉ' });
   for (const [subject, score] of [[first, '7.60'], [second, '8.50']]) {
-    await subject.getByRole('button', { name: 'Nhập điểm', exact: true }).click();
-    await subject.getByLabel('Điểm tổng kết hệ 10').fill(score);
-    await subject.getByRole('button', { name: 'Lưu điểm', exact: true }).click();
+    await subject.getByRole('button', { name: 'Sửa điểm', exact: true }).click();
+    await subject.getByLabel('Thang điểm').selectOption('10');
+    await subject.getByRole('spinbutton', { name: /Điểm tổng kết/ }).fill(score);
+    const save = subject.getByRole('button', { name: 'Lưu điểm', exact: true });
+    await save.click();
+    await expect(save).toHaveCount(0);
   }
   await expect(page.locator('main')).toContainText('8,14 / 10');
   await expect(first).toContainText('7,60 / 10');
   await expect(second).toContainText('8,50 / 10');
   await page.reload();
   await expect(page.locator('main')).toContainText('8,14 / 10');
+  const { monHocs } = await account.api('GET', '/academic/mon-hoc');
+  expect(monHocs.map(m => [m.tinChi, m.tongKetDiem10]).sort()).toEqual([[2, 7.6], [3, 8.5]]);
   await expect(page.locator('main')).not.toContainText('Chuyên cần');
   await expect(page.locator('main')).not.toContainText('Giữa kỳ');
   await expect(page.locator('main')).not.toContainText('Cuối kỳ');

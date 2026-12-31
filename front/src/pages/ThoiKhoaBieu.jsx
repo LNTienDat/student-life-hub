@@ -166,7 +166,7 @@ function ThoiKhoaBieu() {
     }
   }
 
-  async function luuLichThi({ id, tieuDe, ngayThi, gioThi, gioKetThuc, phongThi, hocKy, idMonHoc, existingMeta }) {
+  async function luuLichThi({ id, tieuDe, ngayThi, gioThi, gioKetThuc, phongThi, hocKy, idMonHoc, existingMeta, requestId }) {
     if (saveLock.current) return;
     saveLock.current = true;
     setSaving(true);
@@ -190,7 +190,7 @@ function ThoiKhoaBieu() {
         await deadlineService.suaDeadline(id, payload);
         hienToast('success', 'Đã cập nhật lịch thi!');
       } else {
-        await deadlineService.themDeadline(payload);
+        await deadlineService.themDeadline({ ...payload, idYeuCauTao: requestId });
         hienToast('success', 'Đã thêm lịch thi vào lịch học và Deadline!');
       }
       clearCache('dashboard_cache');
@@ -415,13 +415,7 @@ function ThoiKhoaBieu() {
                       iconClassName: 'text-rose-600',
                       onClick: () => moFormLichThi(null),
                     },
-                    {
-                      key: 'image',
-                      label: tr('Nhập lịch từ ảnh'),
-                      icon: ImagePlus,
-                      iconClassName: 'text-sky-600',
-                      onClick: () => setImagePickerOpen(true),
-                    },
+
                   ]}
                 />
               </div>
@@ -440,6 +434,9 @@ function ThoiKhoaBieu() {
             >
               <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />{tr("Xóa lịch hiện tại")}
             </button>
+            <button type="button" onClick={() => setImagePickerOpen(true)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <ImagePlus className="h-4 w-4" aria-hidden="true" />{tr('Nhập lịch từ ảnh')}
+            </button>
             <div className="hidden md:block">
               <SplitActionButton
                 mode="split"
@@ -457,13 +454,7 @@ function ThoiKhoaBieu() {
                     iconClassName: 'text-rose-600',
                     onClick: () => moFormLichThi(null),
                   },
-                  {
-                    key: 'image',
-                    label: tr('Nhập lịch từ ảnh'),
-                    icon: ImagePlus,
-                    iconClassName: 'text-sky-600',
-                    onClick: () => setImagePickerOpen(true),
-                  },
+
                 ]}
               />
             </div>

@@ -1,5 +1,6 @@
 jest.mock('../../src/prismaClient', () => ({
   $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+  $transaction: jest.fn(),
   nguoiDung: { findUnique: jest.fn() },
   boTheOnTap: { findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn() },
   moHinhEdgeAi: { findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn() },
@@ -13,6 +14,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const prisma = require('../../src/prismaClient');
+prisma.$transaction.mockImplementation(fn => fn(prisma));
 const { validateBody } = require('../../src/middlewares/validate.middleware');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-for-sync-unit-tests';
@@ -137,7 +139,7 @@ describe('/api/sync endpoints', () => {
     prisma.boTheOnTap.deleteMany.mockResolvedValue({ count: 1 });
     const delRes = await request(app).delete('/api/sync/sm2').set('Authorization', auth);
     expect(delRes.status).toBe(200);
-    expect(prisma.boTheOnTap.deleteMany).toHaveBeenCalledWith({ where: { idNguoiDung: 42 } });
+    expect(prisma.boTheOnTap.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ where: { idNguoiDung: 42 }, update: expect.objectContaining({ cacThe: expect.objectContaining({ resetAt: expect.any(Number) }) }) }));
   });
 
   test('PUT /api/sync/edge-ai validates tasks, rejects oversized payload with 413, and saves cleanly', async () => {
@@ -209,7 +211,7 @@ describe('/api/sync endpoints', () => {
 
     const res = await request(app).delete('/api/sync/edge-ai').set('Authorization', auth);
     expect(res.status).toBe(200);
-    expect(prisma.moHinhEdgeAi.deleteMany).toHaveBeenCalledWith({ where: { idNguoiDung: 42 } });
+    expect(prisma.moHinhEdgeAi.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ where: { idNguoiDung: 42 }, update: expect.objectContaining({ duLieu: expect.objectContaining({ __resetAt: expect.any(Number) }) }) }));
   });
 });
 

@@ -311,3 +311,39 @@ test('mergeStudyDecks and mergeEdgeModels drop pre-reset local state when remote
   assert.equal(edgeResult.needsPush, false);
   assert.equal(edgeResult.model.tasks.finance_chi.userSamples, 0);
 });
+
+test('LH03: three replicas respect deletion, recreation, and reset of reviews', () => {
+  const store = createMemoryStorage();
+  saveFlashcardsToDeck(7, { docId: 'doc', flashcards: [{id:'q', matTruoc:'Q', matSau:'A'}] }, Date.now() - 5000, store);
+  const old = { ...loadDeck(7, store), totalReviews: 19 };
+  deleteDeckCard(7,'q',store);
+  const b = mergeStudyDecks(old, loadDeck(7,store), 7);
+  const c = mergeStudyDecks(b.deck, old, 7);
+  assert.equal(c.deck.cards.length,0);
+  assert.equal(c.deck.deleted.length,1);
+  saveFlashcardsToDeck(7,{docId:'doc',flashcards:[{id:'new',matTruoc:'Q',matSau:'New'}]},Date.now()+50,store);
+  assert.equal(mergeStudyDecks(c.deck,loadDeck(7,store),7).deck.cards[0].id,'new');
+  const reset = mergeStudyDecks(old,{resetAt:1,totalReviews:0,cards:[]},7);
+  assert.equal(reset.deck.totalReviews,0);
+  replaceDeckFromSync(7,reset.deck,store);
+  assert.equal(loadDeck(7,store).resetAt,1);
+});
+
+test('LH08: exporting is read-only and an old clock cannot override a reset', () => {
+  const store = createMemoryStorage();
+  const train = () => trainFinanceSample({ userId: 7, loai: 'chi', danhMuc: 'an_uong', moTa: 'phở bò', soTien: 30000, storage: store });
+  train();
+  const old = exportEdgeModel(7,store);
+  const clock = Date.now;
+  try {
+    Date.now = () => old.updatedAt + 1000000;
+    assert.equal(exportEdgeModel(7,store).updatedAt,old.updatedAt);
+    const result = mergeEdgeModels(old,{version:1,tasks:{},resetAt:1},7);
+    assert.equal(result.needsPush,false);
+    replaceEdgeModelFromSync(7,result.model,store);
+    train();
+    const fresh = exportEdgeModel(7,store);
+    assert.equal(fresh.resetAt,1);
+    assert.equal(fresh.tasks.finance_chi.userSamples,1);
+  } finally { Date.now = clock; }
+});

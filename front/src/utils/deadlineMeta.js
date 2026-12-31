@@ -105,25 +105,3 @@ export function encodeDeadlineMeta({
     ...(cleanHocKy ? { hocKy: cleanHocKy } : {}),
   });
 }
-
-/**
- * Compute 20:00 tonight (or tomorrow 20:00 if already past 20:00) in Asia/Ho_Chi_Minh.
- */
-export function tonightSnoozeIso(now = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(now).map((p) => [p.type, p.value])
-  );
-  const hour = Number(parts.hour);
-  const baseDay = `${parts.year}-${parts.month}-${parts.day}`;
-  const target = new Date(`${baseDay}T20:00:00+07:00`);
-  if (hour >= 20) target.setUTCDate(target.getUTCDate() + 1);
-  return target.toISOString();
-}

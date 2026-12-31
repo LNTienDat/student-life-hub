@@ -239,16 +239,17 @@ function parseVietnameseMoney(text) {
   if (!folded) return null;
 
   // 1. Compound millions: 2tr5, 2 trieu 500 nghin, 2 trieu 5, 2 trieu ruoi
-  const compoundTr = /\b(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)\s*(?:(\d{1,3})\s*(?:k|nghin|ngan)?|(ruoi))?\b/.exec(folded);
+  const compoundTr = /\b(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)\s*(?:(\d{1,3})\s*(k|nghin|ngan)?|(ruoi))?\b/.exec(folded);
   if (compoundTr) {
     const whole = Number(compoundTr[1].replace(',', '.'));
     if (Number.isFinite(whole) && whole > 0) {
       let extra = 0;
-      if (compoundTr[3] === 'ruoi') {
+      if (compoundTr[4] === 'ruoi') {
         extra = 500_000;
       } else if (compoundTr[2]) {
         const dStr = compoundTr[2];
-        if (dStr.length === 1) extra = Number(dStr) * 100_000;
+        if (compoundTr[3]) extra = Number(dStr) * 1_000;
+        else if (dStr.length === 1) extra = Number(dStr) * 100_000;
         else if (dStr.length === 2) extra = Number(dStr) * 10_000;
         else extra = Number(dStr) * 1_000;
       }
@@ -369,8 +370,9 @@ function parseVietnameseDateAndTime(text, now = new Date()) {
     }
     if (!explicitDateFound && weekday) {
       let delta = weekday - currentThu;
-      if (delta < 0) delta += 7;
-      if (/\btuan sau\b/.test(folded) && delta < 7) delta += 7;
+      if (/\btuan (sau|toi)\b/.test(folded)) delta += 7;
+      else if (/\btuan truoc\b/.test(folded)) delta -= 7;
+      else if (delta < 0 && !/\btuan nay\b/.test(folded)) delta += 7;
       date = plusDays(today, delta);
     }
   } else if (!explicitDateFound && /\btuan sau\b/.test(folded)) {
@@ -393,7 +395,11 @@ function parseVietnameseDateAndTime(text, now = new Date()) {
     }
   }
 
-  return { date, time, endTime, weekday };
+  const error = (isoMatch || slashMatch) && !explicitDateFound
+    ? 'Ngày không hợp lệ. Bạn kiểm tra lại ngày, tháng và năm nhé.'
+    : explicitDateFound && weekday && vietnamParts(new Date(date + 'T12:00:00+07:00')).weekday + 1 !== weekday
+      ? 'Thứ và ngày không khớp. Bạn muốn dùng ngày nào?' : null;
+  return { date, time, endTime, weekday, explicitDateFound, error };
 }
 
 function isActionCommandIntent(text) {
@@ -404,7 +410,8 @@ function isActionCommandIntent(text) {
   const hasNegativeQuery = /\b(?:bao nhieu|may |tom tat|xem |kiem tra|tra cuu|liet ke|lam sao|cach |huong dan|nhu the nao|tai sao|vi sao|ke hoach|tu van|goi y|quy dinh|quy che|gpa|diem trung binh|hom qua hoc gi|hom nay hoc gi|tinh hinh)\b/.test(q);
   if (hasNegativeQuery) return false;
 
-  const hasExplicitWriteVerb = /\b(?:ghi|them|nhap|tao|dat|nhac|luu)\b/.test(q);
+  const qForVerb = q.replace(/\bthu nhap\b/g, 'thunhap');
+  const hasExplicitWriteVerb = /\b(?:ghi|them|nhap|tao|dat|nhac|luu)\b/.test(qForVerb);
   if (q.endsWith('?') && !hasExplicitWriteVerb) return false;
 
   // 1. Set budget
@@ -430,7 +437,7 @@ function isActionCommandIntent(text) {
     return true;
   }
 
-  const hasMoneyVerb = /\b(?:ghi|them|nhap|chi|tieu|mua|an|uong|do xang|tra tien|dong tien|nhan|thu)\b/.test(q);
+  const hasMoneyVerb = /\b(?:ghi|them|nhap|chi|tieu|mua|an|uong|do xang|tra tien|dong tien|nhan|thu)\b/.test(qForVerb);
   if (hasMoneyVerb && parseVietnameseMoney(text) !== null) {
     return true;
   }
@@ -458,6 +465,7 @@ function guessFinanceCategory(text, loai) {
 function cleanTransactionDescription(text) {
   let out = String(text || '').trim();
   out = out.replace(/^(?:hãy\s+)?(?:ghi|thêm|nhập|lưu|tạo)\s+(?:giúp\s+|cho\s+|tôi\s+|mình\s+)?(?:khoản\s+)?(?:chi\s*tiêu|thu\s*nhập|giao\s*dịch|chi|thu)?\s*/i, '');
+  out = out.replace(/\b\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu)\s*(?:\d{1,3}\s*(?:nghìn|nghin|ngàn|ngan|k)?|rưỡi|ruoi)(?![\p{L}\d])/giu, ' ');
   out = out.replace(/\b\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|củ|cu|k|nghìn|nghin|ngàn|ngan|đồng|dong|vnd|đ|d)\b\s*(?:\d{1,3})?/gi, ' ');
   out = out.replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, ' ');
   out = out.replace(/\b(?:hôm qua|hôm nay|ngày mai|ngày kia|hiện tại)\b/gi, ' ');
@@ -469,6 +477,7 @@ function cleanTransactionDescription(text) {
 
 function cleanDeadlineTitle(text) {
   let out = String(text || '').trim();
+  out = out.replace(/(?:vào\s+)?(?:thứ\s*(?:hai|ba|tư|bốn|năm|sáu|bảy|[2-7])|chủ nhật)\s+tuần (?:này|sau|trước|tới)/gi, ' ');
   out = out.replace(/^(?:hãy\s+)?(?:tạo|thêm|đặt|lưu|ghi|nhắc)\s+(?:giúp\s+|cho\s+|tôi\s+|mình\s+)?(?:cái\s+)?(?:deadline|hạn chót|công việc|việc cần làm|lịch nộp|nhắc nhở)?\s*/i, '');
   out = out.replace(/\b(?:độ\s+)?ưu tiên\s+(?:cao|thấp|bình thường|khẩn cấp)\b/gi, ' ');
   out = out.replace(/\b(?:mức\s+)?(?:khẩn cấp|quan trọng|gấp|không gấp)\b/gi, ' ');
@@ -620,6 +629,26 @@ function sanitizeToolProposal(toolName, rawArgs = {}, sourceText = '', now = new
   };
 }
 
+function actionClarification(text, now) {
+  const q = foldText(text);
+  if (/\b(?:ngan sach|han muc)\b/.test(q)) {
+    const month = /\bthang\s*(\d+)\b/.exec(q);
+    return month && !(Number(month[1]) >= 1 && Number(month[1]) <= 12) ? 'Bạn muốn đặt ngân sách tháng nào (1–12)?' : null;
+  }
+  const dt = parseVietnameseDateAndTime(text, now);
+  if (dt.error) return dt.error;
+  if (/\b(?:lich hoc|buoi hoc|mon hoc vao tkb|thoi khoa bieu)\b/.test(q)) {
+    const day = dt.explicitDateFound ? vietnamParts(new Date(dt.date + 'T12:00:00+07:00')).weekday + 1 : dt.weekday;
+    if (!day) return 'Bạn muốn thêm buổi học vào thứ mấy trong tuần?';
+    if ((dt.explicitDateFound || /\btuan (nay|sau|toi)\b/.test(q)) && !/\b(hang tuan|moi tuan)\b/.test(q)) {
+      const label = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'][day - 2];
+      return label + ' (' + dt.date.split('-').reverse().join('/') + ') là ngày bạn chọn. Bạn muốn học một lần hay lặp hằng tuần? Trợ lý chỉ tạo lịch lặp. Hãy ghi rõ tên môn và thứ học hằng tuần.';
+    }
+    if (dt.endTime && dt.time >= dt.endTime) return 'Giờ kết thúc phải sau giờ bắt đầu. Bạn muốn học từ mấy giờ đến mấy giờ?';
+  }
+  return null;
+}
+
 function heuristicParseAgentAction(text, now = new Date()) {
   const f = foldText(text);
   const parts = vietnamParts(now);
@@ -628,10 +657,12 @@ function heuristicParseAgentAction(text, now = new Date()) {
 
   // 1. Set budget
   if (/\b(?:ngan sach|han muc)\b/.test(f) && /\b(?:dat|tao|cai|gioi han|them)\b/.test(f)) {
-    const monthMatch = /\bthang\s*(1[0-2]|0?[1-9])\b/.exec(f);
+    const monthMatch = /\bthang\s*(\d{1,2})(?:\s*[/-]\s*(\d{4}))?\b/.exec(f);
     const yearMatch = /\bnam\s*(\d{4})\b/.exec(f);
-    const thang = monthMatch ? Number(monthMatch[1]) : parts.month;
-    const nam = yearMatch ? Number(yearMatch[1]) : parts.year;
+    const shift = /\bthang (sau|toi)\b/.test(f) ? 1 : /\bthang truoc\b/.test(f) ? -1 : 0;
+    const target = new Date(Date.UTC(parts.year, parts.month - 1 + shift, 1));
+    const thang = monthMatch ? Number(monthMatch[1]) : target.getUTCMonth() + 1;
+    const nam = Number(monthMatch?.[2] || yearMatch?.[1] || target.getUTCFullYear());
     return sanitizeToolProposal('set_budget', {
       danhMuc: guessFinanceCategory(text, 'chi'),
       soTienToiDa: amount,
@@ -640,6 +671,8 @@ function heuristicParseAgentAction(text, now = new Date()) {
     }, text, now, 'local-agent-parser');
   }
 
+  if (dt.error || actionClarification(text, now)) return null;
+
   // 2. Class session
   if (/\b(?:lich hoc|buoi hoc|mon hoc vao tkb|thoi khoa bieu)\b/.test(f) && /\b(?:them|tao|xep|luu|ghi)\b/.test(f)) {
     const roomMatch = /\bph[òo]ng\s+([A-Za-z0-9._-]+)\b/i.exec(text);
@@ -647,6 +680,7 @@ function heuristicParseAgentAction(text, now = new Date()) {
     let tenMon = String(text || '').trim()
       .replace(/^(?:hãy\s+)?(?:thêm|tạo|xếp|lưu|ghi)\s+(?:giúp\s+|cho\s+|tôi\s+|mình\s+)?(?:lịch học|buổi học|môn học|vào tkb|thời khóa biểu)*\s*/i, '')
       .replace(/\b(?:môn\s+)/i, '')
+      .replace(/(?:ngày\s*)?(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})|h[ằa]ng tuần|mỗi tuần|lúc/gi, ' ')
       .replace(/\b(?:vào\s+)?(?:thứ\s*[2-7]|thứ\s*(?:hai|ba|tư|bốn|năm|sáu|bảy)|chủ\s*nhật|cn)\b/gi, ' ')
       .replace(/\b(?:từ\s*)?\d{1,2}\s*(?:h|giờ|:)\s*\d{0,2}\s*(?:sáng|trưa|chiều|tối|am|pm)?\s*(?:-|đến|tới)\s*\d{1,2}\s*(?:h|giờ|:)?\s*\d{0,2}\s*(?:sáng|trưa|chiều|tối|am|pm)?\b/gi, ' ')
       .replace(/\bph[òo]ng\s+[A-Za-z0-9._-]+\b/gi, ' ')
@@ -660,7 +694,7 @@ function heuristicParseAgentAction(text, now = new Date()) {
 
     return sanitizeToolProposal('create_class_session', {
       tenMon,
-      thu: dt.weekday || 2,
+      thu: dt.weekday || vietnamParts(new Date(dt.date + 'T12:00:00+07:00')).weekday + 1,
       gioBatDau,
       gioKetThuc,
       phongHoc,
@@ -671,8 +705,9 @@ function heuristicParseAgentAction(text, now = new Date()) {
   // 3. Deadline
   if (/\b(?:deadline|han chot|cong viec|viec can lam|lich nop|nhac nho)\b/.test(f) || /\bnhac\s+(?:toi|minh)\s+\S+/.test(f)) {
     let doUuTien = 'binh_thuong';
-    if (/\b(?:uu tien cao|khan cap|khan|gap|quan trong|thi|do an|bao ve)\b/.test(f)) doUuTien = 'cao';
-    else if (/\b(?:uu tien thap|khong gap|thong tha)\b/.test(f)) doUuTien = 'thap';
+    if (/\b(?:uu tien thap|khong gap|thong tha)\b/.test(f)) doUuTien = 'thap';
+    else if (/\b(?:uu tien cao|khan cap|khan|gap|quan trong|thi|do an|bao ve)\b/.test(f)) doUuTien = 'cao';
+
 
     const hanChot = dt.time ? `${dt.date}T${dt.time}` : dt.date;
     return sanitizeToolProposal('create_deadline', {
@@ -748,6 +783,8 @@ async function callGeminiAgentTool({ tinNhan, now = new Date() }) {
 async function proposeAgentAction({ tinNhan, dungAI = false, dongYGuiAI = false, now = new Date() }) {
   if (!isActionCommandIntent(tinNhan)) return null;
 
+  const question = actionClarification(tinNhan, now);
+  if (question) return { nguon: 'goi_y', traLoi: question, clarification: true, capNhatLuc: now.toISOString() };
   let proposal = null;
   if (dungAI === true && dongYGuiAI === true && cauHinhAI().sanSang) {
     try {
@@ -843,6 +880,7 @@ const DOMAIN_TYPO_SUGGESTIONS = [
 function extractFinanceSubject(text) {
   let out = String(text || '').trim();
   out = out.replace(/\b(?:hôm qua|hôm nay|ngày mai|ngày kia|hiện tại)\b/gi, ' ');
+  out = out.replace(/\b\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu)\s*(?:\d{1,3}\s*(?:nghìn|nghin|ngàn|ngan|k)?|rưỡi|ruoi)(?![\p{L}\d])/giu, ' ');
   out = out.replace(/\b\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|củ|cu|k|nghìn|nghin|ngàn|ngan|đồng|dong|vnd|đ|d)\b\s*(?:\d{1,3})?/gi, ' ');
   out = out.replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, ' ');
   out = out.replace(/^(?:tôi|mình|em|anh|chị|bạn)\s+/i, '');
@@ -885,14 +923,12 @@ function suggestClarification(text, now = new Date()) {
 
     const items = [];
     if (catThu !== 'khac' || /\b(?:nhan|thuong|luong|hoc bong|tro cap|nho duoc|duoc cho)\b/.test(q)) {
-      const desc = subject || 'Khoản thu mới';
       items.push({
         label: `Ghi thu ${amountLabel}${subject ? ` · ${subject}` : ''}`,
         prompt: `Ghi thu ${amountLabel} ${subjectLower || 'khoản thu'}${dateSuffix}`.trim(),
       });
     }
 
-    const chiDesc = subject || 'Chi tiêu';
     items.push({
       label: `Ghi chi ${amountLabel}${subject ? ` · ${subject}` : ''}`,
       prompt: `Ghi chi ${amountLabel} ${subjectLower || 'chi tiêu'}${dateSuffix}`.trim(),

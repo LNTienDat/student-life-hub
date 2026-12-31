@@ -9,14 +9,15 @@ export function localDayKey(date) {
 }
 
 export function getTodayClasses(classes, now) {
-  const weekday = now.getDay() === 0 ? 8 : now.getDay() + 1;
-  const minutes = now.getHours() * 60 + now.getMinutes();
+  const date = vietnamDate(now);
+  const weekday = (new Date(date + 'T12:00:00+07:00').getUTCDay() || 7) + 1;
+  const minutes = Math.floor((now.getTime() - Date.parse(date + 'T00:00:00+07:00')) / 60000);
   const toMinutes = (time) => {
     if (!time || typeof time !== 'string' || !time.includes(':')) return 0;
     const [hour, minute] = time.split(':').map(Number);
     return (Number.isFinite(hour) ? hour : 0) * 60 + (Number.isFinite(minute) ? minute : 0);
   };
-  return (classes || []).filter((item) => Number(item.thu) === weekday)
+  return (classes || []).filter(item => item.ngayHoc ? item.ngayHoc === date : Number(item.thu) === weekday)
     .sort((a, b) => String(a.gioBatDau || '').localeCompare(String(b.gioBatDau || '')))
     .map((item) => ({
       ...item,

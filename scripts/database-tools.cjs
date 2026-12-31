@@ -100,6 +100,8 @@ function restoreTest(config, filename, target) {
   run('pg_restore', ['--list', archive], config);
   if (sql(config, "SELECT count(*) FROM pg_database WHERE datname='" + target + "';", 'postgres') !== '0')
     fail('TARGET_EXISTS', 'CSDL đích đã tồn tại. Hãy chọn tên thử mới; công cụ không ghi đè hoặc xóa CSDL.');
+  if (sql(config, 'SELECT (rolcreatedb OR rolsuper)::int FROM pg_roles WHERE rolname=current_user;', 'postgres') !== '1')
+    fail('RESTORE_PERMISSION', 'Tài khoản hiện tại thiếu quyền CREATEDB. Dùng --env <tệp bảo trì riêng> với tài khoản có quyền tạo CSDL thử. Không cần cấp quyền này cho ứng dụng.');
   run('createdb', ['--no-password', '--maintenance-db=postgres', '--template=template0', '--encoding=UTF8', target], config);
   try {
     run('pg_restore', ['--no-password', '--exit-on-error', '--single-transaction', '--no-owner', '--no-privileges', '--dbname', target, archive], config);

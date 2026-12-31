@@ -4,6 +4,11 @@ jest.mock('../../src/prismaClient', () => ({
   monHoc: { findMany: jest.fn() },
   thoiKhoaBieu: { findMany: jest.fn() },
 }));
+// The cron module captures guiEmail at import time, before a per-test spy could replace it.
+jest.mock('../../src/utils/email.util', () => ({
+  ...jest.requireActual('../../src/utils/email.util'),
+  guiEmail: jest.fn(),
+}));
 const prisma = require('../../src/prismaClient');
 const deadline = require('../../src/modules/deadline/deadline.controller');
 const academic = require('../../src/modules/academic/academic.controller');
@@ -48,15 +53,16 @@ test('testCronDeadline preserves email error code and responds with 503 when ema
   prisma.deadline.findMany.mockResolvedValue([
     { id: 1, idNguoiDung: 42, tieuDe: 'Bài tập', hanChot: new Date(), nguoiDung: { id: 42, ten: 'An', email: 'an@example.com' }, monHoc: null },
   ]);
-  const spy = jest.spyOn(emailUtil, 'guiEmail').mockRejectedValueOnce(Object.assign(new Error('Email delivery unavailable'), { code: 'EMAIL_CONFIG' }));
+  emailUtil.guiEmail.mockRejectedValueOnce(Object.assign(new Error('Email delivery unavailable'), { code: 'EMAIL_CONFIG' }));
   const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const res = response();
     await thongbao.testCronDeadline({ user: { id: 42 } }, res);
+    expect(emailUtil.guiEmail).toHaveBeenCalledTimes(1);
+    expect(emailUtil.guiEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'an@example.com' }));
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json.mock.calls[0][0].message).toContain('chưa được cấu hình');
   } finally {
-    spy.mockRestore();
     errSpy.mockRestore();
   }
 });
