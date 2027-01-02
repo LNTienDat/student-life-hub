@@ -1,4 +1,4 @@
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 
 WORKDIR /app/back
 COPY --from=lifehub_scripts /release-info.cjs /app/scripts/release-info.cjs
