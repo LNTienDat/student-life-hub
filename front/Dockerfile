@@ -1,5 +1,5 @@
 # Stage 1: Build Frontend
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app/front
 COPY --from=lifehub_scripts /release-info.cjs /app/scripts/release-info.cjs
